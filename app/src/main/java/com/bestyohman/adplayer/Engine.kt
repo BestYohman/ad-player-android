@@ -1,0 +1,1930 @@
+package com.bestyohman.adplayer
+
+import android.net.Uri
+import android.os.SystemClock
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.media3.common.MediaItem
+import androidx.media3.common.MediaMetadata
+import androidx.media3.common.MimeTypes
+import androidx.media3.common.PlaybackException
+import androidx.media3.common.Player
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineExceptionHandler
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import org.json.JSONObject
+import kotlin.math.abs
+import kotlin.math.max
+import kotlin.math.min
+
+/** Everything the app does: who you are, where it plays, the lists, playing, and playing together. */
+object Engine {
+    val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate + CoroutineExceptionHandler { _, e ->
+        say("Something went wrong: ${e.message}")
+    })
+    private val exo get() = PlayerHolder.exo
+
+    // ---------------------------------------------------------------- screens, who, messages
+    var screen by mutableStateOf("boot")          // boot, server, signin, main
+    var bootError by mutableStateOf("")
+    var me by mutableStateOf<JSONObject?>(null)
+    val role: String get() = me?.s("role")?.ifEmpty { "listen" } ?: "listen"
+    /** How she sees the screen (kept on the PC for each person, as on the web page): "none" = the audio-only layout
+     *  (made for TalkBack), "low" = big text and high contrast, "full" = posters and rows. */
+    val sight: String get() = me?.s("sight")?.takeIf { it == "none" || it == "low" || it == "full" } ?: if (role == "watch") "full" else "none"
+    /** An older PC doesn't know about this at all: then it's not asked (it couldn't be saved there). */
+    val sightChosen: Boolean get() = me?.let { !it.has("sight_chosen") || it.b("sight_chosen") } ?: true
+    /** Low vision's own settings: size (normal, large, larger, largest), screen (dark, light, yellow), video, focus, still, posters. */
+    fun sOpt(k: String): String {
+        val o = me?.optJSONObject("sight_opts")
+        val d = mapOf("size" to "large", "screen" to "dark", "video" to "1", "focus" to "1", "still" to "1", "posters" to "1")
+        val v = o?.opt(k) ?: return d[k] ?: ""
+        return when (v) { true -> "1"; false -> "0"; else -> v.toString() }
+    }
+    fun sOn(k: String) = sOpt(k).let { it == "1" || it == "true" }
+    val watchUI: Boolean get() = sight != "none"
+    /** The video can be played on this phone (full vision, or low vision with the video on). */
+    val videoOK: Boolean get() = role == "watch" && (sight == "full" || (sight == "low" && sOn("video")))
+
+    /** Saves how she sees the screen (or a low-vision setting) on the PC; used at once. */
+    private var sightSeq = 0
+    fun sightSave(ch: Map<String, String>, msg: String = "") {
+        val before = me
+        val seq = ++sightSeq
+        val m = JSONObject((me ?: JSONObject()).toString())
+        val o = m.optJSONObject("sight_opts") ?: JSONObject()
+        ch.forEach { (k, v) ->
+            when (k) {
+                "sight" -> { m.put("sight", v); m.put("sight_chosen", true) }
+                "size", "screen" -> o.put(k, v)
+                else -> o.put(k, v == "1")
+            }
+        }
+        m.put("sight_opts", o)
+        val wasVideo = videoOK
+        me = m; Prefs.put("me", m.toString())
+        if (msg.isNotEmpty()) say(msg)
+        if (wasVideo != videoOK) videoSwitched()
+        launchSafe {
+            val d = Api.post("/api/play/sight", ch)
+            if (seq != sightSeq) return@launchSafe          // pressed again since: only the last answer counts
+            if (d.err().isNotEmpty()) {                     // not saved on the PC: back to how it was
+                say(d.err())
+                val was = videoOK
+                me = before; before?.let { Prefs.put("me", it.toString()) }
+                if (was != videoOK) videoSwitched()
+                return@launchSafe
+            }
+            if (d.has("sight")) {
+                val was = videoOK
+                val n = JSONObject((me ?: JSONObject()).toString())
+                n.put("sight", d.s("sight")); n.put("sight_chosen", d.b("sight_chosen"))
+                d.optJSONObject("sight_opts")?.let { n.put("sight_opts", it) }
+                me = n; Prefs.put("me", n.toString())
+                if (was != videoOK) videoSwitched()
+            }
+        }
+    }
+
+    /** The video turned on or off (low vision): the phone's choice under Play on follows, and what plays on this
+     *  phone carries on from the same place the other way (as on the web page). */
+    private fun videoSwitched() {
+        val on = videoOK
+        var cur: Triple<String, String, Double>? = null
+        if (tg == null && on && mode == Mode.AUDIO) loc?.let { if (it.ready) cur = Triple(it.item, it.title, exo.currentPosition / 1000.0) }
+        if (tg == null && !on && mode == Mode.VIDEO) vd?.let { cur = Triple(it.item, it.title, exo.currentPosition / 1000.0) }
+        if (dev == "__video" && !on) dev = "__local" else if (dev == "__local" && on) dev = "__video"
+        Prefs.dev = dev
+        launchSafe { loadDevices(false) }
+        cur?.let { (id, t, at) -> if (on) videoStart(id, t, false, at = at) else listenStart(id, t, false, at = at) }
+    }
+    var message by mutableStateOf("")
+    var announcer: ((String) -> Unit)? = null
+    var foreground = false
+    var tick by mutableStateOf(0)                 // changes every second, so "Now playing" stays up to date
+    var offline by mutableStateOf(false)           // couldn't reach the PC: only what's downloaded
+
+    const val NO_AD = "No audio description – playing the soundtrack."
+
+    fun say(t: String) {
+        if (t.isEmpty()) return
+        message = t
+        // "Playing." / "Paused.": said by the "Playing" / "Paused" line on the screen (a polite live region)
+        if (t == "Playing." || t == "Paused.") return
+        announcer?.invoke(t)
+    }
+
+    /** Shown, not spoken (a live region on the screen says it). */
+    fun show(t: String) { if (t.isNotEmpty()) message = t }
+
+    fun launchSafe(block: suspend CoroutineScope.() -> Unit): Job = scope.launch {
+        try {
+            block()
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: ApiError) {
+            if (e.login) signedOut(e.message ?: "Please sign in.") else say(e.message ?: "Something went wrong.")
+        } catch (e: Exception) {
+            say("Something went wrong: ${e.message}")
+        }
+    }
+
+    private var ticking = false
+    /** The once-a-second loop (the place saved every 30 seconds, the sleep timer): started by the app, or by the
+     *  playback service when the car (or a headset) starts something without the app being opened. Only once. */
+    fun startTicker() {
+        if (ticking) return
+        ticking = true
+        scope.launch {
+            while (true) {
+                delay(1000)
+                try { everySecond() } catch (e: CancellationException) { throw e } catch (e: Exception) { }
+            }
+        }
+    }
+
+    private var started = false
+    fun boot() {
+        screen = "boot"
+        startTicker()
+        if (!started) {
+            started = true
+            scope.launch {
+                while (true) {
+                    delay(5000)
+                    try {
+                        if (foreground && screen == "main") { pollInvites(); if (!isPhone && dev.isNotEmpty()) refreshTv() }
+                    } catch (e: ApiError) {
+                        if (e.login) signedOut(e.message ?: "")
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (e: Exception) { }
+                }
+            }
+        }
+        if (Api.base().isEmpty()) { screen = "server"; return }
+        scope.launch {
+            try {
+                Api.active = Api.chooseAddress(!onMobileData)
+                val m = try {
+                    Api.get("/api/play/me")
+                } catch (e: ApiError) {
+                    if (e.login || !Api.atHome) throw e
+                    Api.active = ""; Api.get("/api/play/me")            // the home address didn't answer after all
+                }
+                Api.rememberServer(m)
+                if (!m.b("signed_in") || Prefs.token.isEmpty()) { me = m; screen = "signin"; return@launch }
+                if (!Api.hasLanKey) scope.launch { Api.fetchLanKey() }       // signed in before the PC gave keys
+                me = m
+                Prefs.put("me", m.toString())
+                offline = false
+                screen = "main"
+                Offline.resume()
+                scope.launch { flushPlaces() }
+                loadDevices(false)
+                if (stack.isEmpty()) openList(if (what == "books") "books_continue" else "continue_$what", quiet = true)
+                pollInvites()
+            } catch (e: ApiError) {
+                if (e.login) { screen = "signin" }
+                else if (Prefs.token.isNotEmpty() && Offline.items.any { it.done }) {
+                    // no connection to the PC: what's downloaded still plays
+                    me = try { JSONObject(Prefs.str("me", "{}")) } catch (x: Exception) { JSONObject() }
+                    offline = true
+                    screen = "main"
+                    openList("downloads", title = "Downloads", quiet = true)
+                    say("Can't reach the PC - here is what's downloaded.")
+                } else { bootError = e.message ?: ""; screen = "server" }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                bootError = "Something went wrong: ${e.message}"; screen = "server"
+            }
+        }
+    }
+
+    fun signedOut(msg: String) {
+        Prefs.token = ""
+        Api.forgetLanKey()
+        me = null
+        say(msg)
+        screen = "signin"
+    }
+
+    fun signIn(user: String, pw: String) = launchSafe {
+        say("Signing in…")
+        val d = Api.post("/api/play/login", mapOf("user" to user, "password" to pw, "app" to "1"))
+        if (d.err().isNotEmpty()) { say(d.err()); return@launchSafe }
+        Prefs.token = d.s("token")
+        Api.forgetLanKey()
+        if (!Api.atHome) Api.rememberLanKey(d)                 // (on a home address: fetched over the address typed in)
+        say(d.s("message"))
+        boot()
+    }
+
+    fun signOut() = launchSafe {
+        if (tg != null) tgLeave(true)
+        stopPhone(true)
+        try { Api.post("/api/play/logout", emptyMap()) } catch (e: ApiError) { }
+        Prefs.token = ""
+        Api.forgetLanKey()
+        me = null
+        stack.clear()
+        screen = "signin"
+    }
+
+    // ---------------------------------------------------------------- where it plays
+    data class Dev(val id: String, val name: String)
+    var devices by mutableStateOf(listOf<Dev>())
+    var devHelp by mutableStateOf("")
+    var dev by mutableStateOf(Prefs.dev)
+    val isPhone: Boolean get() = dev == "__local" || dev == "__video"
+
+    suspend fun loadDevices(announce: Boolean) {
+        val phones = mutableListOf<Dev>()
+        if (videoOK) phones.add(Dev("__video", "This phone - the video"))
+        phones.add(Dev("__local", "This phone - just the audio"))
+        var tvs = listOf<Dev>()
+        var other = ""
+        try {
+            val d = Api.get("/api/play/devices")
+            if (d.err().isNotEmpty()) devHelp = d.err()
+            tvs = d.optJSONArray("devices").objs().map {
+                Dev(it.s("id"), it.s("name") + (if (it.s("playing").isNotEmpty()) " (playing ${it.s("playing")})" else ""))
+            }
+            val o = d.optJSONArray("other").strs()
+            if (o.isNotEmpty()) other = " Connected but can't be controlled from here: ${o.joinToString(", ")}."
+        } catch (e: ApiError) {
+            if (e.login) throw e
+            devHelp = e.message ?: ""
+        }
+        devices = tvs + phones
+        val want = dev.ifEmpty { Prefs.dev }
+        dev = when {
+            devices.any { it.id == want } -> want
+            tvs.isEmpty() -> phones[0].id
+            else -> devices[0].id
+        }
+        Prefs.dev = dev
+        if (tvs.isEmpty()) devHelp = "No TV found - it plays on this phone. For a TV, open Moonfin (or Emby) on it, then press Refresh TV list.$other"
+        else if (devHelp.isEmpty() || devHelp.startsWith("No TV")) devHelp = (if (tvs.size > 1) "${tvs.size} TVs found." else "") + other
+        if (announce) say(if (tvs.isEmpty()) "No TV found. It will play on this phone." else "${tvs.size} TV${if (tvs.size > 1) "s" else ""} found. Playing on ${devices.first { it.id == dev }.name}.")
+        if (!isPhone) refreshTv()
+    }
+
+    fun refreshDevices() = launchSafe { loadDevices(true) }
+
+    fun pickDevice(id: String) {
+        if (isPhone && id != dev) {
+            if (tg != null) tgLeave(true)
+            stopPhone(true)
+        }
+        dev = id
+        Prefs.dev = id
+        if (!isPhone) launchSafe { refreshTv() }
+    }
+
+    // ---------------------------------------------------------------- lists
+    data class View(val kind: String, val parent: String = "", val title: String = "", val q: String = "", val item: Item? = null)
+
+    var what by mutableStateOf(Prefs.what)
+    val stack = mutableStateListOf<View>()
+    var items by mutableStateOf<List<Item>?>(null)
+    var listError by mutableStateOf("")
+    var browse by mutableStateOf(false)          // looking for something else while something plays
+    private var listGen = 0
+
+    val TITLES = mapOf(
+        "continue_shows" to "Shows in progress", "continue_movies" to "Movies in progress",
+        "shows" to "Shows with audio description", "movies" to "Movies with audio description",
+        "favorites_shows" to "Favorite shows", "favorites_movies" to "Favorite movies",
+        "noad_shows" to "Shows without audio description", "noad_movies" to "Movies without audio description",
+        "requests" to "Requests for audio description",
+        "books_continue" to "Continue listening", "books_all" to "All audiobooks", "books_series" to "Audiobook series",
+        "books_authors" to "Audiobook authors"
+    )
+
+    fun pickWhat(w: String) {
+        what = w
+        Prefs.what = w
+        openList(if (w == "books") "books_continue" else "continue_$w", quiet = true)
+    }
+
+    fun openList(kind: String, parent: String = "", title: String? = null, q: String = "", quiet: Boolean = false) {
+        stack.clear()
+        stack.add(View(kind, parent, title ?: TITLES[kind] ?: "", q))
+        load(!quiet)
+    }
+
+    fun push(v: View) { stack.add(v); load(true) }
+
+    fun back(): Boolean {
+        if (stack.size > 1) { stack.removeAt(stack.lastIndex); load(false); return true }
+        return false
+    }
+
+    fun search(q: String) {
+        if (q.isBlank()) { say("Type something to search for."); return }
+        if (what == "books") openList("books_search", "", "Audiobooks matching $q", q)
+        else openList("search_$what", "", (if (what == "movies") "Movies" else "Shows") + " matching $q", q)
+    }
+
+    fun load(announce: Boolean) {
+        val v = stack.lastOrNull() ?: return
+        val gen = ++listGen
+        items = null
+        listError = ""
+        if (v.kind == "detail") { items = emptyList(); loadSeasons(v, gen); return }
+        if (v.kind == "downloads") { items = emptyList(); return }
+        scope.launch {
+            try {
+                val url = if (v.kind.startsWith("books_"))
+                    "/api/play/books/list?kind=${v.kind}&parent=${enc(v.parent)}&q=${enc(v.q)}"
+                else "/api/play/list?kind=${v.kind}&device=${enc(dev)}&parent=${enc(v.parent)}&q=${enc(v.q)}"
+                val d = Api.get(url)
+                if (gen != listGen) return@launch
+                if (d.err().isNotEmpty()) { listError = d.err(); items = emptyList(); if (announce) say(d.err()); return@launch }
+                val list = d.optJSONArray("items").objs().map { Item(it) }
+                items = list
+                if (announce) say(if (list.isEmpty()) "Nothing found." else "${list.size} item${if (list.size == 1) "" else "s"}.")
+            } catch (e: ApiError) {
+                if (gen != listGen) return@launch
+                if (e.login) { signedOut(e.message ?: ""); return@launch }
+                listError = e.message ?: ""
+                items = emptyList()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                if (gen == listGen) { listError = "Something went wrong: ${e.message}"; items = emptyList() }
+            }
+        }
+    }
+
+    // a show's page: its seasons, then the episodes of the chosen one
+    var seasons by mutableStateOf(listOf<Item>())
+    var seasonIdx by mutableStateOf(-1)
+    var episodes by mutableStateOf<List<Item>?>(null)
+
+    private fun loadSeasons(v: View, gen: Int) {
+        seasons = emptyList(); seasonIdx = -1; episodes = null
+        val it = v.item ?: return
+        if (it.type != "Series") return
+        launchSafe {
+            val d = Api.get("/api/play/list?kind=seasons&parent=${enc(it.id)}")
+            if (gen != listGen) return@launchSafe
+            val ss = d.optJSONArray("items").objs().map { x -> Item(x) }
+            seasons = ss
+            if (ss.isEmpty()) { episodes = emptyList(); return@launchSafe }
+            val want = Prefs.str("season_${it.id}")
+            var pick = ss.indexOfFirst { s -> s.id == want }
+            if (pick < 0) pick = ss.indexOfFirst { s -> !s.played }.let { i -> if (i < 0) 0 else i }
+            pickSeason(pick)
+        }
+    }
+
+    fun pickSeason(i: Int) {
+        val v = stack.lastOrNull() ?: return
+        val s = seasons.getOrNull(i) ?: return
+        seasonIdx = i
+        Prefs.put("season_${v.item?.id}", s.id)
+        episodes = null
+        val gen = listGen
+        launchSafe {
+            val d = Api.get("/api/play/list?kind=episodes&parent=${enc(s.id)}")
+            if (gen == listGen) episodes = d.optJSONArray("items").objs().map { Item(it) }
+        }
+    }
+
+    fun openItem(it: Item) {
+        when (it.type) {
+            "Series", "Movie" -> push(View("detail", title = it.name, item = it))
+            "Season" -> push(View("episodes", it.id, (stack.lastOrNull()?.title ?: "").removeSuffix(" seasons") + ", " + it.label))
+            "BookSeries" -> push(View("books_inseries", it.id, it.label))
+            "BookAuthor" -> push(View("books_byauthor", it.id, it.label))
+            "Book" -> bookPlay(it, true, null)
+            "Chapter" -> bookPlay(it, false, it.start)
+            "Request" -> {}
+            else -> start(it, it.resume.isNotEmpty())
+        }
+    }
+
+    fun toggleFavorite(it: Item) = launchSafe {
+        val d = Api.post("/api/play/favorite", mapOf("item" to it.id, "on" to if (it.favorite) "0" else "1"))
+        if (d.err().isNotEmpty()) say(d.err()) else { it.favorite = !it.favorite; say(d.s("message")) }
+    }
+
+    fun askForAd(it: Item) = launchSafe {
+        val d = Api.post("/api/play/request", mapOf("item" to it.id))
+        if (d.err().isNotEmpty()) say(d.err()) else { it.requested = true; say(d.s("message")) }
+    }
+
+    // ---------------------------------------------------------------- what plays
+    enum class Mode { NONE, AUDIO, VIDEO, BOOK }
+    var mode by mutableStateOf(Mode.NONE)
+    var mediaReady by mutableStateOf(false)
+    var fullscreen by mutableStateOf(false)
+
+    class Loc(val item: String, var title: String, val tg: Boolean) {
+        var ready = false; var progress = 0; var hasNext = false; var hasAd = true
+        var resumeS = 0.0; var runtime = 0.0; var job = ""; var seeking = false; var local = false
+    }
+    class Vid(val item: String, var title: String, val tg: Boolean) {
+        var tok = ""; var hasNext = false; var runtime = 0.0; var mbps = 0.0
+        var aidx: Int? = null; var sidx: Int = -1                  // the sound track and subtitles it plays with (-1 = no subtitles)
+    }
+
+    // ---------------------------------------------------------------- sound track and subtitles (as on the web page)
+    /** The sound track and subtitles chosen for a video (kept on the phone): (sound track or null = the usual, subtitles or null = off). */
+    fun trkGet(id: String): Pair<Int?, Int?> {
+        val v = Prefs.str("trk_$id").split(",")
+        return v.getOrNull(0)?.toIntOrNull() to v.getOrNull(1)?.toIntOrNull()
+    }
+    fun trkSet(id: String, a: Int?, s: Int?) = Prefs.put("trk_$id", "${a ?: ""},${s ?: ""}")
+
+    /** The tracks of what's playing: what the PC says it has, and what it plays with now. */
+    suspend fun tracksOf(id: String): JSONObject = Api.get("/api/play/tracks?id=${enc(id)}")
+
+    /** Use the sound track / subtitles picked in the Audio and subtitles box (what plays on this phone starts again
+     *  where it was; on a TV the PC switches them). */
+    fun trkUse(id: String, a: Int?, s: Int) {
+        val (oa, os) = trkGet(id)
+        trkSet(id, a ?: oa, s)
+        val v = vd
+        if (mode == Mode.VIDEO && v != null && v.item == id) {
+            if (a == v.aidx && s == v.sidx) return
+            say("Changing the " + (if (a != v.aidx) "sound track" else "subtitles") + "…")
+            videoStart(v.item, v.title, false, at = exo.currentPosition / 1000.0)
+            return
+        }
+        if (mode == Mode.NONE && !isPhone) launchSafe {
+            if (a != null) { val d = Api.post("/api/play/cmd", mapOf("device" to dev, "cmd" to "audio:$a")); say(d.err().ifEmpty { d.s("message") }) }
+            if (s != os) { val d = Api.post("/api/play/cmd", mapOf("device" to dev, "cmd" to "sub:$s")); say(d.err().ifEmpty { d.s("message") }) }
+            delay(1500); refreshTv()
+        }
+    }
+    data class Ch(val start: Double, val end: Double, val title: String)
+    data class Tr(val start: Double, val duration: Double, val url: String)
+    class Bk(val id: String, var title: String, val tg: Boolean) {
+        var author = ""; var duration = 0.0; var chapters = listOf<Ch>(); var tracks = listOf<Tr>(); var ready = false
+        var sleep = "off"; var sleepAt = 0L; var sleepPos = -1.0
+    }
+
+    var loc by mutableStateOf<Loc?>(null)
+    var vd by mutableStateOf<Vid?>(null)
+    var bk by mutableStateOf<Bk?>(null)
+    private var lastSave = 0L
+
+    fun start(it: Item, resume: Boolean, together: Boolean = false) {
+        browse = false
+        if (together) { phoneForTogether(); tgStartVideo(it, resume); return }
+        if (tg != null) tgLeave(true)
+        when (dev) {
+            "__video" -> videoStart(it.id, it.label, resume, hint = it.resumeTicks / 1e7)
+            "__local" -> listenStart(it.id, it.label, resume, hint = it.resumeTicks / 1e7, any = it.hasAd == false)
+            "" -> say("Choose where to play it first.")
+            else -> tvStart(it, resume)
+        }
+    }
+
+    private fun playUrl(url: String, title: String, artist: String, startS: Double, play: Boolean, sub: String = "") {
+        mediaReady = false
+        val b = MediaItem.Builder().setUri(Api.url(url))
+        if (sub.isNotEmpty()) b.setSubtitleConfigurations(listOf(
+            MediaItem.SubtitleConfiguration.Builder(Uri.parse(Api.url(sub))).setMimeType(MimeTypes.TEXT_VTT)
+                .setSelectionFlags(androidx.media3.common.C.SELECTION_FLAG_DEFAULT).setLanguage("und").build()))
+            .setMediaMetadata(MediaMetadata.Builder().setTitle(title).setArtist(artist).build())
+            .setLiveConfiguration(MediaItem.LiveConfiguration.Builder().setMinPlaybackSpeed(1f).setMaxPlaybackSpeed(1f).build())
+        if (url.contains(".m3u8")) b.setMimeType(MimeTypes.APPLICATION_M3U8)
+        exo.setMediaItem(b.build(), (startS * 1000).toLong().coerceAtLeast(0L))
+        exo.setPlaybackSpeed(1f)
+        exo.prepare()
+        exo.playWhenReady = play
+        lastSave = System.currentTimeMillis()
+    }
+
+    /** Just the audio (the AD track, or the soundtrack when playing together and there's no AD).
+     *  any: she chose one without audio description (its soundtrack is played then). */
+    fun listenStart(id: String, label: String, resume: Boolean, tgPos: Double? = null, hint: Double = -1.0, any: Boolean = false, at: Double? = null) {
+        stopPhone(true)
+        val me = Loc(id, label, tgPos != null)
+        loc = me; mode = Mode.AUDIO
+        if (!me.tg) noteLast("ad:$id", label)
+        val off = Offline.done(id, "audio")
+        if (off != null) {                                  // downloaded: play it from the phone
+            me.title = off.title; me.hasNext = off.hasNext; me.runtime = off.runtime; me.local = true
+            me.resumeS = tgPos ?: at ?: if (resume) (if (off.posAt > 0 || hint <= 0) off.pos else hint) else 0.0
+            playUrl(Uri.fromFile(java.io.File(off.file)).toString(), me.title, "Audio description", me.resumeS, !me.tg)
+            me.ready = true
+            if (!me.tg) say("Playing ${me.title} from the download" + (if (me.resumeS > 5) " from ${fmtTime(me.resumeS)}" else "") + ".")
+            if (!me.tg && resume) launchSafe {
+                flushPlaces()
+                reconcile("video", id, off.pos, off.posAt, me.resumeS, { loc === me }, { exo.currentPosition / 1000.0 },
+                    { exo.seekTo((it * 1000).toLong()) }, "/api/play/listen/save")
+            }
+            return
+        }
+        if (!me.tg) say("Getting the audio of $label ready…")
+        launchSafe {
+            flushPlaces()
+            // the soundtrack is asked for only when playing together or when she chose one without AD
+            val ask = mapOf("item" to id, "fmt" to "hls", "any" to if (me.tg || any) "1" else "0")
+            var d = Api.post("/api/play/listen/prepare", ask)
+            if (loc !== me) return@launchSafe
+            if (d.err().isNotEmpty() && d.s("id").isEmpty()) { say(d.err()); loc = null; mode = Mode.NONE; return@launchSafe }
+            me.title = d.s("title").ifEmpty { label }
+            me.hasNext = d.b("has_next")
+            me.hasAd = d.boolOrNull("has_ad") != false
+            me.runtime = d.d("runtime_ticks") / 1e7
+            me.resumeS = tgPos ?: at ?: if (resume) d.d("resume_ticks") / 1e7 else 0.0
+            me.job = d.s("id")
+            var askedAgain = false
+            var fails = 0
+            while (true) {
+                if (loc !== me) return@launchSafe
+                if (d.err().isNotEmpty() && d.s("id").isEmpty() && !askedAgain) {
+                    // the PC forgot it (it restarted): ask once more
+                    askedAgain = true
+                    d = Api.post("/api/play/listen/prepare", ask)
+                    if (loc !== me) return@launchSafe
+                    if (d.s("id").isNotEmpty()) me.job = d.s("id")
+                    continue
+                }
+                if (d.s("state") == "failed" || d.err().isNotEmpty()) {
+                    say(d.err().ifEmpty { "Couldn't get the audio ready." }); loc = null; mode = Mode.NONE; return@launchSafe
+                }
+                // playing together: the whole audio is on this phone before it counts as ready (so the network can't
+                // make anyone wait later); on its own it can start as soon as the first part is made
+                val canStart = if (me.tg) d.s("state") == "ready" && d.s("full_url").isNotEmpty()
+                    else d.s("url").isNotEmpty() && (d.s("state") == "ready" ||
+                        (d.b("playable") && (me.resumeS <= 5 || d.d("encoded_s") >= me.resumeS + 15)))
+                if (canStart) break
+                me.progress = d.i("progress"); me.seeking = d.b("playable") && me.resumeS > 5; tick++
+                delay(1000)
+                d = try {
+                    Api.get("/api/play/listen/job/${me.job}").also { fails = 0 }
+                } catch (e: ApiError) {
+                    if (e.login) throw e
+                    if (++fails >= 15) {
+                        if (loc === me) { say("Lost the connection to the PC. Press Play to try again."); loc = null; mode = Mode.NONE }
+                        return@launchSafe
+                    }
+                    continue                                    // the connection dropped: ask again
+                }
+            }
+            if (me.tg) {
+                me.progress = 100; me.seeking = false; tick++
+                var f: java.io.File? = null
+                for (i in 0 until 20) {
+                    f = Downloads.get(Api.url(d.s("full_url")), "${me.job}.m4a")
+                    if (f != null || loc !== me) break
+                    delay(3000)                             // the connection dropped: carry on from where it got to
+                }
+                if (loc !== me) return@launchSafe
+                if (f != null) {
+                    me.local = true
+                    playUrl(Uri.fromFile(f).toString(), me.title, if (me.hasAd) "Audio description" else "Soundtrack", me.resumeS, false)
+                    me.ready = true
+                    if (!me.hasAd) say(NO_AD)
+                    return@launchSafe
+                }
+            }
+            playUrl(d.s("url"), me.title, if (me.hasAd) "Audio description" else "Soundtrack", me.resumeS, !me.tg)
+            me.ready = true
+            fetchWhole(me)
+            if (!me.tg) say((if (!me.hasAd) "$NO_AD " else "") + "Playing ${me.title} on this phone" + (if (me.resumeS > 5) " from ${fmtTime(me.resumeS)}" else "") + ".")
+            else if (!me.hasAd) say(NO_AD)
+        }
+    }
+
+    /** The video (Emby's stream through the PC), with the normal soundtrack. */
+    fun videoStart(id: String, label: String, resume: Boolean, tgPos: Double? = null, hint: Double = -1.0, at: Double? = null) {
+        stopPhone(true)
+        val me = Vid(id, label, tgPos != null)
+        vd = me; mode = Mode.VIDEO
+        if (!me.tg) forgetLast()                                // (a video isn't carried on from a headset or the car)
+        val off = Offline.done(id, "video")
+        if (off != null) {                                  // downloaded: play it from the phone
+            me.title = off.title; me.hasNext = off.hasNext; me.runtime = off.runtime
+            val pos = tgPos ?: at ?: if (resume) (if (off.posAt > 0 || hint <= 0) off.pos else hint) else 0.0
+            playUrl(Uri.fromFile(java.io.File(off.file)).toString(), me.title, "", pos, !me.tg)
+            if (!me.tg) say("Playing ${me.title} from the download" + (if (pos > 5) " from ${fmtTime(pos)}" else "") + ".")
+            if (!me.tg && resume) launchSafe {
+                flushPlaces()
+                reconcile("video", id, off.pos, off.posAt, pos, { vd === me }, { exo.currentPosition / 1000.0 },
+                    { exo.seekTo((it * 1000).toLong()) }, "/api/play/listen/save")
+            }
+            return
+        }
+        if (!me.tg) say("Getting the video of $label ready…")
+        stallTimes.clear()
+        launchSafe {
+            flushPlaces()
+            val d = videoPrepare(id, videoMbps(), if (me.tg) (null to null) else trkGet(id))
+            if (vd !== me) return@launchSafe
+            if (d.err().isNotEmpty()) { say(d.err()); vd = null; mode = Mode.NONE; return@launchSafe }
+            me.tok = d.s("tok"); me.title = d.s("title").ifEmpty { label }; me.hasNext = d.b("has_next")
+            me.runtime = d.d("runtime_ticks") / 1e7; me.mbps = d.d("mbps")
+            me.aidx = if (d.has("aidx") && !d.isNull("aidx")) d.optInt("aidx") else null
+            me.sidx = if (d.has("sidx") && !d.isNull("sidx")) d.optInt("sidx", -1) else -1
+            val pos = tgPos ?: at ?: if (resume) d.d("resume_ticks") / 1e7 else 0.0
+            playUrl(d.s("url"), me.title, "", pos, !me.tg, d.s("sub_vtt"))
+            if (!me.tg) say("Playing ${me.title}" + (if (pos > 5) " from ${fmtTime(pos)}" else "") + ".")
+        }
+    }
+
+    // ---------------------------------------------------------------- staying up on a phone network
+    // 1. The listener's audio is downloaded whole in the background, then played from the phone itself.
+    // 2. When the connection drops (or the phone moves between Wi-Fi and mobile data) it carries on by itself.
+    // 3. Video quality: chosen, or "Auto", which steps down when the video keeps getting stuck.
+    private var wholeJob: Job? = null
+
+    private fun fetchWhole(me: Loc) {
+        wholeJob?.cancel()
+        wholeJob = scope.launch {
+            var tries = 0
+            while (loc === me && tries < 900) {
+                tries++
+                try {
+                    val j = Api.get("/api/play/listen/job/${me.job}")
+                    if (j.s("state") == "failed" || j.err().isNotEmpty()) return@launch   // (the PC forgot it, say)
+                    val url = j.s("full_url")
+                    if (url.isNotEmpty()) {
+                        val f = Downloads.get(Api.url(url), "${me.job}.m4a")
+                        if (f != null && loc === me) { switchToLocal(me, f); return@launch }
+                    }
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) { }
+                delay(if (tries < 30) 4000L else 15000L)
+            }
+        }
+    }
+
+    private fun switchToLocal(me: Loc, f: java.io.File) {
+        if (me.local || mode != Mode.AUDIO) return
+        val pos = exo.currentPosition
+        val play = exo.playWhenReady
+        me.local = true
+        mediaReady = false
+        val mi = MediaItem.Builder().setUri(Uri.fromFile(f))
+            .setMediaMetadata(MediaMetadata.Builder().setTitle(me.title).setArtist(if (me.hasAd) "Audio description" else "Soundtrack").build())
+            .build()
+        exo.setMediaItem(mi, pos)
+        exo.prepare()
+        exo.playWhenReady = play
+    }
+
+    val qualities = listOf("auto" to "Auto", "8" to "High (8)", "6" to "Good (6)", "4" to "Medium (4)", "2.5" to "Low (2.5)", "1.5" to "Very low (1.5)", "1" to "Lowest (1)")
+    private val autoSteps = listOf(6.0, 4.0, 2.5, 1.5, 1.0)
+    var quality by mutableStateOf(Prefs.str("quality", "auto"))
+    var onMobileData = false
+    private val stallTimes = mutableListOf<Long>()
+    private var stallSince = 0L
+    private var lastSeekAt = 0L
+
+    private fun autoKey() = if (onMobileData) "auto_mobile" else "auto_wifi"
+
+    /** Megabits a second to ask for (0 = the PC's own setting). */
+    fun videoMbps(): Double =
+        if (quality != "auto") quality.toDoubleOrNull() ?: 0.0 else Prefs.str(autoKey()).toDoubleOrNull() ?: 0.0
+
+    private suspend fun videoPrepare(id: String, mbps: Double, trk: Pair<Int?, Int?> = null to null): JSONObject {
+        val f = mutableMapOf("item" to id)
+        if (mbps > 0) f["mbps"] = mbps.toString()
+        trk.first?.let { f["aidx"] = it.toString() }
+        trk.second?.let { f["sidx"] = it.toString() }
+        return Api.post("/api/play/video/prepare", f)
+    }
+
+    fun qualityLabel(): String {
+        val q = qualities.firstOrNull { it.first == quality }?.second ?: "Auto"
+        val now = vd?.mbps ?: 0.0
+        return if (quality == "auto" && now > 0) "$q (now ${if (now % 1.0 == 0.0) now.toInt().toString() else now.toString()})" else q
+    }
+
+    fun chooseQuality(q: String) {
+        quality = q
+        Prefs.put("quality", q)
+        if (q == "auto") Prefs.put(autoKey(), "")
+        say("Video quality: " + (qualities.firstOrNull { it.first == q }?.second ?: q) + ".")
+        reloadVideo(videoMbps())
+    }
+
+    /** The same video again from where it is, at another quality (or after the connection was lost). */
+    private fun reloadVideo(mbps: Double) {
+        val v = vd ?: return
+        if (mode != Mode.VIDEO) return
+        val pos = exo.currentPosition / 1000.0
+        val play = exo.playWhenReady
+        launchSafe {
+            val d = videoPrepare(v.item, mbps, if (v.tg) (null to null) else (v.aidx to v.sidx))
+            if (vd !== v) return@launchSafe
+            if (d.err().isNotEmpty()) { say(d.err()); return@launchSafe }
+            v.tok = d.s("tok"); v.mbps = d.d("mbps")
+            stallTimes.clear(); stallSince = 0L
+            playUrl(d.s("url"), v.title, "", pos, play, d.s("sub_vtt"))
+        }
+    }
+
+    private fun stepDown() {
+        val v = vd ?: return
+        val cur = if (v.mbps > 0) v.mbps else 6.0
+        val next = autoSteps.firstOrNull { it < cur - 0.01 } ?: return
+        Prefs.put(autoKey(), next.toString())
+        say("The connection is slow - switching to lower video quality.")
+        reloadVideo(next)
+    }
+
+    private fun watchStalls() {
+        if (mode != Mode.VIDEO || quality != "auto" || !mediaReady) { stallSince = 0L; return }
+        val now = System.currentTimeMillis()
+        val stuck = exo.playWhenReady && exo.playbackState == Player.STATE_BUFFERING && now - lastSeekAt > 4000
+        if (!stuck) { stallSince = 0L; return }
+        if (stallSince == 0L) { stallSince = now; stallTimes.add(now) }
+        stallTimes.removeAll { now - it > 90_000 }
+        if (now - stallSince > 8000 || stallTimes.size >= 3) { stallSince = 0L; stallTimes.clear(); stepDown() }
+    }
+
+    private var recoverTries = 0
+    private var recovering = false
+
+    /** Something went wrong loading (the connection dropped): try again by itself, from the same place. */
+    private fun recover(error: PlaybackException) {
+        if (mode == Mode.NONE || recovering) return
+        val net = error.errorCode in 2000..2999 || error.errorCode == PlaybackException.ERROR_CODE_BEHIND_LIVE_WINDOW
+        if (!net && recoverTries >= 2) {
+            say("The phone couldn't play it: ${error.errorCodeName.removePrefix("ERROR_CODE_").replace('_', ' ').lowercase()}.")
+            return
+        }
+        recoverTries++
+        if (recoverTries > 60) { say("Couldn't get the connection back. Press Play to try again."); return }
+        if (recoverTries == 1) say("The connection dropped - carrying on as soon as it's back.")
+        recovering = true
+        scope.launch {
+            delay(min(10_000L, 1000L * recoverTries))
+            recovering = false
+            if (mode == Mode.NONE || exo.playerError == null) return@launch
+            val gone = (error.cause as? androidx.media3.datasource.HttpDataSource.InvalidResponseCodeException)?.responseCode in listOf(401, 403, 404, 410)
+            if (mode == Mode.VIDEO && gone) reloadVideo(vd?.mbps ?: videoMbps())
+            else { exo.prepare() }
+        }
+    }
+
+    /** The phone found a network again: don't wait for the next try. */
+    fun networkBack(mobile: Boolean) {
+        onMobileData = mobile
+        scope.launch { delay(3000); flushPlaces() }
+        try { Api.http.connectionPool.evictAll() } catch (e: Exception) { }
+        Fetch.networkChanged()
+        recheckAddress()
+    }
+
+    private var addrJob: Job? = null
+
+    /** On the home Wi-Fi: straight to the PC; elsewhere: the web address. Playing carries on at the new address. */
+    fun recheckAddress() {
+        if (Api.base().isEmpty()) return
+        addrJob?.cancel()
+        addrJob = scope.launch {
+            val old = Api.base()
+            val pick = Api.chooseAddress(!onMobileData)
+            if (pick != old) {
+                Api.active = pick
+                Fetch.networkChanged()                    // downloads carry on at the new address straight away
+                moveMedia(old, pick)
+                if (screen == "server" && bootError.isNotEmpty()) boot()
+            }
+            if (mode != Mode.NONE && exo.playerError != null && !recovering) exo.prepare()
+        }
+    }
+
+    private fun moveMedia(old: String, new: String) {
+        if (mode == Mode.NONE || exo.mediaItemCount == 0) return
+        val items = (0 until exo.mediaItemCount).map { exo.getMediaItemAt(it) }
+        if (items.none { it.localConfiguration?.uri?.toString()?.startsWith(old) == true }) return
+        val idx = exo.currentMediaItemIndex
+        val pos = exo.currentPosition
+        val play = exo.playWhenReady
+        val moved = items.map { mi ->
+            val u = mi.localConfiguration?.uri?.toString() ?: ""
+            if (u.startsWith(old)) mi.buildUpon().setUri(new + u.removePrefix(old)).build() else mi
+        }
+        mediaReady = false
+        exo.setMediaItems(moved, idx, pos)
+        exo.prepare()
+        exo.playWhenReady = play
+    }
+
+    /** Plays something from Downloads on this phone. */
+    fun playDownload(s: Offline.Saved) {
+        browse = false
+        if (tg != null) tgLeave(true)
+        when (s.kind) {
+            "video" -> videoStart(s.id, s.title, true)
+            "audio" -> listenStart(s.id, s.title, true)
+            else -> bookStartPhone(s.id, s.title, true, null)
+        }
+    }
+
+    // ---------------------------------------------------------------- from the car (Android Auto)
+    private var adoptAt = 0L
+    fun adoptNext() { adoptAt = SystemClock.elapsedRealtime() }
+    /** True once, just after the car started something: the car's own "load it" is then skipped. */
+    fun takeAdopt(): Boolean {
+        val yes = adoptAt > 0 && SystemClock.elapsedRealtime() - adoptAt < 5000
+        if (yes) adoptAt = 0L
+        return yes
+    }
+
+    /** Starts "ad:<item>" (just the audio description) or "book:<id>"; true once it's playing. */
+    suspend fun playForCar(mediaId: String, title: String): Boolean {
+        if (tg != null) tgLeave(true)
+        val id = mediaId.substringAfter(':')
+        when {
+            mediaId.startsWith("ad:") -> listenStart(id, title, true)
+            mediaId.startsWith("book:") -> bookStartPhone(id, title, true, null)
+            else -> return false
+        }
+        for (i in 0 until 240) {                  // up to 2 minutes for the PC to get the audio ready
+            delay(500)
+            if (mode == Mode.NONE) return false
+            if (exo.mediaItemCount > 0 && (loc?.ready == true || bk?.ready == true)) return true
+        }
+        return false
+    }
+
+    // ---------------------------------------------------------------- carrying on after a restart, and voice
+    /** What was last listened to on this phone ("ad:<item>" or "book:<id>", and its title), for the headset's or the
+     *  car's Play straight after the phone restarts. */
+    fun lastPlayed(): Pair<String, String>? {
+        val j = try { JSONObject(Prefs.str("last_play", "{}")) } catch (e: Exception) { return null }
+        val id = j.s("id")
+        return if (id.startsWith("ad:") || id.startsWith("book:")) id to j.s("title") else null
+    }
+    private fun noteLast(id: String, title: String) { Prefs.put("last_play", JSONObject().put("id", id).put("title", title).toString()) }
+    private fun forgetLast() { Prefs.put("last_play", "") }
+
+    /** "Hey Google, play <title> on AD Player" from the car or the headset: the best match on the PC, on this phone
+     *  (just the audio, or the book). Nothing said: carries on with the last one. */
+    suspend fun playFromSearch(q: String): Boolean {
+        if (q.isBlank()) { val l = lastPlayed() ?: return false; return playForCar(l.first, l.second) }
+        val it = findForVoice(q) ?: run { say("Couldn't find $q."); return false }
+        return playForCar(if (it.type == "Book") "book:${it.id}" else "ad:${it.id}", it.label)
+    }
+
+    /** The same from the phone (the Assistant opening the app): plays it where it plays now. */
+    fun voiceSearch(q: String) = launchSafe {
+        for (i in 0 until 60) { if (screen == "main") break; delay(500) }
+        if (screen != "main") return@launchSafe
+        if (q.isBlank()) {
+            val l = lastPlayed() ?: run { say("Say what to play."); return@launchSafe }
+            val id = l.first.substringAfter(':')
+            if (l.first.startsWith("book:")) bookPlay(Item(JSONObject().put("id", id).put("type", "Book").put("label", l.second)), true, null)
+            else start(Item(JSONObject().put("id", id).put("type", "Episode").put("label", l.second)), true)
+            return@launchSafe
+        }
+        say("Looking for $q…")
+        val it = findForVoice(q) ?: run { say("Couldn't find $q."); return@launchSafe }
+        if (it.type == "Book") bookPlay(it, true, null) else start(it, it.resume.isNotEmpty())
+    }
+
+    /** The best match for what was said: movies, episodes and shows (a show: its next episode), and audiobooks. */
+    private suspend fun findForVoice(q0: String): Item? {
+        val q = q0.trim()
+        val (av, books) = coroutineScope {
+            val a = async { try { Api.get("/api/play/list?kind=search&device=__local&q=${enc(q)}").optJSONArray("items").objs().map { Item(it) } }
+                catch (e: ApiError) { if (e.login) throw e; emptyList() } }
+            val b = async { try { Api.get("/api/play/books/list?kind=books_search&q=${enc(q)}").optJSONArray("items").objs().map { Item(it) }
+                .filter { it.type == "Book" } } catch (e: ApiError) { if (e.login) throw e; emptyList() } }
+            a.await() to b.await()
+        }
+        fun norm(s: String) = s.lowercase().replace(Regex("[^\\p{L}\\p{N}]+"), " ").trim()
+        val nq = norm(q)
+        fun score(it: Item): Double {
+            val names = listOf(norm(it.name), norm(it.label), norm(it.seriesName)).filter { n -> n.isNotEmpty() }
+            val s = when {
+                names.any { n -> n == nq } -> 4.0
+                names.any { n -> n.startsWith(nq) } -> 3.0
+                names.any { n -> n.contains(nq) } -> 2.0
+                names.any { n -> nq.contains(n) } -> 1.0
+                else -> 0.0
+            }
+            return s + if (it.hasAd == false) 0.0 else 0.5
+        }
+        val best = (av + books).filter { it.type in listOf("Movie", "Episode", "Series", "Book") }.maxByOrNull { score(it) } ?: return null
+        if (best.type != "Series") return best
+        // a show: the next episode to watch, or else its first one
+        Api.get("/api/play/info?id=${enc(best.id)}").optJSONObject("next_up")?.let { return Item(it) }
+        val season = Api.get("/api/play/list?kind=seasons&parent=${enc(best.id)}").optJSONArray("items").objs().firstOrNull() ?: return null
+        val eps = Api.get("/api/play/list?kind=episodes&parent=${enc(season.s("id"))}").optJSONArray("items").objs().map { Item(it) }
+        return eps.firstOrNull { it.hasAd != false } ?: eps.firstOrNull()
+    }
+
+    // ---------------------------------------------------------------- audiobooks on the phone
+    fun bookPlay(it: Item, resume: Boolean, at: Double?, together: Boolean = false) {
+        browse = false
+        val id = if (it.type == "Chapter") it.book else it.id
+        val label = if (it.type == "Chapter") it.bookTitle else it.label
+        if (together) { phoneForTogether(); tgStartBook(id, label, resume, at); return }
+        val t = tg
+        if (t != null && t.kind == "book" && t.last.s("item") == id && at != null) { tgControl("seek", mapOf("pos" to at.toString())); return }
+        if (t != null) tgLeave(true)
+        if (isPhone) {
+            val b = bk
+            if (b != null && b.ready && b.id == id && at != null) {
+                bookSeek(at); exo.play()
+                val i = chapterAt(at); say(if (i >= 0) "Chapter ${i + 1}: ${b.chapters[i].title}." else "Playing from ${fmtTime(at)}.")
+                return
+            }
+            bookStartPhone(id, label, resume, at)
+            return
+        }
+        if (!dev.startsWith("dlna-")) {
+            say("Audiobooks play on this phone, or on a TV whose name ends in DLNA with audio description. Choose one under Play on.")
+            return
+        }
+        launchSafe {
+            val f = mutableMapOf("device" to dev, "item" to id, "resume" to if (resume) "1" else "0")
+            if (at != null) f["at"] = at.toString()
+            val d = Api.post("/api/play/books/start", f)
+            say(d.err().ifEmpty { d.s("message") })
+            delay(2500); refreshTv()
+        }
+    }
+
+    fun bookStartPhone(id: String, label: String, resume: Boolean, at: Double?, noplay: Boolean = false) {
+        stopPhone(true)
+        val me = Bk(id, label, noplay)
+        bk = me; mode = Mode.BOOK
+        if (!noplay) noteLast("book:$id", label)
+        if (!noplay) say("Getting $label ready…")
+        launchSafe {
+            val off = Offline.done(id, "book")
+            // downloaded: start straight away from the phone's copy (where it was left on the phone), then catch up
+            // with Audiobookshelf's place in the background instead of waiting for the PC first
+            if (off == null) flushPlaces()
+            val b = if (off != null) null else Api.get("/api/play/books/book?id=${enc(id)}")
+            if (bk !== me) return@launchSafe
+            if (b != null && b.err().isNotEmpty() && off == null) { say(b.err()); bk = null; mode = Mode.NONE; return@launchSafe }
+            val art: Uri
+            if (off != null) {
+                me.title = off.title; me.author = off.author; me.duration = off.duration
+                me.chapters = (try { org.json.JSONArray(off.chapters) } catch (e: Exception) { null }).objs()
+                    .map { Ch(it.d("start"), it.d("end"), it.s("title")) }
+                me.tracks = off.partList.map { Tr(it.d("start"), it.d("duration"), Uri.fromFile(java.io.File(it.s("file"))).toString()) }
+                art = Uri.fromFile(java.io.File(off.file, "cover.jpg"))
+            } else {
+                me.title = b!!.s("title"); me.author = b.s("author"); me.duration = b.d("duration")
+                me.chapters = b.optJSONArray("chapters").objs().map { Ch(it.d("start"), it.d("end"), it.s("title")) }
+                // the book in pieces (each part, or 10 minutes of a long file): fetched one at a time onto the phone
+                val segs = b.optJSONArray("segs").objs().ifEmpty { b.optJSONArray("tracks").objs() }
+                me.tracks = segs.map { Tr(it.d("start"), it.d("duration"), it.s("url")) }
+                // (through the phone's own picture link: the lock screen and the car can't send the sign-in)
+                art = ArtProvider.uri(b.s("cover")) ?: Uri.parse(Api.url(b.s("cover")))
+            }
+            if (me.tracks.isEmpty()) { say("That book has no audio."); bk = null; mode = Mode.NONE; return@launchSafe }
+            val serverPos = if (b != null && b.err().isEmpty()) (if (b.b("finished")) 0.0 else b.d("position")) else (off?.pos ?: 0.0)
+            var pos = at ?: if (resume) max(0.0, serverPos - 2) else 0.0
+            if (pos >= me.duration - 2) pos = 0.0
+            val i = trackAt(me, pos)
+            if (off == null) {
+                // the piece it starts in is on the phone before it plays (then the next ones while it plays)
+                Downloads.keepOnlyBook(id)
+                if (Downloads.fetch(Api.url(me.tracks[i].url), Downloads.bookPart(id, i, me.tracks[i].url)) == null && bk === me)
+                    say("The connection is slow - playing ${me.title} straight from the PC.")
+                if (bk !== me) return@launchSafe
+            }
+            val list = me.tracks.mapIndexed { j, t -> bookItem(me, j, art, off == null) }
+            mediaReady = false
+            exo.setMediaItems(list, i, ((pos - me.tracks[i].start) * 1000).toLong().coerceAtLeast(0L))
+            exo.setPlaybackSpeed(if (noplay) 1f else Prefs.bookSpeed)
+            exo.prepare()
+            exo.playWhenReady = !noplay
+            me.ready = true
+            lastSave = System.currentTimeMillis()
+            if (off == null) bookPrefetch(me, art)
+            if (!noplay) say("Playing ${me.title}" + (if (me.author.isNotEmpty()) " by ${me.author}" else "") + (if (pos > 5) " from ${fmtTime(pos)}" else "") + ".")
+            if (off != null && resume && at == null) {
+                flushPlaces()
+                reconcile("book", id, off.pos, off.posAt, pos, { bk === me }, { bookPos() }, { bookSeek(it) }, "/api/play/books/save",
+                    mapOf("duration" to me.duration.toString()))
+            }
+        }
+    }
+
+    private fun bookItem(me: Bk, j: Int, art: Uri, pieces: Boolean): MediaItem {
+        val t = me.tracks[j]
+        val f = if (pieces) Downloads.bookPart(me.id, j, t.url).takeIf { it.exists() && it.length() > 1000 } else null
+        return MediaItem.Builder().setUri(if (f != null) Uri.fromFile(f).toString() else Api.url(t.url)).setMediaId("part$j")
+            .setMediaMetadata(MediaMetadata.Builder().setTitle(me.title).setArtist(me.author).setArtworkUri(art).build())
+            .build()
+    }
+
+    /** While a book plays: the next pieces are fetched onto the phone, and played from there. */
+    private fun bookPrefetch(me: Bk, art: Uri) {
+        scope.launch {
+            while (bk === me) {
+                val cur = exo.currentMediaItemIndex.coerceIn(0, me.tracks.size - 1)
+                for (j in cur..min(cur + 2, me.tracks.size - 1)) {
+                    val t = me.tracks[j]
+                    val f = Downloads.bookPart(me.id, j, t.url)
+                    if (f.exists() && f.length() > 1000) continue
+                    if (Downloads.fetch(Api.url(t.url), f) == null) break
+                    if (bk !== me) return@launch
+                    if (j != exo.currentMediaItemIndex && j < exo.mediaItemCount) exo.replaceMediaItem(j, bookItem(me, j, art, true))
+                }
+                delay(5000)
+            }
+        }
+    }
+
+    private fun trackAt(b: Bk, pos: Double): Int {
+        var i = b.tracks.size - 1
+        while (i > 0 && pos < b.tracks[i].start - 0.01) i--
+        return max(0, i)
+    }
+
+    fun bookPos(): Double {
+        val b = bk ?: return 0.0
+        if (!b.ready || b.tracks.isEmpty()) return 0.0
+        val i = exo.currentMediaItemIndex.coerceIn(0, b.tracks.size - 1)
+        return b.tracks[i].start + exo.currentPosition / 1000.0
+    }
+
+    fun bookSeek(pos: Double) {
+        val b = bk ?: return
+        if (!b.ready) return
+        val p = pos.coerceIn(0.0, max(0.0, b.duration - 1))
+        val i = trackAt(b, p)
+        exo.seekTo(i, ((p - b.tracks[i].start) * 1000).toLong())
+    }
+
+    fun chapterAt(pos: Double): Int {
+        val c = bk?.chapters ?: return -1
+        var i = -1
+        for (n in c.indices) { if (c[n].start <= pos + 0.5) i = n else break }
+        return i
+    }
+
+    // ---------------------------------------------------------------- bookmarks (Audiobookshelf's own, each person's)
+    var bookmarks by mutableStateOf(listOf<JSONObject>())
+    var bookmarksFor by mutableStateOf("")
+
+    /** The book playing here or on the TV, and where it is. */
+    fun bookHere(): Pair<String, Double>? {
+        val b = bk
+        if (b != null && b.ready) return b.id to bookPos()
+        val s = tvStatus ?: return null
+        if (!s.b("book") || s.s("book_id").isEmpty()) return null
+        return s.s("book_id") to s.optLong("pos_ticks") / 1e7
+    }
+
+    fun loadBookmarks(bookId: String) = launchSafe {
+        if (bookmarksFor != bookId) { bookmarks = emptyList(); bookmarksFor = bookId }
+        val d = Api.get("/api/play/books/bookmarks?id=${enc(bookId)}")
+        if (d.err().isNotEmpty()) say(d.err()) else if (bookmarksFor == bookId) bookmarks = d.optJSONArray("bookmarks").objs()
+    }
+
+    fun addBookmark() {
+        val (id, pos) = bookHere() ?: run { say("Bookmarks are for an audiobook that's playing."); return }
+        bookmarkCall(id, mapOf("time" to pos.toString()))
+    }
+
+    fun renameBookmark(bookId: String, time: Double, title: String) = bookmarkCall(bookId, mapOf("action" to "rename", "time" to time.toString(), "title" to title))
+    fun removeBookmark(bookId: String, time: Double) = bookmarkCall(bookId, mapOf("action" to "remove", "time" to time.toString()))
+
+    private fun bookmarkCall(bookId: String, f: Map<String, String>) = launchSafe {
+        val d = Api.post("/api/play/books/bookmark", mapOf("item" to bookId) + f)
+        say(d.err().ifEmpty { d.s("message") })
+        if (d.err().isEmpty()) { bookmarksFor = bookId; bookmarks = d.optJSONArray("bookmarks").objs() }
+    }
+
+    /** Go to a bookmark: in the book that's playing, or start the book there. */
+    fun playBookmark(bookId: String, title: String, time: Double) {
+        val b = bk
+        if (b != null && b.ready && b.id == bookId) { seekTo(time); if (!exo.playWhenReady && tg == null) exo.play(); say("Bookmark, ${fmtTime(time)}."); return }
+        bookPlay(Item(JSONObject().put("id", bookId).put("type", "Book").put("label", title)), false, time)
+    }
+
+    /** Jump to a place (seconds into the book or video), together or not. */
+    fun seekTo(pos: Double) {
+        if (tg != null) { tgControl("seek", mapOf("pos" to pos.toString())); return }
+        if (mode == Mode.BOOK) bookSeek(pos) else exo.seekTo((max(0.0, pos) * 1000).toLong())
+    }
+
+    fun setSpeed(v: Float) {
+        if (tg != null) { tgControl("rate", mapOf("rate" to v.toString()), if (v == 1f) "Normal speed." else "Speed $v times."); return }
+        Prefs.bookSpeed = v
+        exo.setPlaybackSpeed(v)
+        say(if (v == 1f) "Normal speed." else "Speed $v times.")
+    }
+
+    fun setSleep(v: String) {
+        if (!isPhone && tg == null) {
+            launchSafe { val d = Api.post("/api/play/cmd", mapOf("device" to dev, "cmd" to "sleep:$v")); say(d.err().ifEmpty { d.s("message") }); refreshTv() }
+            return
+        }
+        val b = bk ?: return
+        b.sleep = v; b.sleepAt = 0L; b.sleepPos = -1.0
+        when (v) {
+            "chapter" -> {
+                val c = b.chapters; val i = chapterAt(bookPos())
+                b.sleepPos = if (i >= 0) (if (c[i].end > 0) c[i].end else c.getOrNull(i + 1)?.start ?: b.duration) else b.duration
+                say("It will pause at the end of this chapter.")
+            }
+            "off" -> say("Sleep timer off.")
+            else -> { b.sleepAt = System.currentTimeMillis() + (v.toIntOrNull() ?: 0) * 60_000L; say("It will pause in $v minutes.") }
+        }
+    }
+
+    // ---------------------------------------------------------------- saving the place, stopping, the end
+    fun savePlace(finished: Boolean = false) {
+        lastSave = System.currentTimeMillis()
+        val l = loc; val v = vd; val b = bk
+        val form: Map<String, String>
+        val path: String
+        when {
+            mode == Mode.AUDIO && l != null && l.ready && mediaReady -> {
+                path = "/api/play/listen/save"
+                form = mapOf("item" to l.item, "pos" to (exo.currentPosition / 1000.0).toString(), "finished" to if (finished) "1" else "0")
+            }
+            mode == Mode.VIDEO && v != null && mediaReady -> {
+                path = "/api/play/listen/save"
+                form = mapOf("item" to v.item, "pos" to (exo.currentPosition / 1000.0).toString(), "finished" to if (finished) "1" else "0")
+            }
+            mode == Mode.BOOK && b != null && b.ready && mediaReady -> {
+                path = "/api/play/books/save"
+                form = mapOf("item" to b.id, "pos" to (if (finished) b.duration else bookPos()).toString(),
+                    "duration" to b.duration.toString(), "finished" to if (finished) "1" else "0")
+            }
+            else -> return
+        }
+        val f = form + ("at" to (System.currentTimeMillis() / 1000.0).toString())
+        form["item"]?.let { Offline.notePos(it, form["pos"]?.toDoubleOrNull() ?: 0.0) }
+        scope.launch { sendPlace(path, f) }
+    }
+
+    // ---------------------------------------------------------------- places: the newest one wins
+    // Every place saved carries when it was saved. One that couldn't reach the PC (no connection) is kept and sent as
+    // soon as the PC can be reached; the PC keeps a newer place from another device rather than take an older one.
+    private fun pendingPlaces(): JSONObject = try { JSONObject(Prefs.str("pending_places", "{}")) } catch (e: Exception) { JSONObject() }
+
+    private suspend fun sendPlace(path: String, f: Map<String, String>) {
+        val key = f["item"] ?: return
+        val ok = try { Api.post(path, f).err().isEmpty() } catch (e: Exception) { false }
+        val p = pendingPlaces()
+        if (ok) { if (p.has(key) && p.getJSONObject(key).optString("at") == f["at"]) p.remove(key) }
+        else p.put(key, JSONObject().put("path", path).put("form", JSONObject(f)))
+        Prefs.put("pending_places", p.toString())
+    }
+
+    /** Sends the places kept while the PC couldn't be reached (the newest one for each). */
+    suspend fun flushPlaces() {
+        val p = pendingPlaces()
+        for (k in p.keys().asSequence().toList()) {
+            val e = p.optJSONObject(k) ?: continue
+            val form = e.optJSONObject("form") ?: continue
+            val m = form.keys().asSequence().associateWith { form.optString(it) }
+            val ok = try { Api.post(e.s("path"), m).err().isEmpty() } catch (x: Exception) { false }
+            if (!ok) return                                           // still can't reach it: next time
+            val now = pendingPlaces(); if (now.optJSONObject(k)?.optJSONObject("form")?.optString("at") == form.optString("at")) now.remove(k)
+            Prefs.put("pending_places", now.toString())
+        }
+    }
+
+    /** A download started from the phone's own place: if the PC's place is newer (another device), go there; if the
+     *  phone's is newer, tell the PC. Only when she hasn't moved since it started. */
+    private suspend fun reconcile(kind: String, id: String, localPos: Double, localAtMs: Long, startedAt: Double,
+                                  stillHere: () -> Boolean, now: () -> Double, seek: (Double) -> Unit, savePath: String,
+                                  extra: Map<String, String> = emptyMap()) {
+        val d = try { Api.get("/api/play/place?kind=$kind&id=${enc(id)}") } catch (e: Exception) { return }
+        if (d.err().isNotEmpty() || !stillHere()) return
+        val serverAt = d.d("at"); val serverPos = d.d("pos"); val localAt = localAtMs / 1000.0
+        if (serverAt > localAt + 5 && !d.b("finished") && abs(serverPos - localPos) > 30 && abs(now() - startedAt) < 20) {
+            val to = max(0.0, serverPos - 2)
+            seek(to); say("Carrying on from ${fmtTime(to)}, where it was left on another device more recently.")
+        } else if (localAt > serverAt + 5 && localAtMs > 0 && abs(serverPos - localPos) > 5) {
+            sendPlace(savePath, mapOf("item" to id, "pos" to localPos.toString(), "at" to localAt.toString()) + extra)
+        }
+    }
+
+    fun stopPhone(quiet: Boolean) {
+        if (mode != Mode.NONE) savePlace()
+        val v = vd
+        if (v != null && v.tok.isNotEmpty()) scope.launch { try { Api.post("/api/play/video/stop", mapOf("tok" to v.tok)) } catch (e: Exception) { } }
+        wholeJob?.cancel()
+        loc = null; vd = null; bk = null
+        mode = Mode.NONE
+        recoverTries = 0
+        mediaReady = false
+        fullscreen = false
+        try { exo.stop(); exo.clearMediaItems() } catch (e: Exception) { }
+        if (!quiet) say("Stopped.")
+    }
+
+    private fun onEnded() {
+        if (tg != null) { savePlace(true); tgEnded(); return }
+        when (mode) {
+            Mode.AUDIO, Mode.VIDEO -> {
+                savePlace(true)
+                val video = mode == Mode.VIDEO
+                val item = loc?.item ?: vd?.item ?: return
+                val title = loc?.title ?: vd?.title ?: ""
+                val more = loc?.hasNext ?: vd?.hasNext ?: false
+                // a download that has played to the end: maybe fetch the next one (on Wi-Fi), maybe remove this one
+                val kind = if (video) "video" else "audio"
+                val saved = Offline.done(item, kind)
+                if (saved != null) {
+                    if (more && Prefs.str("dl_next_wifi") == "1" && !onMobileData) launchSafe {
+                        val nx = Api.get("/api/play/listen/next?item=${enc(item)}" + (if (video) "&kind=video" else "")).optJSONObject("item")
+                        if (nx != null && Offline.find(Item(nx).id, kind) == null) Offline.download(Item(nx), kind, saved.quality)
+                    }
+                    if (Prefs.str("dl_remove_done") == "1") scope.launch { delay(2000); Offline.remove(saved) }
+                }
+                if (!more) { stopPhone(true); forgetLast(); say("Finished $title."); return }
+                launchSafe {
+                    // the video: simply the next episode; just the audio: the next one with audio description
+                    val d = Api.get("/api/play/listen/next?item=${enc(item)}" + (if (video) "&kind=video" else ""))
+                    val nx = d.optJSONObject("item")
+                    if (nx == null) { stopPhone(true); forgetLast(); say("That was the last episode."); return@launchSafe }
+                    val n = Item(nx)
+                    say("Next: ${n.label}.")
+                    if (video) videoStart(n.id, n.label, false) else listenStart(n.id, n.label, false)
+                }
+            }
+            Mode.BOOK -> {
+                val b = bk; val t = b?.title ?: ""; savePlace(true); stopPhone(true); forgetLast(); say("Finished $t.")
+                val saved = b?.let { Offline.done(it.id, "book") }
+                if (saved != null && Prefs.str("dl_remove_done") == "1") scope.launch { delay(2000); Offline.remove(saved) }
+            }
+            else -> {}
+        }
+    }
+
+    val playerListener = object : Player.Listener {
+        override fun onPlaybackStateChanged(state: Int) {
+            if (state == Player.STATE_READY) {
+                if (recoverTries > 0 && mediaReady) say("Back again.")
+                mediaReady = true; recoverTries = 0
+            }
+            if (state == Player.STATE_ENDED) onEnded()
+            tick++
+        }
+        override fun onIsPlayingChanged(isPlaying: Boolean) {
+            if (!isPlaying && mode != Mode.NONE && exo.playbackState == Player.STATE_READY) savePlace()
+            tick++
+        }
+        // playing together: the headphones came out (or another app took the sound) - it pauses for everyone,
+        // instead of the phone being started again on its loudspeaker a moment later
+        override fun onPlayWhenReadyChanged(playWhenReady: Boolean, reason: Int) {
+            if (!playWhenReady && tg != null && (reason == Player.PLAY_WHEN_READY_CHANGE_REASON_AUDIO_BECOMING_NOISY ||
+                    reason == Player.PLAY_WHEN_READY_CHANGE_REASON_AUDIO_FOCUS_LOSS)) tgPauseHere()
+        }
+        override fun onPlayerError(error: PlaybackException) {
+            recover(error)
+            tick++
+        }
+        override fun onPositionDiscontinuity(oldPosition: Player.PositionInfo, newPosition: Player.PositionInfo, reason: Int) {
+            if (reason == Player.DISCONTINUITY_REASON_SEEK) lastSeekAt = System.currentTimeMillis()
+        }
+    }
+
+    private fun everySecond() {
+        tick++
+        watchStalls()
+        if (tick % 2 == 0 && Offline.items.any { it.state == "downloading" }) Offline.poll()
+        if (mode != Mode.NONE && exo.isPlaying && System.currentTimeMillis() - lastSave > 30_000) savePlace()
+        val b = bk
+        if (b != null && b.ready && (b.sleepAt > 0 || b.sleepPos >= 0)) {
+            if ((b.sleepAt > 0 && System.currentTimeMillis() >= b.sleepAt) || (b.sleepPos >= 0 && bookPos() >= b.sleepPos - 0.5)) {
+                b.sleepAt = 0L; b.sleepPos = -1.0; b.sleep = "off"
+                if (tg != null) tgControl("pause") else exo.pause()
+                say("Sleep timer: paused.")
+            }
+        }
+    }
+
+    // ---------------------------------------------------------------- the buttons
+    fun cmd(c: String) {
+        if (tg != null) { tgCmd(c); return }
+        if (isPhone || mode != Mode.NONE) { phoneCmd(c); return }
+        tvCmd(c)
+    }
+
+    private fun seekRel(d: Double) {
+        if (mode == Mode.BOOK) {
+            val b = bk ?: return
+            val np = (bookPos() + d).coerceIn(0.0, max(0.0, b.duration - 1))
+            bookSeek(np); say((if (d < 0) "Back" else "Forward") + " ${abs(d).toInt()} seconds. Now at ${fmtTime(np)}.")
+        } else {
+            val np = max(0.0, exo.currentPosition / 1000.0 + d)
+            exo.seekTo((np * 1000).toLong()); say((if (d < 0) "Back" else "Forward") + " ${abs(d).toInt()} seconds. Now at ${fmtTime(np)}.")
+        }
+    }
+
+    fun phoneCmd(c: String) {
+        when (c) {
+            "volup", "voldown" -> say("Use the phone's volume buttons.")
+            "stop" -> stopPhone(false)
+            "playpause" -> if (exo.playerError != null) { recoverTries = 0; exo.prepare(); exo.play(); say("Trying again.") }
+                else if (exo.playWhenReady) { exo.pause(); say("Paused.") } else { exo.play(); say("Playing.") }
+            "pause" -> { exo.pause(); say("Paused.") }
+            "unpause", "play" -> { exo.play(); say("Playing.") }
+            "back30" -> seekRel(-30.0)
+            "back10" -> seekRel(-10.0)
+            "fwd30" -> seekRel(30.0)
+            "next", "prev" -> {
+                if (mode == Mode.BOOK) {
+                    val b = bk ?: return
+                    val ch = b.chapters
+                    if (ch.isEmpty()) { say("This book has no chapters."); return }
+                    val pos = bookPos(); var i = chapterAt(pos)
+                    if (c == "next") { if (i + 1 >= ch.size) { say("This is the last chapter."); return }; i++ }
+                    else { if (i < 0) i = 0 else if (pos - ch[i].start < 5 && i > 0) i-- }
+                    bookSeek(ch[i].start); say("Chapter ${i + 1} of ${ch.size}: ${ch[i].title}.")
+                    scope.launch { delay(1500); savePlace() }
+                } else if (c == "next") {
+                    val item = loc?.item ?: vd?.item ?: return
+                    val video = mode == Mode.VIDEO
+                    savePlace()
+                    launchSafe {
+                        val d = Api.get("/api/play/listen/next?item=${enc(item)}" + (if (video) "&kind=video" else ""))
+                        val nx = d.optJSONObject("item")
+                        if (nx == null) { say("There is no next episode."); return@launchSafe }
+                        val n = Item(nx)
+                        if (video) videoStart(n.id, n.label, false) else listenStart(n.id, n.label, false)
+                    }
+                }
+            }
+        }
+    }
+
+    /** The lock screen, notification, headset or the car. True = handled here.
+     *  Previous and next are 30 seconds back and forward (a tap on the headset never moves her far from her place;
+     *  chapters and episodes are chosen in the app). Stop (Hey Google, the headset, the car) is the app's own Stop. */
+    fun onTransport(c0: String): Boolean {
+        val c = when (c0) { "prev" -> "back30"; "next" -> "fwd30"; else -> c0 }
+        if (tg != null) { tgCmd(c); return true }
+        if (mode == Mode.NONE) return false
+        when (c) {
+            "back30", "fwd30" -> { phoneCmd(c); return true }       // a book: across its pieces too
+            "stop" -> { stopPhone(false); return true }
+        }
+        return false
+    }
+
+    fun onSeek(index: Int, ms: Long): Boolean {
+        val t = tg ?: return false
+        val pos = if (t.kind == "book") (bk?.tracks?.getOrNull(index)?.start ?: 0.0) + ms / 1000.0 else ms / 1000.0
+        tgControl("seek", mapOf("pos" to pos.toString()))
+        return true
+    }
+
+    // ---------------------------------------------------------------- a TV
+    var tvStatus by mutableStateOf<JSONObject?>(null)
+    /** What's playing on the TV (its id), or "". */
+    fun tvItem(): String { val s = tvStatus ?: return ""; return if (s.b("playing")) s.s("item_id") else "" }
+
+    suspend fun refreshTv() {
+        if (isPhone || dev.isEmpty()) return
+        try {
+            tvStatus = Api.get("/api/play/status?device=${enc(dev)}")
+        } catch (e: ApiError) {
+            if (e.login) throw e
+        }
+    }
+
+    private fun tvStart(it: Item, resume: Boolean) = launchSafe {
+        stopPhone(true)
+        say("Starting ${it.label}…")
+        val d = Api.post("/api/play/start", mapOf("device" to dev, "item" to it.id, "resume" to if (resume) "1" else "0"))
+        say(d.err().ifEmpty { d.s("message") })
+        delay(2500); refreshTv()
+    }
+
+    private fun tvCmd(c: String) = launchSafe {
+        if (dev.isEmpty()) { say("Choose a TV first."); return@launchSafe }
+        var real = c
+        val st = tvStatus
+        if (c == "playpause" && st != null && st.b("playing")) real = if (st.b("paused")) "unpause" else "pause"
+        val d = Api.post("/api/play/cmd", mapOf("device" to dev, "cmd" to real))
+        say(d.err().ifEmpty { d.s("message").ifEmpty { "Done." } })
+        delay(if (real == "next") 2500 else 800)
+        refreshTv()
+    }
+
+    // ---------------------------------------------------------------- Now playing
+    data class St(
+        val playing: Boolean, val paused: Boolean, val text: String, val hasNext: Boolean = false,
+        val book: Boolean = false, val hasPrev: Boolean = false, val bookId: String = "", val title: String = "",
+        val adOff: Boolean = false, val tv: Boolean = false, val video: Boolean = false
+    )
+
+    /** Where it's at and how long it is, in seconds (what plays on this phone; 0 to 0 otherwise). */
+    fun posDur(): Pair<Double, Double> {
+        @Suppress("UNUSED_VARIABLE") val t0 = tick
+        if (tg != null) return 0.0 to 0.0
+        return when (mode) {
+            Mode.VIDEO -> { val v = vd; (exo.currentPosition / 1000.0) to (if (v != null && v.runtime > 0) v.runtime else max(0.0, exo.duration / 1000.0)) }
+            Mode.AUDIO -> (exo.currentPosition / 1000.0) to (loc?.runtime ?: 0.0)
+            Mode.BOOK -> { val b = bk; if (b != null && b.ready) bookPos() to b.duration else 0.0 to 0.0 }
+            else -> 0.0 to 0.0
+        }
+    }
+
+    fun status(): St {
+        @Suppress("UNUSED_VARIABLE") val t0 = tick
+        val t = tg
+        if (t != null) return tgStatus(t)
+        when (mode) {
+            Mode.VIDEO -> {
+                val v = vd ?: return St(false, false, "")
+                if (!mediaReady) return St(true, false, "Getting the video of ${v.title} ready…", video = true)
+                val len = if (v.runtime > 0) v.runtime else max(0.0, exo.duration / 1000.0)
+                return St(true, !exo.playWhenReady, (if (exo.playWhenReady) "Playing" else "Paused") +
+                    ": ${v.title}. ${fmtTime(exo.currentPosition / 1000.0)}" + (if (len > 0) " of ${fmtTime(len)}" else "") + ".",
+                    hasNext = v.hasNext, video = true)
+            }
+            Mode.AUDIO -> {
+                val l = loc ?: return St(false, false, "")
+                if (!l.ready) return St(true, false, if (l.seeking) "Getting to where you left off in ${l.title}…" else "Getting the audio of ${l.title} ready… ${l.progress} percent.")
+                return St(true, !exo.playWhenReady, (if (exo.playWhenReady) "Playing" else "Paused") +
+                    " on this phone: ${l.title}. ${fmtTime(exo.currentPosition / 1000.0)}" + (if (l.runtime > 0) " of ${fmtTime(l.runtime)}" else "") + ".",
+                    hasNext = l.hasNext)
+            }
+            Mode.BOOK -> {
+                val b = bk ?: return St(false, false, "")
+                if (!b.ready) return St(true, false, "Getting ${b.title} ready…", book = true, bookId = b.id, title = b.title)
+                val pos = bookPos(); val i = chapterAt(pos)
+                var s = (if (exo.playWhenReady) "Playing" else "Paused") + " on this phone: ${b.title}" + (if (b.author.isNotEmpty()) " by ${b.author}" else "") + "."
+                if (i >= 0) s += " Chapter ${i + 1} of ${b.chapters.size}: ${b.chapters[i].title}."
+                s += " ${fmtTime(pos)} of ${fmtTime(b.duration)}."
+                val sp = exo.playbackParameters.speed
+                if (sp != 1f) s += " Speed $sp times."
+                if (b.sleepAt > 0) s += " Pausing in ${max(1L, (b.sleepAt - System.currentTimeMillis()) / 60000)} minutes."
+                else if (b.sleepPos >= 0) s += " Pausing at the end of this chapter."
+                return St(true, !exo.playWhenReady, s, hasNext = b.chapters.isNotEmpty() && i < b.chapters.size - 1,
+                    book = true, hasPrev = b.chapters.isNotEmpty(), bookId = b.id, title = b.title)
+            }
+            else -> {}
+        }
+        if (isPhone) return St(false, false, "Nothing is playing on this phone.")
+        val s = tvStatus ?: return St(false, false, "")
+        if (s.err().isNotEmpty()) return St(false, false, s.err(), tv = true)
+        return St(s.b("playing"), s.b("paused"), s.s("text"), hasNext = s.b("has_next"), book = s.b("book"),
+            hasPrev = s.b("has_prev"), bookId = s.s("book_id"), title = s.s("title"),
+            adOff = s.b("has_ad") && s.boolOrNull("ad") == false, tv = true)
+    }
+
+    // ---------------------------------------------------------------- playing together
+    class Tg(val room: String) {
+        var kind = ""; var role = ""; var iseq = 0; var iseqLoaded = 0; var msgSeq = 0; var jseq = 0; var waitingAhead = false
+        var last = JSONObject(); var rtt = 0.15
+        var readyIseq = -1          // the item the PC has heard this phone is ready with (it then says where to go)
+        var held = false            // paused here (headphones out): not started again until the room has paused
+        var heldAsk = 0L
+        var rejoining = false
+    }
+    var tg by mutableStateOf<Tg?>(null)
+    var invites by mutableStateOf(listOf<JSONObject>())
+    private val seenInvites = mutableSetOf<String>()
+    private var tgJob: Job? = null
+
+    /** Play together works on the phone: with a TV chosen, it moves to the phone first. */
+    private fun phoneForTogether() {
+        if (!isPhone) pickDevice(if (tgMode() == "video" && devices.any { it.id == "__video" }) "__video" else "__local")
+    }
+
+    private fun tgMode() = if (videoOK && dev != "__local") "video" else "audio"
+
+    private fun tgStartVideo(it: Item, resume: Boolean) {
+        if (tg != null) tgLeave(true)
+        stopPhone(true)
+        say("Starting ${it.label} to play together…")
+        launchSafe {
+            val pos = if (resume) it.resumeTicks / 1e7 else 0.0
+            val d = Api.post("/api/play/together/start", mapOf("cid" to Prefs.cid, "kind" to "video", "item" to it.id,
+                "pos" to pos.toString(), "mode" to tgMode(), "title" to it.label))
+            if (d.err().isNotEmpty()) { say(d.err()); return@launchSafe }
+            tgBegin(d)
+            say("Ready to play ${d.s("title")} together. When the other person presses Join it starts by itself - or press Play to start now.")
+        }
+    }
+
+    private fun tgStartBook(id: String, label: String, resume: Boolean, at: Double?) {
+        if (tg != null) tgLeave(true)
+        stopPhone(true)
+        say("Starting $label to listen together…")
+        launchSafe {
+            val b = Api.get("/api/play/books/book?id=${enc(id)}")
+            if (b.err().isNotEmpty()) { say(b.err()); return@launchSafe }
+            var pos = at ?: if (resume && !b.b("finished")) max(0.0, b.d("position") - 2) else 0.0
+            if (pos >= b.d("duration") - 2) pos = 0.0
+            val d = Api.post("/api/play/together/start", mapOf("cid" to Prefs.cid, "kind" to "book", "item" to id,
+                "pos" to pos.toString(), "mode" to "audio", "title" to b.s("title")))
+            if (d.err().isNotEmpty()) { say(d.err()); return@launchSafe }
+            tgBegin(d)
+            say("Ready to listen to ${d.s("title")} together. When the other person presses Join it starts by itself - or press Play to start now.")
+        }
+    }
+
+    fun tgJoin(room: String) {
+        val m = tgMode()
+        if (!isPhone) pickDevice(if (m == "video" && devices.any { it.id == "__video" }) "__video" else "__local")
+        stopPhone(true)
+        say("Joining…")
+        launchSafe {
+            val d = Api.post("/api/play/together/join", mapOf("cid" to Prefs.cid, "room" to room, "mode" to tgMode()))
+            if (d.err().isNotEmpty()) { say(d.err()); pollInvites(); return@launchSafe }
+            tgBegin(d)
+            say("Joined ${d.s("by")}: ${d.s("title")}. " + when {
+                d.s("role") == "video" -> "You have the video."
+                d.s("kind") == "book" -> "Getting the book ready."
+                else -> "Getting the audio ready - it starts in step with ${d.s("by")}."
+            })
+        }
+    }
+
+    private fun tgBegin(d: JSONObject) {
+        val t = Tg(d.s("id"))
+        t.kind = d.s("kind"); t.role = d.s("role"); t.msgSeq = d.i("msg_seq"); t.last = d; t.jseq = d.i("jseq")
+        skips = 0; stalls = 0
+        tg = t
+        invites = emptyList()
+        browse = false
+        tgApply(d)
+        tgJob?.cancel()
+        tgJob = scope.launch {
+            while (tg === t) {
+                delay(1000)
+                if (tg === t) tgBeat(t)
+            }
+        }
+    }
+
+    private suspend fun tgBeat(t: Tg) {
+        val rd = mReady()
+        val t0 = SystemClock.elapsedRealtime()
+        try {
+            val d = Api.post("/api/play/together/beat", mapOf("cid" to Prefs.cid, "room" to t.room,
+                "pos" to (if (rd) mTime() else 0.0).toString(), "ready" to if (rd) "1" else "0",
+                "buf" to if (mBuf()) "1" else "0", "iseq" to t.iseqLoaded.toString(),
+                // which skip this phone has got to, and whether it is still loading there (everyone waits for it)
+                "jseq" to t.jseq.toString(), "ld" to if (!rd || exo.playbackState == Player.STATE_BUFFERING) "1" else "0",
+                "sk" to skips.toString(), "stl" to stalls.toString(),
+                // how long a beat takes there and back here (the PC allows for it when it works out who is behind)
+                "rtt" to t.rtt.toString()))
+            if (tg !== t) return
+            val r = (SystemClock.elapsedRealtime() - t0) / 1000.0
+            if (r < 3) t.rtt = t.rtt * 0.7 + r * 0.3
+            tgApply(d, readyBeat = rd)
+        } catch (e: ApiError) {
+            if (e.login) signedOut(e.message ?: "")
+        }
+    }
+
+    private fun tgApply(d: JSONObject, readyBeat: Boolean = false) {
+        val t = tg ?: return
+        if (d.b("gone")) {
+            val msg = d.s("msg").ifEmpty { "Playing together has ended." }
+            if (d.b("left")) tgEnd(null) else tgRejoin(t, msg)
+            return
+        }
+        if (d.s("id").isEmpty()) return
+        // the first answer to "ready": a phone that joined late (or is back) is told there to go to where the others are
+        if (readyBeat && d.i("iseq") == t.iseqLoaded) t.readyIseq = t.iseqLoaded
+        t.last = d
+        if (d.s("role").isNotEmpty()) t.role = d.s("role")
+        t.kind = d.s("kind")
+        val ms = d.i("msg_seq")
+        if (ms != t.msgSeq) { t.msgSeq = ms; if (d.s("msg").isNotEmpty() && d.s("msg_by") != Prefs.cid) say(d.s("msg")) }
+        val iseq = d.i("iseq")
+        if (iseq != t.iseq) { t.iseq = iseq; tgLoad(d) }
+        else if (t.iseqLoaded == iseq && mReady()) tgSync(d)
+        tick++
+    }
+
+    private fun tgLoad(d: JSONObject) {
+        val t = tg ?: return
+        val seq = d.i("iseq")
+        when {
+            t.kind == "book" -> bookStartPhone(d.s("item"), d.s("title"), false, d.d("pos"), noplay = true)
+            t.role == "video" -> videoStart(d.s("item"), d.s("title"), false, d.d("pos"))
+            else -> listenStart(d.s("item"), d.s("title"), false, d.d("pos"))
+        }
+        t.iseqLoaded = seq
+    }
+
+    private fun mReady(): Boolean {
+        val t = tg ?: return false
+        if (!mediaReady) return false
+        return when {
+            t.kind == "book" -> bk?.ready == true && bk?.id == t.last.s("item")
+            t.role == "video" -> vd != null
+            else -> loc?.ready == true
+        }
+    }
+
+    private fun mTime(): Double = if (mode == Mode.BOOK) bookPos() else exo.currentPosition / 1000.0
+    private var bufSince = 0L
+    private var seekWait = 0L
+    private var seekCost = 0.5
+    private var stuck = false
+    private var skips = 0
+    private var stalls = 0
+
+    /** Still loading for more than a second (a quick hiccup isn't reported). Also learns how long a skip takes here. */
+    private fun mBuf(): Boolean {
+        val b = mReady() && exo.playbackState == Player.STATE_BUFFERING
+        val now = SystemClock.elapsedRealtime()
+        if (seekWait > 0 && mReady() && !b) {
+            seekCost = (seekCost * 0.6 + (now - seekWait) / 1000.0 * 0.4).coerceIn(0.2, 6.0); seekWait = 0L
+        }
+        if (!b) { bufSince = 0L; stuck = false; return false }
+        if (bufSince == 0L) bufSince = now
+        if (now - bufSince > 1000 && !stuck) { stuck = true; stalls++ }
+        return now - bufSince > 1000
+    }
+
+    private fun mSeek(t: Double) {
+        seekWait = SystemClock.elapsedRealtime()
+        skips++
+        if (mode == Mode.BOOK) bookSeek(t) else exo.seekTo((max(0.0, t) * 1000).toLong())
+    }
+    private fun mRate(r: Double) { if (abs(exo.playbackParameters.speed - r) > 0.001) exo.setPlaybackSpeed(r.toFloat()) }
+
+    private fun tgSync(d: JSONObject) {
+        val t = tg ?: return
+        val base = d.d("rate").let { if (it > 0) it else 1.0 }
+        // paused here (headphones out): not started again on the loudspeaker until the room has paused too (asked
+        // again every few seconds if the pause didn't get through) or she presses Play
+        if (t.held) {
+            val now = SystemClock.elapsedRealtime()
+            if (!d.b("want")) t.held = false
+            else if (now - t.heldAsk > 5000) { t.heldAsk = now; tgControl("pause") }
+        }
+        // ready, but the PC hasn't answered that yet: it may say to go to where the others are first - nothing is
+        // played from here until then (she hasn't heard any of it yet, so nothing is missed)
+        if (t.readyIseq != t.iseqLoaded) { if (exo.playWhenReady) exo.pause(); return }
+        val run = d.b("run") && !t.held
+        // a little ahead by how late this phone's sound reaches the ears (Bluetooth headphones), so both hear it together
+        val target = d.d("pos") + (if (run) t.rtt / 2 * base else 0.0) + outputDelay() * base
+        val diff = mTime() - target
+        // Someone pressed back, forward, a chapter or the next episode: every phone goes there.
+        val js = d.i("jseq")
+        if (js != t.jseq) {
+            t.jseq = js; t.waitingAhead = false
+            // (the room waits while every phone gets there, so no aiming ahead is needed)
+            if (abs(diff) > 0.5) mSeek(target)
+            mRate(base)
+            if (run) exo.play() else exo.pause()
+            return
+        }
+        // Otherwise nobody is ever skipped ahead to catch up (they may be in different places - nothing should be
+        // missed): a phone that is behind just carries on (the PC moves everyone back to it), and a phone that is ahead
+        // waits until the others reach it. A little ahead: a touch slower.
+        if (run) {
+            when {
+                diff > 0.6 || (t.waitingAhead && diff > 0.1) -> {
+                    if (!t.waitingAhead) { t.waitingAhead = true; skips++ }
+                    if (exo.playWhenReady) exo.pause()
+                    mRate(base)
+                }
+                else -> {
+                    t.waitingAhead = false
+                    if (!exo.playWhenReady) exo.play()
+                    if (diff > 0.15) mRate(base * (1 - min(0.05, diff * 0.1))) else mRate(base)
+                }
+            }
+        } else {
+            t.waitingAhead = false
+            if (exo.playWhenReady) exo.pause()
+            mRate(base)
+            if (diff > 0.25) mSeek(target)                // paused: back to where the room is (never forward)
+        }
+    }
+
+    // ---------------------------------------------------------------- headphone delay
+    val delays = listOf("auto" to "Auto (Bluetooth: 0.2 seconds)", "0" to "None", "0.1" to "0.1 seconds", "0.2" to "0.2 seconds",
+        "0.3" to "0.3 seconds", "0.4" to "0.4 seconds", "0.5" to "0.5 seconds")
+    var headphoneDelay by mutableStateOf(Prefs.str("hp_delay", "auto"))
+    private var btAt = 0L
+    private var btOn = false
+
+    fun chooseDelay(v: String) {
+        headphoneDelay = v; Prefs.put("hp_delay", v)
+        say("Headphone delay: " + (delays.firstOrNull { it.first == v }?.second ?: v) + ".")
+    }
+
+    /** Seconds this phone's sound is late (Bluetooth headphones are about 0.2 s behind). */
+    fun outputDelay(): Double {
+        headphoneDelay.toDoubleOrNull()?.let { return it }
+        val now = SystemClock.elapsedRealtime()
+        if (now - btAt > 5000) {
+            btAt = now
+            btOn = try {
+                val am = PlayerHolder.app.getSystemService(android.media.AudioManager::class.java)
+                am.getDevices(android.media.AudioManager.GET_DEVICES_OUTPUTS).any {
+                    it.type == android.media.AudioDeviceInfo.TYPE_BLUETOOTH_A2DP ||
+                        (android.os.Build.VERSION.SDK_INT >= 31 && (it.type == android.media.AudioDeviceInfo.TYPE_BLE_HEADSET ||
+                            it.type == android.media.AudioDeviceInfo.TYPE_BLE_SPEAKER))
+                }
+            } catch (e: Exception) { false }
+        }
+        return if (btOn) 0.2 else 0.0
+    }
+
+    /** The headphones came out (or the sound was taken) while playing together: a pause for everyone. */
+    private fun tgPauseHere() {
+        val t = tg ?: return
+        t.held = true; t.heldAsk = SystemClock.elapsedRealtime()
+        tgControl("pause", emptyMap(), "Paused for everyone.")
+    }
+
+    /** The PC let go of this phone (no signal for a few minutes): it kept playing, and joins the same room again by
+     *  itself, then goes to where the others are. Only when the room has really ended does it stop. */
+    private fun tgRejoin(t: Tg, msg: String) {
+        if (t.rejoining) return
+        t.rejoining = true
+        scope.launch {
+            val d = try {
+                Api.post("/api/play/together/join", mapOf("cid" to Prefs.cid, "room" to t.room, "mode" to tgMode()))
+            } catch (e: ApiError) {
+                t.rejoining = false
+                if (e.login && tg === t) signedOut(e.message ?: "")
+                return@launch                                   // no connection yet: the next beat tries again
+            } catch (e: CancellationException) { throw e } catch (e: Exception) { t.rejoining = false; return@launch }
+            if (tg !== t) return@launch
+            t.rejoining = false
+            if (d.err().isNotEmpty() || d.s("id").isEmpty() || d.b("gone")) { tgEnd(msg); return@launch }
+            t.jseq = -1                 // (so it goes straight to where the others are)
+            t.msgSeq = d.i("msg_seq")
+            say("Back with the others.")
+            tgApply(d)
+        }
+    }
+
+    fun tgControl(action: String, extra: Map<String, String> = emptyMap(), okText: String? = null) {
+        val t = tg ?: return
+        launchSafe {
+            val d = Api.post("/api/play/together/control", mapOf("cid" to Prefs.cid, "room" to t.room, "action" to action) + extra)
+            if (tg !== t) return@launchSafe
+            if (d.err().isNotEmpty()) say(d.err()) else if (okText != null) say(okText)
+            tgApply(d)
+        }
+    }
+
+    private fun tgEnded() { val t = tg ?: return; tgControl("ended", mapOf("item" to t.last.s("item"))) }
+
+    fun tgCmd(c0: String) {
+        val t = tg ?: return
+        val d = t.last
+        var c = c0
+        if (c == "volup" || c == "voldown") { say("Use the phone's volume buttons."); return }
+        if (c == "stop") { tgStopAll(); return }
+        if (c == "playpause") c = if (d.b("want") && !d.b("waiting")) "pause" else "play"
+        if (c == "unpause") c = "play"
+        if (c == "play") t.held = false
+        if (c == "play") { tgControl("play", emptyMap(), if (d.b("waiting")) "Starting." else "Playing."); return }
+        if (c == "pause") { tgControl("pause", emptyMap(), "Paused."); return }
+        val now = if (mReady()) mTime() else d.d("pos")
+        if (c == "back30" || c == "fwd30") {
+            val np = max(0.0, now + if (c == "back30") -30.0 else 30.0)
+            tgControl("seek", mapOf("pos" to np.toString()), (if (c == "back30") "Back" else "Forward") + " 30 seconds. Now at ${fmtTime(np)}.")
+            return
+        }
+        if (t.kind == "book" && (c == "next" || c == "prev")) {
+            val ch = bk?.chapters ?: emptyList()
+            if (ch.isEmpty()) { say("This book has no chapters."); return }
+            var i = chapterAt(now)
+            if (c == "next") { if (i + 1 >= ch.size) { say("This is the last chapter."); return }; i++ }
+            else { if (i < 0) i = 0 else if (now - ch[i].start < 5 && i > 0) i-- }
+            tgControl("seek", mapOf("pos" to ch[i].start.toString()), "Chapter ${i + 1} of ${ch.size}: ${ch[i].title}.")
+            return
+        }
+        if (c == "next") tgControl("next")
+    }
+
+    /** Stop for everyone: the other phones stop too (and are told who stopped it). Tried a few times; she's told if
+     *  the PC couldn't be reached (the others may then still be playing). */
+    fun tgStopAll() {
+        val t = tg ?: return
+        seenInvites.add(t.room)
+        tgJob?.cancel()
+        tg = null
+        stopPhone(true)
+        scope.launch {
+            var ok = false
+            for (i in 0 until 4) {
+                if (i > 0) delay(2000L * i)
+                try {
+                    val d = Api.post("/api/play/together/control", mapOf("cid" to Prefs.cid, "room" to t.room, "action" to "stop"))
+                    ok = d.b("gone") || d.err().isEmpty()
+                } catch (e: ApiError) { if (e.login) break } catch (e: CancellationException) { throw e } catch (e: Exception) { }
+                if (ok) break
+            }
+            say(if (ok) "Stopped for everyone." else "Couldn't reach the PC - the others may still be playing.")
+            try { pollInvites() } catch (e: Exception) { }
+        }
+    }
+
+    /** Stop, from the app's own buttons: playing together, she's asked first (it stops the others too). */
+    var askStopAll by mutableStateOf<(() -> Unit)?>(null)
+    fun stopPressed(after: () -> Unit = {}) {
+        if (tg != null) { askStopAll = after; return }
+        cmd("stop"); after()
+    }
+
+    /** The app was swiped away: playing together and not playing now, it leaves the room - so the others can't
+     *  start it again later on a phone with no notification. True if it left. */
+    fun leaveIfIdle(playing: Boolean): Boolean {
+        val t = tg ?: return false
+        val roomPlays = t.last.b("want") && !t.last.b("waiting")
+        if (roomPlays && (playing || t.waitingAhead)) return false
+        tgLeave(true)
+        return true
+    }
+
+    fun tgLeave(quiet: Boolean) {
+        val t = tg ?: return
+        seenInvites.add(t.room)
+        tgJob?.cancel()
+        tg = null
+        stopPhone(true)
+        if (!quiet) say("You left playing together.")
+        scope.launch {
+            try { Api.post("/api/play/together/control", mapOf("cid" to Prefs.cid, "room" to t.room, "action" to "leave")) } catch (e: Exception) { }
+            pollInvites()
+        }
+    }
+
+    private fun tgEnd(msg: String?) {
+        tgJob?.cancel()
+        tg = null
+        stopPhone(true)
+        if (msg != null) say(msg)
+        scope.launch { pollInvites() }
+    }
+
+    private fun tgStatus(t: Tg): St {
+        val d = t.last
+        val others = d.optJSONArray("others").strs()
+        val names = others.joinToString(" and ")
+        val ready = mReady()
+        val part = when {
+            t.kind == "book" -> "the book"
+            t.role == "video" -> "the video"
+            loc?.ready == true && loc?.hasAd == false -> "the soundtrack (this one has no audio description)"
+            else -> "the audio"
+        }
+        val state = when {
+            !ready -> "Getting $part ready" + (loc?.let { if (!it.ready && it.progress > 0) ", ${it.progress} percent" else "" } ?: "") + "."
+            d.b("waiting") -> if (others.isNotEmpty()) "Waiting for ${d.optJSONArray("not_ready").strs().joinToString(" and ").ifEmpty { names }} to be ready."
+                else "Waiting for someone to join. Press Play to start now."
+            d.optJSONArray("hold").strs().isNotEmpty() -> "Waiting a moment for ${d.optJSONArray("hold").strs().joinToString(" and ")} to catch up."
+            d.b("want") -> "Playing."
+            else -> "Paused."
+        }
+        val pos = if (ready) mTime() else d.d("pos")
+        val ch = if (t.kind == "book" && bk?.ready == true && bk?.chapters?.isNotEmpty() == true) chapterAt(pos) else -1
+        var text = (if (others.isNotEmpty()) "Together with $names" else "Playing together") + ": ${d.s("title")}. $state ${fmtTime(pos)}" +
+            (if (d.d("runtime") > 0) " of ${fmtTime(d.d("runtime"))}" else "") + "."
+        if (ch >= 0) text += " Chapter ${ch + 1} of ${bk!!.chapters.size}: ${bk!!.chapters[ch].title}."
+        if (ready && t.kind != "book") text += " " + when {
+            t.role == "video" -> "You have the video."
+            loc?.hasAd == false -> "You hear the soundtrack."
+            else -> "You hear the audio description."
+        }
+        val chs = bk?.chapters?.size ?: 0
+        return St(true, !(d.b("want") && !d.b("waiting")), text,
+            hasNext = if (t.kind == "video") d.b("has_next") else (ch >= 0 && ch < chs - 1),
+            book = t.kind == "book", hasPrev = ch >= 0, bookId = d.s("item"), title = d.s("title"),
+            video = t.role == "video" && t.kind != "book")
+    }
+
+    suspend fun pollInvites() {
+        if (tg != null || me == null) { invites = emptyList(); return }
+        try {
+            val d = Api.get("/api/play/together/list?cid=${enc(Prefs.cid)}")
+            if (tg != null) return
+            val rs = d.optJSONArray("rooms").objs()
+            invites = rs
+            for (r in rs) {
+                if (seenInvites.add(r.s("id"))) {
+                    val w = (if (r.s("kind") == "book") "listen to " else "play ") + r.s("title")
+                    say("${r.s("by")} wants to $w together. The Join button is at the top.")
+                }
+            }
+        } catch (e: ApiError) {
+            if (e.login) signedOut(e.message ?: "")
+        }
+    }
+}
