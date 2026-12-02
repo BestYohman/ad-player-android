@@ -59,6 +59,8 @@ dependencies {
     implementation("androidx.media3:media3-session:$media3")
     implementation("androidx.media3:media3-ui:$media3")
     implementation("androidx.media3:media3-datasource-okhttp:$media3")
+    // FFmpeg's decoders for the sound a phone has none for (Dolby AC-3 / E-AC-3 / Atmos, DTS, TrueHD), built by Jellyfin
+    implementation("org.jellyfin.media3:media3-ffmpeg-decoder:$media3+1")
     implementation("com.squareup.okhttp3:okhttp:4.12.0")
     implementation("io.coil-kt:coil-compose:2.7.0")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.10.1")

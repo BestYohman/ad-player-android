@@ -513,6 +513,7 @@ object Engine {
         var author = ""; var duration = 0.0; var chapters = listOf<Ch>(); var tracks = listOf<Tr>(); var ready = false
         var sleep = "off"; var sleepAt = 0L; var sleepPos = -1.0
         var offline = false             // playing the copy downloaded onto the phone
+        var stereo = false              // the PC's stereo copy (the book's own sound didn't play here)
     }
 
     var loc by mutableStateOf<Loc?>(null)
@@ -797,13 +798,13 @@ object Engine {
     /** Something went wrong loading (the connection dropped): try again by itself, from the same place. */
     private fun recover(error: PlaybackException) {
         if (mode == Mode.NONE || recovering) return
-        // a downloaded book whose sound the phone can't play (5.1 Dolby in an m4b, downloaded before the PC sent such a
-        // book as MP3): carried on from the PC instead, where it is made into sound the phone plays
+        // a book whose own sound didn't play here (the downloaded copy, or what the PC sent): carried on from the PC as
+        // its stereo copy, from where it was
         val b = bk
-        if (error.errorCode in 4000..5999 && mode == Mode.BOOK && b != null && b.offline && b.ready) {
+        if (error.errorCode in 4000..5999 && mode == Mode.BOOK && b != null && !b.stereo && b.ready) {
             val at = bookPos()
-            say("The downloaded copy of ${b.title} has sound this phone can't play - playing it from the PC instead. " +
-                "Remove the download and download it again to get a copy that plays.")
+            say(if (b.offline) "The downloaded copy of ${b.title} didn't play on this phone - playing it from the PC instead."
+                else "${b.title} didn't play as it is - playing the PC's stereo copy instead.")
             bookStartPhone(b.id, b.title, false, at, online = true)
             return
         }
@@ -1017,10 +1018,11 @@ object Engine {
         launchSafe {
             val off = if (online) null else Offline.done(id, "book")
             me.offline = off != null
+            me.stereo = online
             // downloaded: start straight away from the phone's copy (where it was left on the phone), then catch up
             // with Audiobookshelf's place in the background instead of waiting for the PC first
             if (off == null) flushPlaces()
-            val b = if (off != null) null else Api.get("/api/play/books/book?id=${enc(id)}")
+            val b = if (off != null) null else Api.get("/api/play/books/book?id=${enc(id)}&can=${if (online) "" else ffmpegCodecs()}")
             if (bk !== me) return@launchSafe
             if (b != null && b.err().isNotEmpty() && off == null) { say(b.err()); bk = null; mode = Mode.NONE; return@launchSafe }
             val art: Uri
@@ -1575,7 +1577,7 @@ object Engine {
         stopPhone(true)
         say("Starting $label to listen together…")
         launchSafe {
-            val b = Api.get("/api/play/books/book?id=${enc(id)}")
+            val b = Api.get("/api/play/books/book?id=${enc(id)}&can=${ffmpegCodecs()}")
             if (b.err().isNotEmpty()) { say(b.err()); return@launchSafe }
             var pos = at ?: if (resume && !b.b("finished")) max(0.0, b.d("position") - 2) else 0.0
             if (pos >= b.d("duration") - 2) pos = 0.0

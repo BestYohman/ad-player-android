@@ -7,6 +7,13 @@ import androidx.annotation.OptIn
 import kotlin.math.max
 import androidx.media3.common.AudioAttributes
 import androidx.media3.common.C
+import androidx.media3.common.MimeTypes
+import androidx.media3.decoder.ffmpeg.FfmpegLibrary
+import androidx.media3.exoplayer.DefaultRenderersFactory
+import androidx.media3.exoplayer.audio.AudioCapabilities
+import androidx.media3.exoplayer.audio.AudioSink
+import androidx.media3.exoplayer.audio.DefaultAudioSink
+import androidx.media3.exoplayer.mediacodec.MediaCodecSelector
 import androidx.media3.common.ForwardingPlayer
 import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
@@ -30,6 +37,43 @@ import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
 
+/** Sound the phone has no decoder for: Dolby (AC-3, E-AC-3, Atmos, AC-4), DTS and TrueHD. */
+val DOLBY_DTS = setOf(MimeTypes.AUDIO_AC3, MimeTypes.AUDIO_E_AC3, MimeTypes.AUDIO_E_AC3_JOC, MimeTypes.AUDIO_AC4, MimeTypes.AUDIO_DTS,
+    MimeTypes.AUDIO_DTS_HD, MimeTypes.AUDIO_DTS_EXPRESS, MimeTypes.AUDIO_TRUEHD)
+
+fun isTvDevice(ctx: Context): Boolean =
+    ctx.packageManager.hasSystemFeature(android.content.pm.PackageManager.FEATURE_LEANBACK) ||
+        (ctx.getSystemService(android.app.UiModeManager::class.java)?.currentModeType == android.content.res.Configuration.UI_MODE_TYPE_TELEVISION)
+
+/** The codecs this app plays itself with FFmpeg (sent to the PC, so it sends a book's own sound, not a stereo copy). */
+@OptIn(UnstableApi::class)
+fun ffmpegCodecs(): String =
+    try { if (FfmpegLibrary.isAvailable()) "ac3,eac3,dts,truehd" else "" } catch (e: Throwable) { "" }
+
+/**
+ * Decoders. A phone (and the car through it) plays Dolby / DTS sound with FFmpeg, as 5.1 that Android mixes to stereo -
+ * never through the phone's own Dolby decoder or by passing it on (that stopped with an error in Android Auto).
+ * A TV passes it straight on to the soundbar when it takes it (Atmos stays Atmos), and decodes it with FFmpeg when not.
+ */
+@OptIn(UnstableApi::class)
+class Renderers(ctx: Context, private val tv: Boolean) : DefaultRenderersFactory(ctx) {
+    init {
+        setExtensionRendererMode(EXTENSION_RENDERER_MODE_ON)
+        setEnableDecoderFallback(true)
+        if (!tv) setMediaCodecSelector { mime, secure, tunneling ->
+            if (mime in DOLBY_DTS) emptyList() else MediaCodecSelector.DEFAULT.getDecoderInfos(mime, secure, tunneling)
+        }
+    }
+
+    override fun buildAudioSink(context: Context, enableFloatOutput: Boolean, enableAudioTrackPlaybackParams: Boolean): AudioSink? =
+        if (tv) super.buildAudioSink(context, enableFloatOutput, enableAudioTrackPlaybackParams)
+        else DefaultAudioSink.Builder(context)
+            .setAudioCapabilities(AudioCapabilities.DEFAULT_AUDIO_CAPABILITIES)     // plain sound only: nothing passed on
+            .setEnableFloatOutput(enableFloatOutput)
+            .setEnableAudioTrackPlaybackParams(enableAudioTrackPlaybackParams)
+            .build()
+}
+
 /** The one player for everything this phone plays (AD audio, video, audiobooks). */
 object PlayerHolder {
     lateinit var exo: ExoPlayer
@@ -41,7 +85,7 @@ object PlayerHolder {
     fun init(ctx: Context) {
         if (::exo.isInitialized) return
         app = ctx.applicationContext
-        exo = ExoPlayer.Builder(app)
+        exo = ExoPlayer.Builder(app, Renderers(app, isTvDevice(app)))
             .setMediaSourceFactory(
                 // files on the phone (downloads) and the PC's links (through OkHttp, with the sign-in) both work;
                 // MP3s without an index can still jump straight to where she left off (not read from the start)
