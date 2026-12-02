@@ -344,7 +344,7 @@ object Offline {
         val have = find(it.id, "book")
         if (have != null && have.state != "failed") { Engine.say("${it.label} is already ${if (have.done) "downloaded" else "downloading"}."); return }
         Engine.launchSafe {
-            val b = Api.get("/api/play/books/book?id=${enc(it.id)}")
+            val b = Api.get("/api/play/books/book?id=${enc(it.id)}&can=${ffmpegCodecs()}")
             if (b.err().isNotEmpty()) { Engine.say(b.err()); return@launchSafe }
             val title = b.s("title").ifEmpty { it.label }
             val bookDir = File(dir, "book_${it.id}")

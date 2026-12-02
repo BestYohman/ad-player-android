@@ -2,6 +2,13 @@
 
 Each version below is a release on GitHub (Releases, "v1.8.0" and so on). The newest is also "AD Player (latest)".
 
+## 1.15.0 - 2026-12-02
+- **Dolby and DTS sound plays in the app itself:** audiobooks (and anything else) with Dolby Digital, Dolby Digital Plus, Atmos, DTS or TrueHD sound play on the phone, in Android Auto and on Google TV / Android TV, without the PC turning it into stereo first.
+  - On a phone and in the car it plays as 5.1 that the phone mixes down to its speakers or headphones.
+  - On a TV it goes straight to the soundbar or receiver when that takes it (Atmos stays Atmos), and is played by the app when it doesn't.
+  - A book in Dolby sound is downloaded for later as it is, too.
+  - If a book's own sound still won't play on a device, it carries on with the PC's stereo copy, from the same place.
+
 ## 1.14.7 - 2026-12-02
 - **Audiobooks:** a book whose sound is 5.1 Dolby (E-AC-3 or Atmos in an m4b) plays - on the phone and in Android Auto. Phones can't play Dolby sound, so it stopped with an error; the PC now sends such a book as stereo MP3 in 10-minute pieces, and Download for later downloads those pieces (a fraction of the size, too).
 - A book downloaded before this that has sound the phone can't play carries on from the PC instead, where it left off, with a note to download it again.
