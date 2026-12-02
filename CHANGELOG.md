@@ -2,6 +2,10 @@
 
 Each version below is a release on GitHub (Releases, "v1.8.0" and so on). The newest is also "AD Player (latest)".
 
+## 1.14.7 - 2026-12-02
+- **Audiobooks:** a book whose sound is 5.1 Dolby (E-AC-3 or Atmos in an m4b) plays - on the phone and in Android Auto. Phones can't play Dolby sound, so it stopped with an error; the PC now sends such a book as stereo MP3 in 10-minute pieces, and Download for later downloads those pieces (a fraction of the size, too).
+- A book downloaded before this that has sound the phone can't play carries on from the PC instead, where it left off, with a note to download it again.
+
 ## 1.14.6 - 2026-11-25
 - **Google TV and Android TV:**
   - A show's or movie's page shows its big picture from the top, much bigger, and the menu never covers it: when the menu comes down, the page moves down with it.

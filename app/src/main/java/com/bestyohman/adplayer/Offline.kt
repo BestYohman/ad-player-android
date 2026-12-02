@@ -349,11 +349,14 @@ object Offline {
             val title = b.s("title").ifEmpty { it.label }
             val bookDir = File(dir, "book_${it.id}")
             val parts = JSONArray()
-            b.optJSONArray("tracks").objs().forEachIndexed { i, t ->
+            // a book whose sound a phone can't play as it is (5.1 Dolby in an m4b): the PC's stereo MP3 pieces instead
+            val tracks = b.optJSONArray("tracks").objs()
+            val list = if (tracks.any { it.has("phone") && !it.optBoolean("phone", true) }) b.optJSONArray("segs").objs() else tracks
+            list.forEachIndexed { i, t ->
                 val url = t.s("url")
                 val ext = url.substringAfterLast('.', "mp3").take(5)
                 val dest = File(bookDir, "part$i.$ext")
-                val id = enqueue(url, dest, if (b.optJSONArray("tracks")!!.length() > 1) "$title (part ${i + 1})" else title)
+                val id = enqueue(url, dest, if (list.size > 1) "$title (part ${i + 1})" else title)
                 parts.put(JSONObject().put("start", t.d("start")).put("duration", t.d("duration")).put("url", url)
                     .put("file", dest.absolutePath).put("dm", id))
             }

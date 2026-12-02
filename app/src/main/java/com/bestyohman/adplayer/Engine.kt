@@ -512,6 +512,7 @@ object Engine {
     class Bk(val id: String, var title: String, val tg: Boolean) {
         var author = ""; var duration = 0.0; var chapters = listOf<Ch>(); var tracks = listOf<Tr>(); var ready = false
         var sleep = "off"; var sleepAt = 0L; var sleepPos = -1.0
+        var offline = false             // playing the copy downloaded onto the phone
     }
 
     var loc by mutableStateOf<Loc?>(null)
@@ -796,6 +797,16 @@ object Engine {
     /** Something went wrong loading (the connection dropped): try again by itself, from the same place. */
     private fun recover(error: PlaybackException) {
         if (mode == Mode.NONE || recovering) return
+        // a downloaded book whose sound the phone can't play (5.1 Dolby in an m4b, downloaded before the PC sent such a
+        // book as MP3): carried on from the PC instead, where it is made into sound the phone plays
+        val b = bk
+        if (error.errorCode in 4000..5999 && mode == Mode.BOOK && b != null && b.offline && b.ready) {
+            val at = bookPos()
+            say("The downloaded copy of ${b.title} has sound this phone can't play - playing it from the PC instead. " +
+                "Remove the download and download it again to get a copy that plays.")
+            bookStartPhone(b.id, b.title, false, at, online = true)
+            return
+        }
         val net = error.errorCode in 2000..2999 || error.errorCode == PlaybackException.ERROR_CODE_BEHIND_LIVE_WINDOW
         if (!net && recoverTries >= 2) {
             say("The phone couldn't play it: ${error.errorCodeName.removePrefix("ERROR_CODE_").replace('_', ' ').lowercase()}.")
@@ -997,14 +1008,15 @@ object Engine {
         }
     }
 
-    fun bookStartPhone(id: String, label: String, resume: Boolean, at: Double?, noplay: Boolean = false) {
+    fun bookStartPhone(id: String, label: String, resume: Boolean, at: Double?, noplay: Boolean = false, online: Boolean = false) {
         stopPhone(true)
         val me = Bk(id, label, noplay)
         bk = me; mode = Mode.BOOK
         if (!noplay) noteLast("book:$id", label)
         if (!noplay) say("Getting $label ready…")
         launchSafe {
-            val off = Offline.done(id, "book")
+            val off = if (online) null else Offline.done(id, "book")
+            me.offline = off != null
             // downloaded: start straight away from the phone's copy (where it was left on the phone), then catch up
             // with Audiobookshelf's place in the background instead of waiting for the PC first
             if (off == null) flushPlaces()
