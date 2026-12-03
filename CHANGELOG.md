@@ -2,6 +2,9 @@
 
 Each version below is a release on GitHub (Releases, "v1.8.0" and so on). The newest is also "AD Player (latest)".
 
+## 1.17.1 - 2026-12-03
+- **Fixed:** a Cast device or a TV with DLNA chosen under Play on was forgotten when the app was opened again (the phone finds them a few seconds after the app opens, and the app had already moved on to another TV). It is chosen again as soon as it turns up.
+
 ## 1.17.0 - 2026-12-03
 - **TVs with DLNA, wherever the phone is:** most smart TVs (Samsung, LG, Sony, Philips and others) on the network the phone is on now show up under Play on (their name, then "(DLNA)"), at home or at someone else's house. A show or movie plays there with audio description, and an audiobook plays there too.
   - The PC makes the stream and the phone passes it on to the TV, so the TV never has to reach the PC. Keep the phone on the same Wi-Fi as the TV while it plays (a notification shows while it does; it carries on with the screen off).
