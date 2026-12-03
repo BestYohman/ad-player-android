@@ -162,6 +162,25 @@ shot tv_11_size_large 4
 keys 20 8
 tapon "Medium"
 shot tv_12_size_medium 4
+# an audiobook in the player: every button reached with the remote, no volume and no Play on
+open "kind=book&id=b1&title=The%20Bank%20Job&extra=%7B%22type%22%3A%22Book%22%2C%22id%22%3A%22b1%22%2C%22label%22%3A%22The%20Bank%20Job%22%2C%22author%22%3A%22Ben%20Writer%22%7D"
+sleep 5
+F=$(focused); for _ in 1 2 3 4 5 6; do [[ "$F" == @(Resume*|Play*|Listen*) ]] && break; keys 20 1; F=$(focused); done
+expect "the book page reaches Resume / Play" "$F" "@(Resume*|Play*|Listen*)"
+keys 23 1
+sleep 8
+shot tv_30_book_player 1
+expect "the book player starts on Play / Pause" "$(focused)" "@(Pause*|Play*)"
+expect "no volume on a TV" "$(onscreen 'Volume')" "no"
+expect "no Play on in the TV's book player" "$(onscreen 'Play on')" "no"
+expect "Close the player is on the screen" "$(onscreen 'Close the player')" "yes"
+keys 22 1
+expect "right from Play / Pause" "$(focused)" "Forward*"
+keys 20 1
+expect "down reaches the second row" "$(focused)" "@(Chapters*|Bookmarks*|Speed*|Sleep*|From the beginning*|Close the player*)"
+shot tv_31_book_player_row2 1
+keys 4 1
+expect "Back closes the player" "$(onscreen 'Close the player')" "no"
 open "kind=home"
 shot tv_13_home 5
 adb logcat -d -t 400 > shots/logcat.txt
