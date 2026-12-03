@@ -124,6 +124,7 @@ class MainActivity : ComponentActivity() {
         super.onStart()
         Engine.foreground = true
         Cast.init(applicationContext); Cast.discover(true)
+        Dlna.init(applicationContext)
         if (Engine.screen == "main") Engine.recheckAddress()
         // connecting starts the playback service, which keeps playing with the screen off
         controller = MediaController.Builder(this, SessionToken(this, ComponentName(this, PlaybackService::class.java))).buildAsync()
