@@ -21,6 +21,7 @@ import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import org.json.JSONObject
 import kotlin.math.abs
 import kotlin.math.max
@@ -280,6 +281,11 @@ object Engine {
             devHelp = e.message ?: ""
         }
         tvs = tvs + Cast.routes.map { Dev("cast:${it.first}", "${it.second} (Cast)") }
+        // TVs with DLNA the phone found itself (the ones the PC already lists are left to the PC)
+        val pcIds = tvs.map { it.id }.toSet()
+        tvs = tvs + Dlna.tvs.filter { it.pcKey !in pcIds }.map { Dev("pdlna:${it.udn}", "${it.name} (DLNA)") }
+        if (isPDlna && pd != null && tvs.none { it.id == dev }) tvs = tvs + Dev(dev, "${pd?.tv?.name ?: "TV"} (DLNA)")   // (playing: kept while the list catches up)
+        pdHook(); Dlna.scan(announce)
         if (isCast && cst != null && tvs.none { it.id == dev }) tvs = tvs + Dev(dev, "${Cast.name()} (Cast)")   // (casting: kept while the list catches up)
         val used = usedDevs()
         devices = (tvs + phones).withIndex().sortedWith(compareByDescending<IndexedValue<Dev>> { maxOf(it.value.last, used.optLong(it.value.id, 0)) }
@@ -533,7 +539,7 @@ object Engine {
             "__video" -> videoStart(it.id, it.label, resume, hint = it.resumeTicks / 1e7)
             "__local" -> listenStart(it.id, it.label, resume, hint = it.resumeTicks / 1e7, any = it.hasAd == false)
             "" -> say("Choose where to play it first.")
-            else -> if (isCast) castStartVideo(it, resume) else tvStart(it, resume)
+            else -> if (isCast) castStartVideo(it, resume) else if (isPDlna) pdStartVideo(it, resume) else tvStart(it, resume)
         }
     }
 
@@ -1001,6 +1007,7 @@ object Engine {
             return
         }
         if (isCast) { castStartBook(id, label, resume, at); return }
+        if (isPDlna) { pdStartBook(id, label, resume, at); return }
         if (!dev.startsWith("dlna-")) {
             say("Audiobooks play on this phone, or on a TV whose name ends in DLNA with audio description. Choose one under Play on.")
             return
@@ -1357,6 +1364,8 @@ object Engine {
         tick++
         watchStalls()
         if (isTv && tick % 5 == 0) tvHere()
+        // a TV the phone passes a stream on to: its place kept, and the next episode, with the app in the background too
+        if (pd != null && tick % 5 == 0 && !(foreground && screen == "main" && isPDlna)) launchSafe { pdTick() }
         if (tick % 2 == 0 && Offline.items.any { it.state == "downloading" }) Offline.poll()
         if (mode != Mode.NONE && exo.isPlaying && System.currentTimeMillis() - lastSave > 30_000) savePlace()
         val b = bk
@@ -1453,6 +1462,7 @@ object Engine {
     suspend fun refreshTv() {
         if (isPhone || dev.isEmpty()) return
         if (isCast) { castTick(); return }
+        if (isPDlna) { pdTick(); return }
         try {
             tvStatus = Api.get("/api/play/status?device=${enc(dev)}")
         } catch (e: ApiError) {
@@ -1471,6 +1481,7 @@ object Engine {
     private fun tvCmd(c: String) = launchSafe {
         if (dev.isEmpty()) { say("Choose a TV first."); return@launchSafe }
         if (isCast) { castCmd(c); return@launchSafe }
+        if (isPDlna) { pdCmd(c); return@launchSafe }
         var real = c
         val st = tvStatus
         if (c == "playpause" && st != null && st.b("playing")) real = if (st.b("paused")) "unpause" else "pause"
@@ -1694,6 +1705,282 @@ object Engine {
             else -> say("That can't be done while casting.")
         }
         delay(600); castTick()
+    }
+
+    // ---------------------------------------------------------------- a DLNA TV the phone found (it passes the stream on)
+    /** A TV with DLNA on the phone's network (at home or away), found by the phone itself. */
+    val isPDlna: Boolean get() = dev.startsWith("pdlna:")
+
+    /** What this phone is playing on such a TV: the PC makes the stream, the phone passes it on to the TV. */
+    class PdPlay(val kind: String, val item: String, var title: String, val tv: Dlna.Tv) {
+        var ready = false; var switching = false; var hasNext = false; var runtime = 0.0; var start = 0.0
+        var author = ""; var chapters = listOf<Ch>(); var aidx: Int? = null
+        var lastSave = 0L; var seenPlaying = false; var paused = false; var clock = 0L; var pausedAt = 0L
+        var lastPos = 0.0; var lastTick = 0L; var tok = ""
+    }
+    var pd: PdPlay? = null
+    private var pdHooked = false
+    private val pdLock = kotlinx.coroutines.sync.Mutex()
+
+    private fun pdHook() {
+        if (pdHooked) return
+        pdHooked = true
+        Dlna.onChange = { launchSafe { loadDevices(false) } }
+    }
+
+    private fun pdTv(): Dlna.Tv? = Dlna.tv(dev.removePrefix("pdlna:"))
+
+    private fun pdErr(): String = "Couldn't reach ${devices.firstOrNull { it.id == dev }?.name ?: "the TV"}. Is it on, and on the same Wi-Fi as this phone?"
+
+    /** The phone's own address for the TV, and the stream made ready on the PC from [at] (or her place). */
+    private suspend fun pdPrepare(me: PdPlay, at: Double?, resume: Boolean): JSONObject? {
+        val ip = withContext(Dispatchers.IO) { Dlna.phoneIp(me.tv.host) }
+        if (ip == null) { say(pdErr()); return null }
+        val port = withContext(Dispatchers.IO) { Dlna.port() }
+        val f = mutableMapOf("cid" to Prefs.cid, "base" to "http://$ip:$port", "sink" to me.tv.sink, "resume" to if (resume) "1" else "0")
+        at?.let { f["at"] = String.format(java.util.Locale.US, "%.1f", it) }
+        val d = if (me.kind == "book") {
+            f["id"] = me.item
+            Api.post("/api/play/relay/book", f)
+        } else {
+            f["item"] = me.item
+            me.aidx?.let { f["aidx"] = it.toString() }
+            val q = videoMbps(); if (q > 0) f["mbps"] = q.toString()
+            Api.post("/api/play/relay/video", f)
+        }
+        if (pd !== me) return null
+        if (d.err().isNotEmpty()) { say(d.err()); return null }
+        return d
+    }
+
+    /** Hands the TV the phone's link (described each way the TV may take it, the way it said it plays first), then Play. */
+    private suspend fun pdSend(me: PdPlay, d: JSONObject): Boolean {
+        val rel = Dlna.Relay(d.s("path"), Api.url(d.s("path")), "video/mpeg", "")
+        val vars = d.optJSONArray("variants").objs()
+        val ok = withContext(Dispatchers.IO) {
+            try { Dlna.avt(me.tv, "Stop") } catch (e: Exception) { }
+            Dlna.cur = rel
+            var last: Exception? = null
+            for (v in vars) {
+                rel.mime = v.s("mime"); rel.features = v.s("features")
+                try {
+                    Dlna.avt(me.tv, "SetAVTransportURI", listOf("CurrentURI" to d.s("url"), "CurrentURIMetaData" to v.s("meta")))
+                    last = null; break
+                } catch (e: Exception) { last = e }
+            }
+            if (last != null) return@withContext last.message ?: "it refused"
+            try { Dlna.avt(me.tv, "Play", listOf("Speed" to "1")); "" } catch (e: Exception) { e.message ?: "it didn't start" }
+        }
+        if (pd !== me) return false
+        if (ok.isNotEmpty()) { say("${me.tv.name} couldn't play it ($ok)."); pdEnd(me, false); return false }
+        me.tok = d.s("tok"); me.start = d.d("start"); me.clock = System.currentTimeMillis(); me.pausedAt = 0L; me.paused = false
+        me.seenPlaying = false; me.ready = true; me.lastSave = System.currentTimeMillis()
+        me.lastPos = me.start; me.lastTick = 0L
+        return true
+    }
+
+    private fun pdStartVideo(it: Item, resume: Boolean) = launchSafe {
+        pdHook(); stopPhone(true)
+        val tv = pdTv() ?: run { say(pdErr()); return@launchSafe }
+        pd?.let { pdEnd(it, true) }
+        val me = PdPlay("video", it.id, it.label, tv); pd = me
+        me.aidx = trkGet(it.id).first
+        say("Getting ${it.label} ready for ${tv.name}…")
+        val d = pdPrepare(me, null, resume) ?: run { if (pd === me) pd = null; refreshTv(); return@launchSafe }
+        me.title = d.s("title").ifEmpty { it.label }; me.hasNext = d.b("has_next"); me.runtime = d.d("runtime")
+        if (d.has("aidx") && !d.isNull("aidx")) me.aidx = d.i("aidx")
+        me.switching = true
+        if (!pdSend(me, d)) { refreshTv(); return@launchSafe }
+        me.switching = false
+        RelayService.start(Dlna.ctx(), "Playing ${me.title} on ${tv.name}")
+        val st = me.start
+        say("Playing ${me.title} on ${tv.name}" + (if (st > 5) " from ${fmtTime(st)}" else "") +
+            (if (d.b("has_ad")) ", with audio description." else ". This one has no audio description track."))
+        refreshTv()
+    }
+
+    private fun pdStartBook(id: String, label: String, resume: Boolean, at: Double?) = launchSafe {
+        pdHook(); stopPhone(true)
+        val tv = pdTv() ?: run { say(pdErr()); return@launchSafe }
+        pd?.let { pdEnd(it, true) }
+        val me = PdPlay("book", id, label, tv); pd = me
+        say("Getting $label ready for ${tv.name}…")
+        val d = pdPrepare(me, at, resume) ?: run { if (pd === me) pd = null; refreshTv(); return@launchSafe }
+        me.title = d.s("title").ifEmpty { label }; me.author = d.s("author"); me.runtime = d.d("duration")
+        me.chapters = d.optJSONArray("chapters").objs().map { Ch(it.d("start"), it.d("end"), it.s("title")) }
+        me.hasNext = me.chapters.size > 1
+        me.switching = true
+        if (!pdSend(me, d)) { refreshTv(); return@launchSafe }
+        me.switching = false
+        RelayService.start(Dlna.ctx(), "Playing ${me.title} on ${tv.name}")
+        val st = me.start
+        say("Playing ${me.title}" + (if (me.author.isNotEmpty()) " by ${me.author}" else "") + " on ${tv.name}" + (if (st > 5) " from ${fmtTime(st)}" else "") + ".")
+        refreshTv()
+    }
+
+    /** Starts it again from [pos] (the stream can't skip by itself: a new one is made from there). */
+    private suspend fun pdSeek(pos0: Double) {
+        val me = pd ?: return
+        val pos = pos0.coerceIn(0.0, if (me.runtime > 0) max(0.0, me.runtime - 2) else pos0)
+        me.switching = true
+        val d = pdPrepare(me, pos, false) ?: run { me.switching = false; return }
+        pdSend(me, d)
+        me.switching = false
+    }
+
+    /** Where the TV is (seconds): the stream's start, and how far the TV says it is in it (or the time counted). */
+    private fun pdPos(me: PdPlay, rel: Double?): Double {
+        val r = if (rel != null && rel > 0) rel else {
+            val now = if (me.pausedAt > 0) me.pausedAt else System.currentTimeMillis()
+            if (me.clock > 0) (now - me.clock) / 1000.0 else 0.0
+        }
+        val p = me.start + max(0.0, r)
+        return if (me.runtime > 0) min(p, me.runtime) else p
+    }
+
+    private fun pdSave(me: PdPlay, finished: Boolean, pos: Double) {
+        if (!me.ready) return
+        me.lastSave = System.currentTimeMillis()
+        val form = if (me.kind == "book") mapOf("item" to me.item, "pos" to (if (finished) me.runtime else pos).toString(),
+            "duration" to me.runtime.toString(), "finished" to if (finished) "1" else "0")
+        else mapOf("item" to me.item, "pos" to pos.toString(), "finished" to if (finished) "1" else "0")
+        val path = if (me.kind == "book") "/api/play/books/save" else "/api/play/listen/save"
+        scope.launch { try { Api.post(path, form) } catch (e: Exception) { } }
+    }
+
+    /** Stops passing it on (and the TV, unless [keepTv]). */
+    private fun pdEnd(me: PdPlay, keepTv: Boolean) {
+        if (pd === me) pd = null
+        if (pd == null) Dlna.cur = null
+        val tok = me.tok
+        scope.launch {
+            if (!keepTv) withContext(Dispatchers.IO) { try { Dlna.avt(me.tv, "Stop") } catch (e: Exception) { } }
+            // (only this link: a new one may already be on its way)
+            if (tok.isNotEmpty()) try { Api.post("/api/play/relay/stop", mapOf("cid" to Prefs.cid, "tok" to tok)) } catch (e: Exception) { }
+        }
+        if (pd == null) RelayService.stop(Dlna.ctx())
+    }
+
+    /** The TV's state as the TV status; saves her place now and then; carries on when it finished. */
+    private suspend fun pdTick() {
+        if (!pdLock.tryLock()) return
+        try { pdTickInner() } finally { pdLock.unlock() }
+    }
+
+    private suspend fun pdTickInner() {
+        val me = pd
+        val name = pdTv()?.name ?: devices.firstOrNull { it.id == dev }?.name?.removeSuffix(" (DLNA)") ?: "the TV"
+        if (me == null) {
+            if (isPDlna) tvStatus = JSONObject().put("playing", false).put("text", "Nothing is playing on $name.")
+            return
+        }
+        if (!me.ready || me.switching) {
+            if (isPDlna) tvStatus = JSONObject().put("playing", true).put("paused", false).put("book", me.kind == "book").put("text", "Starting ${me.title} on ${me.tv.name}…")
+            return
+        }
+        val (state, rel) = withContext(Dispatchers.IO) {
+            val s = try { Dlna.avt(me.tv, "GetTransportInfo")["CurrentTransportState"] ?: "" } catch (e: Exception) { "?" }
+            val r = try { Dlna.avt(me.tv, "GetPositionInfo")["RelTime"]?.let { hmsSecs(it) } } catch (e: Exception) { null }
+            s to r
+        }
+        if (pd !== me || me.switching) return
+        when (state) {
+            "PLAYING" -> { me.seenPlaying = true; if (me.paused) { me.clock += System.currentTimeMillis() - me.pausedAt; me.pausedAt = 0L }; me.paused = false }
+            "PAUSED_PLAYBACK", "PAUSED" -> { if (!me.paused) me.pausedAt = System.currentTimeMillis(); me.paused = true }
+        }
+        val pos = pdPos(me, rel)
+        if (state == "PLAYING" || me.paused) me.lastPos = pos
+        val ended = me.seenPlaying && (state == "STOPPED" || state == "NO_MEDIA_PRESENT")
+        if (ended) {
+            val finished = Dlna.cur?.done == true || (me.runtime > 0 && me.lastPos >= me.runtime - 90)
+            if (!finished) { pdSave(me, false, me.lastPos); pdEnd(me, true); say("Stopped on ${me.tv.name}: ${me.title}."); pdTickInner(); return }
+            pdSave(me, true, me.runtime)
+            if (me.kind == "video" && me.hasNext) {
+                me.switching = true
+                val nx = Api.get("/api/play/listen/next?kind=video&item=${enc(me.item)}").optJSONObject("item")
+                if (pd !== me) return
+                pdEnd(me, true)
+                if (nx != null) { val n = Item(nx); say("Next: ${n.label}."); pdStartVideo(n, false) } else { say("That was the last episode."); pdTickInner() }
+                return
+            }
+            pdEnd(me, true); say("Finished ${me.title}."); pdTickInner(); return
+        }
+        if (state == "PLAYING" && System.currentTimeMillis() - me.lastSave > 30_000) pdSave(me, false, pos)
+        if (!isPDlna) return
+        val paused = me.paused
+        val j = JSONObject().put("playing", true).put("paused", paused).put("title", me.title)
+        if (me.kind == "book") {
+            var i = -1
+            for ((n, c) in me.chapters.withIndex()) { if (c.start <= pos + 0.5) i = n else break }
+            var t = (if (paused) "Paused" else "Playing") + " on ${me.tv.name}: ${me.title}" + (if (me.author.isNotEmpty()) " by ${me.author}" else "") + "."
+            if (i >= 0) t += " Chapter ${i + 1} of ${me.chapters.size}: ${me.chapters[i].title}."
+            t += " ${fmtTime(pos)} of ${fmtTime(me.runtime)}."
+            j.put("book", true).put("book_id", me.item).put("pos_ticks", (pos * 1e7).toLong()).put("text", t)
+                .put("has_next", me.chapters.isNotEmpty() && i < me.chapters.size - 1).put("has_prev", me.chapters.isNotEmpty())
+        } else {
+            j.put("item_id", me.item).put("has_next", me.hasNext)
+                .put("text", (if (paused) "Paused" else "Playing") + " on ${me.tv.name}: ${me.title}. ${fmtTime(pos)}" + (if (me.runtime > 0) " of ${fmtTime(me.runtime)}" else "") + ".")
+        }
+        tvStatus = j
+    }
+
+    private fun hmsSecs(t: String): Double? {
+        val p = t.trim().split(':')
+        if (p.size != 3) return null
+        val h = p[0].toDoubleOrNull() ?: return null; val m = p[1].toDoubleOrNull() ?: return null; val s = p[2].toDoubleOrNull() ?: return null
+        return h * 3600 + m * 60 + s
+    }
+
+    private suspend fun pdCmd(c: String) {
+        val me = pd
+        val tvName = pdTv()?.name ?: "the TV"
+        if (c == "stop") {
+            if (me != null) { pdSave(me, false, me.lastPos); pdEnd(me, false) }
+            else pdTv()?.let { t -> withContext(Dispatchers.IO) { try { Dlna.avt(t, "Stop") } catch (e: Exception) { } } }
+            say("Stopped."); pdTick(); return
+        }
+        if (c == "volup" || c == "voldown") {
+            val t = pdTv() ?: run { say(pdErr()); return }
+            val v = withContext(Dispatchers.IO) { Dlna.volume(t, c == "volup") }
+            say(if (v < 0) "$tvName doesn't let its volume be changed from here." else "Volume $v.")
+            return
+        }
+        if (me == null || !me.ready) { say(if (me == null) "Nothing is playing on $tvName." else "Still getting it ready."); return }
+        val pos = me.lastPos
+        when (c) {
+            "playpause", "pause", "unpause", "play" -> {
+                val pause = when (c) { "pause" -> true; "playpause" -> !me.paused; else -> false }
+                val err = withContext(Dispatchers.IO) { try { Dlna.avt(me.tv, if (pause) "Pause" else "Play", if (pause) emptyList() else listOf("Speed" to "1")); "" } catch (e: Exception) { e.message ?: "" } }
+                if (err.isNotEmpty()) { say("$tvName didn't answer."); return }
+                if (pause) { if (!me.paused) me.pausedAt = System.currentTimeMillis(); me.paused = true; pdSave(me, false, pos); say("Paused.") }
+                else { if (me.paused && me.pausedAt > 0) { me.clock += System.currentTimeMillis() - me.pausedAt; me.pausedAt = 0L }; me.paused = false; say("Playing.") }
+            }
+            "back30", "back10", "fwd30" -> {
+                val d = when (c) { "back30" -> -30.0; "back10" -> -10.0; else -> 30.0 }
+                val np = max(0.0, pos + d)
+                say((if (d < 0) "Back" else "Forward") + " ${abs(d).toInt()} seconds…")
+                pdSeek(np)
+                say("Now at ${fmtTime(np)}.")
+            }
+            "next", "prev" -> {
+                if (me.kind == "book") {
+                    val ch = me.chapters
+                    if (ch.isEmpty()) { say("This book has no chapters."); return }
+                    var i = -1
+                    for ((n, x) in ch.withIndex()) { if (x.start <= pos + 0.5) i = n else break }
+                    if (c == "next") { if (i + 1 >= ch.size) { say("This is the last chapter."); return }; i++ }
+                    else { if (i < 0) i = 0 else if (pos - ch[i].start < 5 && i > 0) i-- }
+                    say("Chapter ${i + 1} of ${ch.size}: ${ch[i].title}.")
+                    pdSeek(ch[i].start); pdSave(me, false, ch[i].start)
+                } else if (c == "next") {
+                    pdSave(me, false, pos)
+                    val nx = Api.get("/api/play/listen/next?kind=video&item=${enc(me.item)}").optJSONObject("item")
+                    if (nx == null) say("There is no next episode.") else { pdEnd(me, true); pdStartVideo(Item(nx), false) }
+                }
+            }
+            else -> say("That can't be done on a TV the phone found.")
+        }
+        delay(800); pdTick()
     }
 
     // ---------------------------------------------------------------- Now playing

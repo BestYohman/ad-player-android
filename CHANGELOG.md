@@ -2,6 +2,14 @@
 
 Each version below is a release on GitHub (Releases, "v1.8.0" and so on). The newest is also "AD Player (latest)".
 
+## 1.17.0 - 2026-12-03
+- **TVs with DLNA, wherever the phone is:** most smart TVs (Samsung, LG, Sony, Philips and others) on the network the phone is on now show up under Play on (their name, then "(DLNA)"), at home or at someone else's house. A show or movie plays there with audio description, and an audiobook plays there too.
+  - The PC makes the stream and the phone passes it on to the TV, so the TV never has to reach the PC. Keep the phone on the same Wi-Fi as the TV while it plays (a notification shows while it does; it carries on with the screen off).
+  - When the video is bigger than the phone's video quality setting (or in a format a TV may not play), the PC makes it smaller on the way.
+  - The phone is the remote: play, pause, back and forward, next episode or chapter, Stop and the TV's own volume. Your place is saved every 30 seconds and when you pause or stop, and an episode that finishes goes on to the next one.
+  - A TV the PC already lists at home stays the PC's (it plays from the PC directly).
+  - Needs the PC on version 2.48.63 or newer.
+
 ## 1.16.0 - 2026-12-03
 - **Google Cast:** a Chromecast or Google TV on the network the phone is on - at home, or at someone else's house - shows up under Play on (its name, then "(Cast)"). A show or movie plays there with audio description, and an audiobook plays there too.
   - The Cast device gets the video or book straight from the PC; the phone is its remote: play, pause, back and forward, next episode or chapter, Stop and the Cast device's own volume.
