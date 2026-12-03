@@ -2,6 +2,12 @@
 
 Each version below is a release on GitHub (Releases, "v1.8.0" and so on). The newest is also "AD Player (latest)".
 
+## 1.16.0 - 2026-12-03
+- **Google Cast:** a Chromecast or Google TV on the network the phone is on - at home, or at someone else's house - shows up under Play on (its name, then "(Cast)"). A show or movie plays there with audio description, and an audiobook plays there too.
+  - The Cast device gets the video or book straight from the PC; the phone is its remote: play, pause, back and forward, next episode or chapter, Stop and the Cast device's own volume.
+  - Your place is saved every 30 seconds and when you pause or stop, and an episode that finishes goes on to the next one.
+  - Needs the PC on version 2.48.62 or newer.
+
 ## 1.15.1 - 2026-12-02
 - **Google TV and Android TV - audiobooks (and the audio description on its own):** the player has its own TV layout, with every button on the screen and reachable with the remote's arrows. It starts on Play / Pause; under it are Chapters, Bookmarks, Speed, Sleep timer, From the beginning and Close the player (Back closes it too, and it keeps playing). The volume slider and Play on aren't on a TV any more - the TV's own remote does the volume.
 

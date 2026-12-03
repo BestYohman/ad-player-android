@@ -123,6 +123,7 @@ class MainActivity : ComponentActivity() {
     override fun onStart() {
         super.onStart()
         Engine.foreground = true
+        Cast.init(applicationContext); Cast.discover(true)
         if (Engine.screen == "main") Engine.recheckAddress()
         // connecting starts the playback service, which keeps playing with the screen off
         controller = MediaController.Builder(this, SessionToken(this, ComponentName(this, PlaybackService::class.java))).buildAsync()
@@ -130,6 +131,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onStop() {
         Engine.foreground = false
+        Cast.discover(false)
         controller?.let { MediaController.releaseFuture(it) }
         controller = null
         super.onStop()
