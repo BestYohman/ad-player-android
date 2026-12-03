@@ -2,6 +2,9 @@
 
 Each version below is a release on GitHub (Releases, "v1.8.0" and so on). The newest is also "AD Player (latest)".
 
+## 1.15.1 - 2026-12-02
+- **Google TV and Android TV - audiobooks (and the audio description on its own):** the player has its own TV layout, with every button on the screen and reachable with the remote's arrows. It starts on Play / Pause; under it are Chapters, Bookmarks, Speed, Sleep timer, From the beginning and Close the player (Back closes it too, and it keeps playing). The volume slider and Play on aren't on a TV any more - the TV's own remote does the volume.
+
 ## 1.15.0 - 2026-12-02
 - **Dolby and DTS sound plays in the app itself:** audiobooks (and anything else) with Dolby Digital, Dolby Digital Plus, Atmos, DTS or TrueHD sound play on the phone, in Android Auto and on Google TV / Android TV, without the PC turning it into stereo first.
   - On a phone and in the car it plays as 5.1 that the phone mixes down to its speakers or headphones.

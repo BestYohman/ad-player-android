@@ -3,6 +3,15 @@ package com.bestyohman.adplayer
 import android.graphics.Bitmap
 import android.graphics.drawable.Drawable
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.width
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.role
+import kotlinx.coroutines.delay
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -123,7 +132,60 @@ fun AudioScreen(act: MainActivity) {
     val paused = !exo.playWhenReady
 
     Box(Modifier.fillMaxSize().background(if (Look.low) Brush.verticalGradient(listOf(EBg, EBg)) else Brush.verticalGradient(listOf(tint, Color(0xFF151515))))) {
-        Column(
+        if (Engine.isTv) {
+            // a TV: everything on one screen, reached with the remote's arrows (it starts on Play / Pause). No volume
+            // (the TV's own remote does that) and no Play on; Back closes the player and it keeps playing.
+            val ppFocus = remember { FocusRequester() }
+            LaunchedEffect(Unit) { delay(150); runCatching { ppFocus.requestFocus() } }
+            Column(Modifier.fillMaxSize().padding(horizontal = 48.dp, vertical = 24.dp)) {
+                Row(Modifier.fillMaxWidth().weight(1f), verticalAlignment = Alignment.CenterVertically) {
+                    Box(Modifier.fillMaxHeight().aspectRatio(1f).clip(RoundedCornerShape(10.dp)).background(if (Look.low) EBtn2 else Color(0x22FFFFFF))) {
+                        if (Look.posters) AsyncImage(req, null, Img.loader, Modifier.fillMaxSize(), contentScale = ContentScale.Crop,
+                            onSuccess = { s -> tint = shadeOf(s.result.drawable) })
+                    }
+                    Spacer(Modifier.width(36.dp))
+                    Column(Modifier.weight(1f)) {
+                        Text(title, color = EFg, fontSize = 28.sp, fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                        if (sub.isNotEmpty()) Text(sub, color = ESub, fontSize = 19.sp, maxLines = 2, overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.padding(top = 4.dp))
+                        Spacer(Modifier.height(20.dp))
+                        val frac = (inSeg / segLen).toFloat().coerceIn(0f, 1f)
+                        Box(Modifier.fillMaxWidth().height(8.dp).clip(RoundedCornerShape(4.dp)).background(ESub.copy(alpha = 0.35f))
+                            .semantics { contentDescription = "Position ${clock(inSeg)} of ${clock(segLen)}" }) {
+                            Box(Modifier.fillMaxWidth(frac).fillMaxHeight().background(EFg))
+                        }
+                        Row(Modifier.fillMaxWidth().padding(top = 6.dp)) {
+                            Text(clock(inSeg), color = ESub, fontSize = 17.sp)
+                            Text(when { ci >= 0 -> "Chapter ${ci + 1} of ${chs.size}"; book -> "${clock(total - pos)} left"; else -> "" },
+                                color = ESub, fontSize = 16.sp, textAlign = TextAlign.Center, modifier = Modifier.weight(1f))
+                            Text("-" + clock(segLen - inSeg), color = ESub, fontSize = 17.sp)
+                        }
+                        if (book && ci >= 0) Text("${clock(total - pos)} left in the book" + (if (b!!.sleep != "off") " · sleep timer on" else ""),
+                            color = ESub, fontSize = 15.sp, modifier = Modifier.padding(top = 4.dp))
+                        PlayStateLine(paused, Modifier.padding(top = 4.dp), color = ESub, size = 15.sp)
+                        if (Engine.tg != null) TogetherBox(EFg, ESub, ELine, Modifier.fillMaxWidth().padding(top = 8.dp), compact = true)
+                    }
+                }
+                Spacer(Modifier.height(14.dp))
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally), verticalAlignment = Alignment.CenterVertically) {
+                    TvBtn(Ic.Prev, if (book) "Previous chapter" else "Previous", enabled = book) { Engine.cmd("prev") }
+                    TvBtn(Ic.Replay, "Back 30 seconds") { Engine.cmd("back30") }
+                    TvBtn(if (paused) Ic.Play else Ic.Pause, if (paused) "Play" else "Pause", Modifier.focusRequester(ppFocus), big = true) { Engine.cmd("playpause") }
+                    TvBtn(Ic.Forward, "Forward 30 seconds") { Engine.cmd("fwd30") }
+                    TvBtn(Ic.Next, if (book) "Next chapter" else "Next episode", enabled = book || (l?.hasNext == true)) { Engine.cmd("next") }
+                    TvBtn(Ic.Stop, if (Engine.tg != null) "Stop for everyone" else "Stop") { Engine.stopPressed { W.player = false } }
+                }
+                Row(Modifier.fillMaxWidth().padding(top = 6.dp), horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally)) {
+                    if (chs.isNotEmpty()) TvBtn(Ic.ListIc, "Chapters") { sheet = true }
+                    if (book) TvBtn(Ic.Bookmark, "Bookmarks") { bmSheet = true }
+                    TvBtn(Ic.Speed, "Speed") { dialog = "speed" }
+                    if (book) TvBtn(Ic.Bedtime, "Sleep timer", tint = if (b?.sleep != null && b.sleep != "off") EGreen else EFg) { dialog = "sleep" }
+                    if (book) TvBtn(Ic.Restart, "From the beginning") { Engine.seekTo(0.0) }
+                    if (Engine.tg != null) TvBtn(Ic.Logout, "Leave") { Engine.tgLeave(false); W.player = false }
+                    TvBtn(Ic.ChevronDown, "Close the player") { W.player = false }
+                }
+            }
+        } else Column(
             Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding().padding(horizontal = 22.dp),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
@@ -268,6 +330,28 @@ fun AudioScreen(act: MainActivity) {
             }
         }, { if (dialog == "settings") dialog = "" })
         "delay" -> ChoiceDialog("Headphone delay (playing together)", Engine.delays, Engine.headphoneDelay, { Engine.chooseDelay(it) }, { dialog = "" })
+    }
+}
+
+/** A TV button: its name under it, and a clear outline where the remote is. */
+@Composable
+private fun TvBtn(icon: ImageVector, label: String, modifier: Modifier = Modifier, enabled: Boolean = true, tint: Color = EFg,
+                  big: Boolean = false, onTap: () -> Unit) {
+    var f by remember { mutableStateOf(false) }
+    val shape = RoundedCornerShape(14.dp)
+    Column(
+        modifier.width(if (big) 116.dp else 104.dp).clip(shape)
+            .background(if (f) EFg.copy(alpha = 0.22f) else Color.Transparent)
+            .border(3.dp, if (f) EFg else Color.Transparent, shape)
+            .onFocusChanged { f = it.isFocused }
+            .clickable(enabled = enabled, onClick = onTap)
+            .semantics(mergeDescendants = true) { role = Role.Button }
+            .padding(vertical = 10.dp, horizontal = 4.dp),
+        horizontalAlignment = Alignment.CenterHorizontally
+    ) {
+        Icon(icon, null, tint = if (enabled) tint else ESub.copy(alpha = 0.35f), modifier = Modifier.size(if (big) 44.dp else 30.dp))
+        Text(label, color = if (enabled) EFg else ESub.copy(alpha = 0.5f), fontSize = 14.sp, textAlign = TextAlign.Center, maxLines = 2,
+            modifier = Modifier.padding(top = 6.dp))
     }
 }
 
