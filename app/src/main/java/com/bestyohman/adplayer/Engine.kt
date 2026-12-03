@@ -285,18 +285,26 @@ object Engine {
         val pcIds = tvs.map { it.id }.toSet()
         tvs = tvs + Dlna.tvs.filter { it.pcKey !in pcIds }.map { Dev("pdlna:${it.udn}", "${it.name} (DLNA)") }
         if (isPDlna && pd != null && tvs.none { it.id == dev }) tvs = tvs + Dev(dev, "${pd?.tv?.name ?: "TV"} (DLNA)")   // (playing: kept while the list catches up)
-        pdHook(); Dlna.scan(announce)
+        castHook(); pdHook(); Dlna.scan(announce)
         if (isCast && cst != null && tvs.none { it.id == dev }) tvs = tvs + Dev(dev, "${Cast.name()} (Cast)")   // (casting: kept while the list catches up)
         val used = usedDevs()
         devices = (tvs + phones).withIndex().sortedWith(compareByDescending<IndexedValue<Dev>> { maxOf(it.value.last, used.optLong(it.value.id, 0)) }
             .thenBy { it.index }).map { it.value }          // the ones used last come first
-        val want = dev.ifEmpty { Prefs.dev }
+        // a TV the phone finds itself (DLNA or Cast) is chosen again when it turns up: it isn't in the list until the
+        // phone's first search for it is over (up to 15 seconds after the app opens)
+        val t = System.currentTimeMillis()
+        if (pdWant.isEmpty() && pdWantUntil == 0L && (Prefs.dev.startsWith("pdlna:") || Prefs.dev.startsWith("cast:")) && dev == Prefs.dev) {
+            pdWant = Prefs.dev; pdWantUntil = t + 15_000
+        }
+        if (pdWantUntil == 0L) pdWantUntil = 1L
+        val want = if (pdWant.isNotEmpty() && devices.any { it.id == pdWant }) pdWant else dev.ifEmpty { Prefs.dev }
+        if (t > pdWantUntil || devices.any { it.id == pdWant }) pdWant = ""
         dev = when {
             devices.any { it.id == want } -> want
             tvs.isEmpty() -> phones[0].id
             else -> devices[0].id
         }
-        Prefs.dev = dev
+        if (pdWant.isEmpty()) Prefs.dev = dev
         if (tvs.isEmpty()) devHelp = "No TV found - it plays on this phone. For a TV, open Moonfin (or Emby) on it, then press Refresh TV list.$other"
         else if (devHelp.isEmpty() || devHelp.startsWith("No TV")) devHelp = (if (tvs.size > 1) "${tvs.size} TVs found." else "") + other
         if (announce) say(if (tvs.isEmpty()) "No TV found. It will play on this phone." else "${tvs.size} TV${if (tvs.size > 1) "s" else ""} found. Playing on ${devices.first { it.id == dev }.name}.")
@@ -336,6 +344,7 @@ object Engine {
         }
         dev = id
         Prefs.dev = id
+        pdWant = ""                  // (her choice now, not the TV from last time)
         if (!isPhone) launchSafe { refreshTv() }
     }
 
@@ -1719,6 +1728,8 @@ object Engine {
         var lastPos = 0.0; var lastTick = 0L; var tok = ""
     }
     var pd: PdPlay? = null
+    private var pdWant = ""
+    private var pdWantUntil = 0L
     private var pdHooked = false
     private val pdLock = kotlinx.coroutines.sync.Mutex()
 
