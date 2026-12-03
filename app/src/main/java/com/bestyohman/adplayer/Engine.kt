@@ -257,6 +257,8 @@ object Engine {
     var devHelp by mutableStateOf("")
     var dev by mutableStateOf(Prefs.dev)
     val isPhone: Boolean get() = dev == "__local" || dev == "__video"
+    /** A Chromecast or Google TV found on the phone's own network (Google Cast). */
+    val isCast: Boolean get() = dev.startsWith("cast:")
 
     suspend fun loadDevices(announce: Boolean) {
         val phones = mutableListOf<Dev>()
@@ -277,6 +279,8 @@ object Engine {
             if (e.login) throw e
             devHelp = e.message ?: ""
         }
+        tvs = tvs + Cast.routes.map { Dev("cast:${it.first}", "${it.second} (Cast)") }
+        if (isCast && cst != null && tvs.none { it.id == dev }) tvs = tvs + Dev(dev, "${Cast.name()} (Cast)")   // (casting: kept while the list catches up)
         val used = usedDevs()
         devices = (tvs + phones).withIndex().sortedWith(compareByDescending<IndexedValue<Dev>> { maxOf(it.value.last, used.optLong(it.value.id, 0)) }
             .thenBy { it.index }).map { it.value }          // the ones used last come first
@@ -529,7 +533,7 @@ object Engine {
             "__video" -> videoStart(it.id, it.label, resume, hint = it.resumeTicks / 1e7)
             "__local" -> listenStart(it.id, it.label, resume, hint = it.resumeTicks / 1e7, any = it.hasAd == false)
             "" -> say("Choose where to play it first.")
-            else -> tvStart(it, resume)
+            else -> if (isCast) castStartVideo(it, resume) else tvStart(it, resume)
         }
     }
 
@@ -996,6 +1000,7 @@ object Engine {
             bookStartPhone(id, label, resume, at)
             return
         }
+        if (isCast) { castStartBook(id, label, resume, at); return }
         if (!dev.startsWith("dlna-")) {
             say("Audiobooks play on this phone, or on a TV whose name ends in DLNA with audio description. Choose one under Play on.")
             return
@@ -1447,6 +1452,7 @@ object Engine {
 
     suspend fun refreshTv() {
         if (isPhone || dev.isEmpty()) return
+        if (isCast) { castTick(); return }
         try {
             tvStatus = Api.get("/api/play/status?device=${enc(dev)}")
         } catch (e: ApiError) {
@@ -1464,6 +1470,7 @@ object Engine {
 
     private fun tvCmd(c: String) = launchSafe {
         if (dev.isEmpty()) { say("Choose a TV first."); return@launchSafe }
+        if (isCast) { castCmd(c); return@launchSafe }
         var real = c
         val st = tvStatus
         if (c == "playpause" && st != null && st.b("playing")) real = if (st.b("paused")) "unpause" else "pause"
@@ -1471,6 +1478,222 @@ object Engine {
         say(d.err().ifEmpty { d.s("message").ifEmpty { "Done." } })
         delay(if (real == "next") 2500 else 800)
         refreshTv()
+    }
+
+
+    // ---------------------------------------------------------------- Google Cast (a Chromecast or Google TV)
+    /** What this phone is casting: the Cast device fetches it from the PC itself; the phone is its remote. */
+    class CastPlay(val kind: String, val item: String, var title: String) {
+        var ready = false; var switching = false; var tok = ""; var hasNext = false; var runtime = 0.0
+        var author = ""; var duration = 0.0; var cover = ""; var chapters = listOf<Ch>(); var tracks = listOf<JSONObject>()
+        var ti = 0; var base = 0.0; var lastSave = 0L
+    }
+    var cst: CastPlay? = null
+    private var castHooked = false
+
+    private fun castHook() {
+        if (castHooked) return
+        castHooked = true
+        Cast.onChange = { launchSafe { loadDevices(false) } }
+        Cast.onStatus = { if (isCast) launchSafe { castTick() } }
+    }
+
+    private fun castRoute(): String = dev.removePrefix("cast:")
+
+    /** Where the Cast device is in it (seconds). */
+    private fun castPos(): Double {
+        val c = cst ?: return 0.0
+        val p = Cast.positionS()
+        return if (c.kind == "book") (c.tracks.getOrNull(c.ti)?.d("start") ?: 0.0) + c.base + p else p
+    }
+
+    private fun castChapter(pos: Double): Int {
+        val ch = cst?.chapters ?: return -1
+        var i = -1
+        for ((n, c) in ch.withIndex()) { if (c.start <= pos + 0.5) i = n else break }
+        return i
+    }
+
+    private fun castErr(): String = "Couldn't reach ${devices.firstOrNull { it.id == dev }?.name ?: "the Cast device"}. Is it on, and on the same Wi-Fi as this phone?"
+
+    private fun castStartVideo(it: Item, resume: Boolean) = launchSafe {
+        castHook(); stopPhone(true)
+        val old = cst
+        if (old != null && old.tok.isNotEmpty()) scope.launch { try { Api.post("/api/play/video/stop", mapOf("tok" to old.tok)) } catch (e: Exception) { } }
+        val me = CastPlay("video", it.id, it.label); cst = me
+        say("Getting ${it.label} ready to cast…")
+        val f = mutableMapOf("item" to it.id)
+        val trk = trkGet(it.id)
+        f["aidx"] = (trk.first ?: -3).toString()            // with audio description when there is one
+        trk.second?.let { s -> f["sidx"] = s.toString() }
+        val q = videoMbps(); if (q > 0) f["mbps"] = q.toString()
+        val d = Api.post("/api/play/cast/video", f)
+        if (cst !== me) return@launchSafe
+        if (d.err().isNotEmpty()) { say(d.err()); cst = null; refreshTv(); return@launchSafe }
+        me.tok = d.s("tok"); me.title = d.s("title").ifEmpty { it.label }; me.hasNext = d.b("has_next"); me.runtime = d.d("runtime_ticks") / 1e7
+        val pos = if (resume) d.d("resume_ticks") / 1e7 else 0.0
+        if (Cast.connect(castRoute()) == null) { say(castErr()); cst = null; refreshTv(); return@launchSafe }
+        me.switching = true
+        val ok = Cast.load(d.s("url"), d.s("content_type").ifEmpty { "application/x-mpegURL" }, me.title, "", d.s("image"), pos, me.runtime, d.s("sub_vtt"))
+        if (cst !== me) return@launchSafe
+        me.switching = false
+        if (!ok) { say("${Cast.name()} couldn't play it."); castEndStream(me); cst = null; refreshTv(); return@launchSafe }
+        me.ready = true; me.lastSave = System.currentTimeMillis()
+        say("Playing ${me.title} on ${Cast.name()}" + (if (pos > 5) " from ${fmtTime(pos)}" else "") + ".")
+        refreshTv()
+    }
+
+    private fun castStartBook(id: String, label: String, resume: Boolean, at: Double?) = launchSafe {
+        castHook(); stopPhone(true)
+        val me = CastPlay("book", id, label); cst = me
+        say("Getting $label ready to cast…")
+        val b = Api.post("/api/play/cast/book", mapOf("id" to id))
+        if (cst !== me) return@launchSafe
+        if (b.err().isNotEmpty()) { say(b.err()); cst = null; refreshTv(); return@launchSafe }
+        me.title = b.s("title").ifEmpty { label }; me.author = b.s("author"); me.duration = b.d("duration"); me.cover = b.s("cover")
+        me.chapters = b.optJSONArray("chapters").objs().map { Ch(it.d("start"), it.d("end"), it.s("title")) }
+        me.tracks = b.optJSONArray("tracks").objs()
+        if (me.tracks.isEmpty()) { say("That book has no audio."); cst = null; return@launchSafe }
+        var pos = at ?: if (resume && !b.b("finished")) max(0.0, b.d("position") - 2) else 0.0
+        if (pos >= me.duration - 2) pos = 0.0
+        if (Cast.connect(castRoute()) == null) { say(castErr()); cst = null; refreshTv(); return@launchSafe }
+        val i = castTrackAt(pos)
+        if (!castBookLoad(i, pos - me.tracks[i].d("start"))) return@launchSafe
+        say("Playing ${me.title}" + (if (me.author.isNotEmpty()) " by ${me.author}" else "") + " on ${Cast.name()}" + (if (pos > 5) " from ${fmtTime(pos)}" else "") + ".")
+    }
+
+    private fun castTrackAt(pos: Double): Int {
+        val t = cst?.tracks ?: return 0
+        var i = 0
+        for ((n, x) in t.withIndex()) { if (x.d("start") <= pos + 0.01) i = n else break }
+        return i
+    }
+
+    /** One part of the book: as it is when the Cast device plays it, else as MP3 from where it starts. */
+    private suspend fun castBookLoad(i: Int, off0: Double): Boolean {
+        val me = cst ?: return false
+        val t = me.tracks[i]
+        val off = off0.coerceIn(0.0, max(0.0, t.d("duration") - 0.5))
+        val direct = t.s("cast_url").isNotEmpty()
+        me.ti = i; me.base = if (direct) 0.0 else off; me.switching = true
+        val url = if (direct) t.s("cast_url") else t.s("tx") + "?t=" + String.format(java.util.Locale.US, "%.1f", off)
+        val ok = Cast.load(url, if (direct) t.s("mime").ifEmpty { "audio/mpeg" } else "audio/mpeg", me.title, me.author, me.cover,
+            if (direct) off else 0.0, 0.0, book = true)
+        if (cst !== me) return false
+        me.switching = false
+        if (!ok) { say("${Cast.name()} couldn't play it."); cst = null; refreshTv(); return false }
+        me.ready = true; me.lastSave = System.currentTimeMillis()
+        refreshTv()
+        return true
+    }
+
+    private suspend fun castBookSeek(pos0: Double) {
+        val me = cst ?: return
+        val pos = pos0.coerceIn(0.0, max(0.0, me.duration - 1))
+        val i = castTrackAt(pos); val t = me.tracks[i]
+        if (i == me.ti && t.s("cast_url").isNotEmpty() && !me.switching) Cast.seek(pos - t.d("start"))
+        else castBookLoad(i, pos - t.d("start"))
+    }
+
+    private fun castSave(finished: Boolean) {
+        val me = cst ?: return
+        if (!me.ready) return
+        me.lastSave = System.currentTimeMillis()
+        val form = if (me.kind == "book") mapOf("item" to me.item, "pos" to (if (finished) me.duration else castPos()).toString(),
+            "duration" to me.duration.toString(), "finished" to if (finished) "1" else "0")
+        else mapOf("item" to me.item, "pos" to castPos().toString(), "finished" to if (finished) "1" else "0")
+        val path = if (me.kind == "book") "/api/play/books/save" else "/api/play/listen/save"
+        scope.launch { try { Api.post(path, form) } catch (e: Exception) { } }
+    }
+
+    private fun castEndStream(me: CastPlay?) {
+        val t = me?.tok ?: return
+        if (t.isNotEmpty()) scope.launch { try { Api.post("/api/play/video/stop", mapOf("tok" to t)) } catch (e: Exception) { } }
+    }
+
+    /** The Cast device's state as the TV status; saves her place now and then; carries on when it finished. */
+    private suspend fun castTick() {
+        val me = cst
+        val name = Cast.name()
+        if (me == null) {
+            tvStatus = JSONObject().put("playing", false).put("text", if (Cast.session() != null) "Nothing is playing on $name." else "Nothing is playing.")
+            return
+        }
+        if (!me.ready || me.switching) {
+            tvStatus = JSONObject().put("playing", true).put("paused", false).put("book", me.kind == "book").put("text", "Starting ${me.title} on $name…")
+            return
+        }
+        when (Cast.ended()) {
+            "stopped" -> { castSave(false); castEndStream(me); cst = null; say("Stopped on $name: ${me.title}."); castTick(); return }
+            "finished" -> {
+                if (me.kind == "book") {
+                    if (me.ti + 1 < me.tracks.size) { castBookLoad(me.ti + 1, 0.0); return }
+                    castSave(true); cst = null; say("Finished ${me.title}."); castTick(); return
+                }
+                castSave(true)
+                me.switching = true             // (the status comes again while the next one is looked up)
+                if (!me.hasNext) { castEndStream(me); cst = null; say("Finished ${me.title}."); castTick(); return }
+                val nx = Api.get("/api/play/listen/next?kind=video&item=${enc(me.item)}").optJSONObject("item")
+                if (cst !== me) return
+                castEndStream(me)
+                if (nx != null) { val n = Item(nx); say("Next: ${n.label}."); castStartVideo(n, false) }
+                else { cst = null; say("That was the last episode."); castTick() }
+                return
+            }
+        }
+        val pos = castPos(); val paused = Cast.paused()
+        if (!paused && System.currentTimeMillis() - me.lastSave > 30_000) castSave(false)
+        val j = JSONObject().put("playing", true).put("paused", paused).put("title", me.title)
+        if (me.kind == "book") {
+            val i = castChapter(pos)
+            var t = (if (paused) "Paused" else "Playing") + " on $name: ${me.title}" + (if (me.author.isNotEmpty()) " by ${me.author}" else "") + "."
+            if (i >= 0) t += " Chapter ${i + 1} of ${me.chapters.size}: ${me.chapters[i].title}."
+            t += " ${fmtTime(pos)} of ${fmtTime(me.duration)}."
+            j.put("book", true).put("book_id", me.item).put("pos_ticks", (pos * 1e7).toLong()).put("text", t)
+                .put("has_next", me.chapters.isNotEmpty() && i < me.chapters.size - 1).put("has_prev", me.chapters.isNotEmpty())
+        } else {
+            val len = if (me.runtime > 0) me.runtime else 0.0
+            j.put("item_id", me.item).put("has_next", me.hasNext)
+                .put("text", (if (paused) "Paused" else "Playing") + " on $name: ${me.title}. ${fmtTime(pos)}" + (if (len > 0) " of ${fmtTime(len)}" else "") + ".")
+        }
+        tvStatus = j
+    }
+
+    private suspend fun castCmd(c: String) {
+        val me = cst
+        if (c == "stop") {
+            if (me != null) { castSave(false); castEndStream(me) }
+            cst = null; Cast.end(); say("Stopped."); castTick(); return
+        }
+        if (me == null || !me.ready) { say(if (me == null) "Nothing is playing on ${Cast.name()}." else "Still getting it ready."); return }
+        when (c) {
+            "volup", "voldown" -> { val v = Cast.volume(c == "volup"); say(if (v < 0) "Couldn't change the volume." else "Volume $v.") }
+            "playpause" -> if (Cast.paused()) { Cast.play(); say("Playing.") } else { Cast.pause(); castSave(false); say("Paused.") }
+            "pause" -> { Cast.pause(); castSave(false); say("Paused.") }
+            "unpause", "play" -> { Cast.play(); say("Playing.") }
+            "back30", "back10", "fwd30" -> {
+                val d = when (c) { "back30" -> -30.0; "back10" -> -10.0; else -> 30.0 }
+                val np = max(0.0, castPos() + d)
+                if (me.kind == "book") castBookSeek(np) else Cast.seek(np)
+                say((if (d < 0) "Back" else "Forward") + " ${abs(d).toInt()} seconds. Now at ${fmtTime(np)}.")
+            }
+            "next", "prev" -> {
+                if (me.kind == "book") {
+                    val ch = me.chapters
+                    if (ch.isEmpty()) { say("This book has no chapters."); return }
+                    val pos = castPos(); var i = castChapter(pos)
+                    if (c == "next") { if (i + 1 >= ch.size) { say("This is the last chapter."); return }; i++ }
+                    else { if (i < 0) i = 0 else if (pos - ch[i].start < 5 && i > 0) i-- }
+                    castBookSeek(ch[i].start); say("Chapter ${i + 1} of ${ch.size}: ${ch[i].title}.")
+                } else if (c == "next") {
+                    castSave(false)
+                    val nx = Api.get("/api/play/listen/next?kind=video&item=${enc(me.item)}").optJSONObject("item")
+                    if (nx == null) say("There is no next episode.") else { castEndStream(me); castStartVideo(Item(nx), false) }
+                }
+            }
+            else -> say("That can't be done while casting.")
+        }
+        delay(600); castTick()
     }
 
     // ---------------------------------------------------------------- Now playing
