@@ -1,0 +1,402 @@
+--------- beginning of main
+12-03 00:30:53.211  7125  7125 I AndroidRuntime: Leaving lock profiling enabled
+12-03 00:30:53.211  7125  7125 E libc    : Access denied finding property "persist.device_config.runtime_native_boot.enable_generational_cc"
+12-03 00:30:53.208  7125  7125 W app_process: type=1400 audit(0.0:745): avc: denied { read } for name="u:object_r:device_config_runtime_native_boot_prop:s0" dev="tmpfs" ino=8313 scontext=u:r:shell:s0 tcontext=u:object_r:device_config_runtime_native_boot_prop:s0 tclass=file permissive=0
+12-03 00:30:53.208  7125  7125 I chatty  : uid=2000(shell) app_process identical 1 line
+12-03 00:30:53.208  7125  7125 W app_process: type=1400 audit(0.0:747): avc: denied { read } for name="u:object_r:device_config_runtime_native_boot_prop:s0" dev="tmpfs" ino=8313 scontext=u:r:shell:s0 tcontext=u:object_r:device_config_runtime_native_boot_prop:s0 tclass=file permissive=0
+12-03 00:30:53.249  7125  7125 D app_process: Time zone APEX ICU file found: /apex/com.android.tzdata/etc/icu/icu_tzdata.dat
+12-03 00:30:53.249  7125  7125 D app_process: I18n APEX ICU file found: /apex/com.android.i18n/etc/icu/icudt66l.dat
+12-03 00:30:53.251  7125  7125 W app_process: Unexpected CPU variant for X86 using defaults: x86
+12-03 00:30:53.252  7125  7125 I app_process: The ClassLoaderContext is a special shared library.
+12-03 00:30:53.252  7125  7125 I app_process: The ClassLoaderContext is a special shared library.
+12-03 00:30:53.208  7125  7125 W app_process: type=1400 audit(0.0:748): avc: denied { read } for name="u:object_r:device_config_runtime_native_boot_prop:s0" dev="tmpfs" ino=8313 scontext=u:r:shell:s0 tcontext=u:object_r:device_config_runtime_native_boot_prop:s0 tclass=file permissive=0
+12-03 00:30:53.258  7125  7125 W app_process: JNI RegisterNativeMethods: attempt to register 0 native methods for android.media.AudioAttributes
+12-03 00:30:53.260  7125  7125 D AndroidRuntime: Calling main entry com.android.commands.uiautomator.Launcher
+12-03 00:30:54.275  7125  7125 W AccessibilityNodeInfoDumper: Fetch time: 4ms
+--------- beginning of system
+12-03 00:30:54.276   471   790 W WindowManager: removeWindowToken: Attempted to remove non-existing token: android.os.Binder@2f78993
+12-03 00:30:54.279  7125  7125 D AndroidRuntime: Shutting down VM
+12-03 00:30:54.378   668   668 E AvrcpMediaPlayerWrapper: Timeout while waiting for metadata to sync for com.bestyohman.adplayer
+12-03 00:30:54.379   668   668 E AvrcpMediaPlayerWrapper:   └ Current Metadata: { mediaId="currsong" title="The Bank Job" artist="Chapter 3 of 3: The Parrot · 1m of 2m played" album="The Bank Job" duration=40000 trackPosition=1/1 }
+12-03 00:30:54.379   668   668 E AvrcpMediaPlayerWrapper:   └ Current Playstate: PlaybackState {state=3, position=14144, buffered position=40000, speed=1.0, updated=406999, actions=7340027, custom actions=[Action:mName='Back 30 seconds, mIcon=2131034194, mExtras=Bundle[EMPTY_PARCEL], Action:mName='Forward 30 seconds, mIcon=2131034202, mExtras=Bundle[EMPTY_PARCEL], Action:mName='Stop, mIcon=2131034207, mExtras=Bundle[EMPTY_PARCEL], Action:mName='Add a bookmark, mIcon=2131034195, mExtras=Bundle[EMPTY_PARCEL]], active item id=1, error=null}
+12-03 00:30:54.379   668   668 E AvrcpMediaPlayerWrapper:   └ QueueItem(0): { mediaId="NowPlayingId0" title="The Bank Job" artist="Ben Writer" album="" duration=0 trackPosition=1/2 }
+12-03 00:30:54.379   668   668 E AvrcpMediaPlayerWrapper:   └ QueueItem(1): { mediaId="NowPlayingId1" title="The Bank Job" artist="Ben Writer" album="" duration=0 trackPosition=2/2 }
+12-03 00:30:54.380   668   668 V AvrcpMediaPlayerWrapper: trySendMediaUpdate(): Metadata has been updated for com.bestyohman.adplayer
+12-03 00:30:54.380   668   668 D AvrcpMediaPlayerList: sendMediaUpdate
+12-03 00:30:54.380   668   668 D AvrcpMediaPlayerList: sendMediaUpdate state=PlaybackState {state=3, position=14145, buffered position=40000, speed=1.0, updated=407000, actions=7340027, custom actions=[Action:mName='Back 30 seconds, mIcon=2131034194, mExtras=Bundle[EMPTY_PARCEL], Action:mName='Forward 30 seconds, mIcon=2131034202, mExtras=Bundle[EMPTY_PARCEL], Action:mName='Stop, mIcon=2131034207, mExtras=Bundle[EMPTY_PARCEL], Action:mName='Add a bookmark, mIcon=2131034195, mExtras=Bundle[EMPTY_PARCEL]], active item id=1, error=null}
+12-03 00:30:54.380   668   668 D AvrcpTargetService: onMediaUpdated: track_changed=false state=true queue=false
+12-03 00:30:54.380   668   668 D AvrcpNativeInterface: sendMediaUpdate: metadata=false playStatus=true queue=false
+12-03 00:30:54.380   668   668 D AvrcpTargetJni: sendMediaUpdateNative
+12-03 00:30:54.380   668   668 I bt_stack: [INFO:avrcp_service.cc(346)] virtual void bluetooth::avrcp::AvrcpService::SendMediaUpdate(bool, bool, bool) track_changed=0 :  play_state=1 :  queue=0
+12-03 00:30:54.760  7142  7142 D AndroidRuntime: >>>>>> START com.android.internal.os.RuntimeInit uid 2000 <<<<<<
+12-03 00:30:54.761  7142  7142 E libc    : Access denied finding property "persist.device_config.runtime_native_boot.profilebootclasspath"
+12-03 00:30:54.761  7142  7142 E libc    : Access denied finding property "persist.device_config.runtime_native_boot.enable_apex_image"
+12-03 00:30:54.761  7142  7142 I AndroidRuntime: Using default boot image
+12-03 00:30:54.761  7142  7142 E libc    : Access denied finding property "persist.device_config.runtime_native_boot.disable_lock_profiling"
+12-03 00:30:54.761  7142  7142 I AndroidRuntime: Leaving lock profiling enabled
+12-03 00:30:54.761  7142  7142 E libc    : Access denied finding property "persist.device_config.runtime_native_boot.enable_generational_cc"
+12-03 00:30:54.762  7142  7142 W app_process: Could not reserve sentinel fault page
+12-03 00:30:54.760  7142  7142 W app_process: type=1400 audit(0.0:749): avc: denied { read } for name="u:object_r:device_config_runtime_native_boot_prop:s0" dev="tmpfs" ino=8313 scontext=u:r:shell:s0 tcontext=u:object_r:device_config_runtime_native_boot_prop:s0 tclass=file permissive=0
+12-03 00:30:54.760  7142  7142 I chatty  : uid=2000(shell) app_process identical 1 line
+12-03 00:30:54.760  7142  7142 W app_process: type=1400 audit(0.0:751): avc: denied { read } for name="u:object_r:device_config_runtime_native_boot_prop:s0" dev="tmpfs" ino=8313 scontext=u:r:shell:s0 tcontext=u:object_r:device_config_runtime_native_boot_prop:s0 tclass=file permissive=0
+12-03 00:30:54.799  7142  7142 D app_process: Time zone APEX ICU file found: /apex/com.android.tzdata/etc/icu/icu_tzdata.dat
+12-03 00:30:54.799  7142  7142 D app_process: I18n APEX ICU file found: /apex/com.android.i18n/etc/icu/icudt66l.dat
+12-03 00:30:54.801  7142  7142 W app_process: Unexpected CPU variant for X86 using defaults: x86
+12-03 00:30:54.802  7142  7142 I app_process: The ClassLoaderContext is a special shared library.
+12-03 00:30:54.802  7142  7142 I app_process: The ClassLoaderContext is a special shared library.
+12-03 00:30:54.760  7142  7142 W app_process: type=1400 audit(0.0:752): avc: denied { read } for name="u:object_r:device_config_runtime_native_boot_prop:s0" dev="tmpfs" ino=8313 scontext=u:r:shell:s0 tcontext=u:object_r:device_config_runtime_native_boot_prop:s0 tclass=file permissive=0
+12-03 00:30:54.809  7142  7142 W app_process: JNI RegisterNativeMethods: attempt to register 0 native methods for android.media.AudioAttributes
+12-03 00:30:54.811  7142  7142 D AndroidRuntime: Calling main entry com.android.commands.uiautomator.Launcher
+12-03 00:30:55.379  1222  1222 D NowPlayingListener: updateNowPlayingNotification with controller: NowPlayingMediaController {packageName = com.bestyohman.adplayer, state = 3, metadata = The Bank Job, Chapter 3 of 3: The Parrot · 1m of 2m played, null}
+12-03 00:30:55.379  1222  1222 D NowPlayingListener: updateMetadata() called with: metadata description = [The Bank Job, Chapter 3 of 3: The Parrot · 1m of 2m played, null] and now playing listener: dqv@a111cc5
+12-03 00:30:55.379   668   668 V AvrcpMediaPlayerWrapper: onPlaybackStateChanged(): com.bestyohman.adplayer : PlaybackState {state=3, position=15141, buffered position=40000, speed=1.0, updated=407998, actions=7340027, custom actions=[Action:mName='Back 30 seconds, mIcon=2131034194, mExtras=Bundle[EMPTY_PARCEL], Action:mName='Forward 30 seconds, mIcon=2131034202, mExtras=Bundle[EMPTY_PARCEL], Action:mName='Stop, mIcon=2131034207, mExtras=Bundle[EMPTY_PARCEL], Action:mName='Add a bookmark, mIcon=2131034195, mExtras=Bundle[EMPTY_PARCEL]], active item id=1, error=null}
+12-03 00:30:55.380  2476  2476 D BasicMediaStatusFactory: Supported media session actions: 7340027
+12-03 00:30:55.380  1222  1222 D NowPlayingManager: onMediaDataUpdated() called with: NowPlayingData [dqs@9fde8ed, title=The Bank Job, artist=Chapter 3 of 3: The Parrot · 1m of 2m played]
+12-03 00:30:55.382  1222  1222 D NowPlayingManager: onMediaDataUpdated: A notification for Now Playing Card has been posted with NowPlayingData [title=The Bank Job, artist=Chapter 3 of 3: The Parrot · 1m of 2m played]
+12-03 00:30:55.382  1222  1222 D NowPlayingListener: updatePlayback() called with: state = [PlaybackState {state=3, position=15141, buffered position=40000, speed=1.0, updated=407998, actions=7340027, custom actions=[Action:mName='Back 30 seconds, mIcon=2131034194, mExtras=Bundle[EMPTY_PARCEL], Action:mName='Forward 30 seconds, mIcon=2131034202, mExtras=Bundle[EMPTY_PARCEL], Action:mName='Stop, mIcon=2131034207, mExtras=Bundle[EMPTY_PARCEL], Action:mName='Add a bookmark, mIcon=2131034195, mExtras=Bundle[EMPTY_PARCEL]], active item id=1, error=null}] and now playing listener: dqv@a111cc5
+12-03 00:30:55.382  1222  1222 D NowPlayingManager: onClientPlaybackStateUpdate() called with: state = [3], stateChangeTimeMs = [407998], currentPosMs = [15141]
+12-03 00:30:55.382  1222  1222 D NowPlayingManager: onClientPlaybackStateUpdate: Skipped update, state: 3 was unchanged
+12-03 00:30:55.382  1222  1222 D NowPlayingListener: updateMetadata() called with: metadata description = [The Bank Job, Chapter 3 of 3: The Parrot · 1m of 2m played, null] and now playing listener: dqv@a111cc5
+12-03 00:30:55.383   471   471 W NotificationHistory: Attempted to add notif for locked/gone/disabled user 0
+12-03 00:30:55.383  1222  1222 D NowPlayingManager: onMediaDataUpdated() called with: NowPlayingData [dqs@2629322, title=The Bank Job, artist=Chapter 3 of 3: The Parrot · 1m of 2m played]
+12-03 00:30:55.385  1222  1222 D NowPlayingManager: onMediaDataUpdated: A notification for Now Playing Card has been posted with NowPlayingData [title=The Bank Job, artist=Chapter 3 of 3: The Parrot · 1m of 2m played]
+12-03 00:30:55.827  7142  7142 W AccessibilityNodeInfoDumper: Fetch time: 4ms
+12-03 00:30:55.385   471   471 W NotificationHistory: Attempted to add notif for locked/gone/disabled user 0
+12-03 00:30:55.827   471  1290 W WindowManager: removeWindowToken: Attempted to remove non-existing token: android.os.Binder@7f8e185
+12-03 00:30:55.833  7142  7142 D AndroidRuntime: Shutting down VM
+12-03 00:30:56.317  7159  7159 D AndroidRuntime: >>>>>> START com.android.internal.os.RuntimeInit uid 2000 <<<<<<
+12-03 00:30:56.318  7159  7159 E libc    : Access denied finding property "persist.device_config.runtime_native_boot.profilebootclasspath"
+12-03 00:30:56.318  7159  7159 E libc    : Access denied finding property "persist.device_config.runtime_native_boot.enable_apex_image"
+12-03 00:30:56.319  7159  7159 I AndroidRuntime: Using default boot image
+12-03 00:30:56.319  7159  7159 E libc    : Access denied finding property "persist.device_config.runtime_native_boot.disable_lock_profiling"
+12-03 00:30:56.319  7159  7159 I AndroidRuntime: Leaving lock profiling enabled
+12-03 00:30:56.319  7159  7159 E libc    : Access denied finding property "persist.device_config.runtime_native_boot.enable_generational_cc"
+12-03 00:30:56.316  7159  7159 W app_process: type=1400 audit(0.0:753): avc: denied { read } for name="u:object_r:device_config_runtime_native_boot_prop:s0" dev="tmpfs" ino=8313 scontext=u:r:shell:s0 tcontext=u:object_r:device_config_runtime_native_boot_prop:s0 tclass=file permissive=0
+12-03 00:30:56.316  7159  7159 I chatty  : uid=2000(shell) app_process identical 1 line
+12-03 00:30:56.316  7159  7159 W app_process: type=1400 audit(0.0:755): avc: denied { read } for name="u:object_r:device_config_runtime_native_boot_prop:s0" dev="tmpfs" ino=8313 scontext=u:r:shell:s0 tcontext=u:object_r:device_config_runtime_native_boot_prop:s0 tclass=file permissive=0
+12-03 00:30:56.357  7159  7159 D app_process: Time zone APEX ICU file found: /apex/com.android.tzdata/etc/icu/icu_tzdata.dat
+12-03 00:30:56.357  7159  7159 D app_process: I18n APEX ICU file found: /apex/com.android.i18n/etc/icu/icudt66l.dat
+12-03 00:30:56.359  7159  7159 W app_process: Unexpected CPU variant for X86 using defaults: x86
+12-03 00:30:56.360  7159  7159 I app_process: The ClassLoaderContext is a special shared library.
+12-03 00:30:56.360  7159  7159 I app_process: The ClassLoaderContext is a special shared library.
+12-03 00:30:56.316  7159  7159 W app_process: type=1400 audit(0.0:756): avc: denied { read } for name="u:object_r:device_config_runtime_native_boot_prop:s0" dev="tmpfs" ino=8313 scontext=u:r:shell:s0 tcontext=u:object_r:device_config_runtime_native_boot_prop:s0 tclass=file permissive=0
+12-03 00:30:56.366  7159  7159 W app_process: JNI RegisterNativeMethods: attempt to register 0 native methods for android.media.AudioAttributes
+12-03 00:30:56.369  7159  7159 D AndroidRuntime: Calling main entry com.android.commands.uiautomator.Launcher
+12-03 00:30:57.382   668   668 E AvrcpMediaPlayerWrapper: Timeout while waiting for metadata to sync for com.bestyohman.adplayer
+12-03 00:30:57.383   668   668 E AvrcpMediaPlayerWrapper:   └ Current Metadata: { mediaId="currsong" title="The Bank Job" artist="Chapter 3 of 3: The Parrot · 1m of 2m played" album="The Bank Job" duration=40000 trackPosition=1/1 }
+12-03 00:30:57.383   668   668 E AvrcpMediaPlayerWrapper:   └ Current Playstate: PlaybackState {state=3, position=17147, buffered position=40000, speed=1.0, updated=410004, actions=7340027, custom actions=[Action:mName='Back 30 seconds, mIcon=2131034194, mExtras=Bundle[EMPTY_PARCEL], Action:mName='Forward 30 seconds, mIcon=2131034202, mExtras=Bundle[EMPTY_PARCEL], Action:mName='Stop, mIcon=2131034207, mExtras=Bundle[EMPTY_PARCEL], Action:mName='Add a bookmark, mIcon=2131034195, mExtras=Bundle[EMPTY_PARCEL]], active item id=1, error=null}
+12-03 00:30:57.384   668   668 E AvrcpMediaPlayerWrapper:   └ QueueItem(0): { mediaId="NowPlayingId0" title="The Bank Job" artist="Ben Writer" album="" duration=0 trackPosition=1/2 }
+12-03 00:30:57.384   668   668 E AvrcpMediaPlayerWrapper:   └ QueueItem(1): { mediaId="NowPlayingId1" title="The Bank Job" artist="Ben Writer" album="" duration=0 trackPosition=2/2 }
+12-03 00:30:57.384   668   668 V AvrcpMediaPlayerWrapper: trySendMediaUpdate(): Metadata has been updated for com.bestyohman.adplayer
+12-03 00:30:57.384   668   668 D AvrcpMediaPlayerList: sendMediaUpdate
+12-03 00:30:57.384   668   668 D AvrcpMediaPlayerList: sendMediaUpdate state=PlaybackState {state=3, position=17147, buffered position=40000, speed=1.0, updated=410004, actions=7340027, custom actions=[Action:mName='Back 30 seconds, mIcon=2131034194, mExtras=Bundle[EMPTY_PARCEL], Action:mName='Forward 30 seconds, mIcon=2131034202, mExtras=Bundle[EMPTY_PARCEL], Action:mName='Stop, mIcon=2131034207, mExtras=Bundle[EMPTY_PARCEL], Action:mName='Add a bookmark, mIcon=2131034195, mExtras=Bundle[EMPTY_PARCEL]], active item id=1, error=null}
+12-03 00:30:57.384   668   668 D AvrcpTargetService: onMediaUpdated: track_changed=false state=true queue=false
+12-03 00:30:57.384   668   668 D AvrcpNativeInterface: sendMediaUpdate: metadata=false playStatus=true queue=false
+12-03 00:30:57.384   668   668 D AvrcpTargetJni: sendMediaUpdateNative
+12-03 00:30:57.384   668   668 I bt_stack: [INFO:avrcp_service.cc(346)] virtual void bluetooth::avrcp::AvrcpService::SendMediaUpdate(bool, bool, bool) track_changed=0 :  play_state=1 :  queue=0
+12-03 00:30:57.393  7159  7159 W AccessibilityNodeInfoDumper: Fetch time: 3ms
+12-03 00:30:57.394   471  1349 W WindowManager: removeWindowToken: Attempted to remove non-existing token: android.os.Binder@17df39
+12-03 00:30:57.397  7159  7159 D AndroidRuntime: Shutting down VM
+12-03 00:30:57.880  7176  7176 D AndroidRuntime: >>>>>> START com.android.internal.os.RuntimeInit uid 2000 <<<<<<
+12-03 00:30:57.881  7176  7176 E libc    : Access denied finding property "persist.device_config.runtime_native_boot.profilebootclasspath"
+12-03 00:30:57.881  7176  7176 E libc    : Access denied finding property "persist.device_config.runtime_native_boot.enable_apex_image"
+12-03 00:30:57.882  7176  7176 I AndroidRuntime: Using default boot image
+12-03 00:30:57.882  7176  7176 E libc    : Access denied finding property "persist.device_config.runtime_native_boot.disable_lock_profiling"
+12-03 00:30:57.882  7176  7176 I AndroidRuntime: Leaving lock profiling enabled
+12-03 00:30:57.882  7176  7176 E libc    : Access denied finding property "persist.device_config.runtime_native_boot.enable_generational_cc"
+12-03 00:30:57.880  7176  7176 W app_process: type=1400 audit(0.0:757): avc: denied { read } for name="u:object_r:device_config_runtime_native_boot_prop:s0" dev="tmpfs" ino=8313 scontext=u:r:shell:s0 tcontext=u:object_r:device_config_runtime_native_boot_prop:s0 tclass=file permissive=0
+12-03 00:30:57.880  7176  7176 I chatty  : uid=2000(shell) app_process identical 1 line
+12-03 00:30:57.880  7176  7176 W app_process: type=1400 audit(0.0:759): avc: denied { read } for name="u:object_r:device_config_runtime_native_boot_prop:s0" dev="tmpfs" ino=8313 scontext=u:r:shell:s0 tcontext=u:object_r:device_config_runtime_native_boot_prop:s0 tclass=file permissive=0
+12-03 00:30:57.920  7176  7176 D app_process: Time zone APEX ICU file found: /apex/com.android.tzdata/etc/icu/icu_tzdata.dat
+12-03 00:30:57.920  7176  7176 D app_process: I18n APEX ICU file found: /apex/com.android.i18n/etc/icu/icudt66l.dat
+12-03 00:30:57.922  7176  7176 W app_process: Unexpected CPU variant for X86 using defaults: x86
+12-03 00:30:57.922  7176  7176 I app_process: The ClassLoaderContext is a special shared library.
+12-03 00:30:57.880  7176  7176 W app_process: type=1400 audit(0.0:760): avc: denied { read } for name="u:object_r:device_config_runtime_native_boot_prop:s0" dev="tmpfs" ino=8313 scontext=u:r:shell:s0 tcontext=u:object_r:device_config_runtime_native_boot_prop:s0 tclass=file permissive=0
+12-03 00:30:57.928  7176  7176 W app_process: JNI RegisterNativeMethods: attempt to register 0 native methods for android.media.AudioAttributes
+12-03 00:30:57.931  7176  7176 D AndroidRuntime: Calling main entry com.android.commands.input.Input
+12-03 00:30:57.935  7176  7176 D AndroidRuntime: Shutting down VM
+12-03 00:30:58.380  1222  1222 D NowPlayingListener: updateNowPlayingNotification with controller: NowPlayingMediaController {packageName = com.bestyohman.adplayer, state = 3, metadata = The Bank Job, Chapter 3 of 3: The Parrot · 1m of 2m played, null}
+12-03 00:30:58.380  1222  1222 D NowPlayingListener: updateMetadata() called with: metadata description = [The Bank Job, Chapter 3 of 3: The Parrot · 1m of 2m played, null] and now playing listener: dqv@a111cc5
+12-03 00:30:58.381   668   668 V AvrcpMediaPlayerWrapper: onPlaybackStateChanged(): com.bestyohman.adplayer : PlaybackState {state=3, position=18145, buffered position=40000, speed=1.0, updated=411000, actions=7340027, custom actions=[Action:mName='Back 30 seconds, mIcon=2131034194, mExtras=Bundle[EMPTY_PARCEL], Action:mName='Forward 30 seconds, mIcon=2131034202, mExtras=Bundle[EMPTY_PARCEL], Action:mName='Stop, mIcon=2131034207, mExtras=Bundle[EMPTY_PARCEL], Action:mName='Add a bookmark, mIcon=2131034195, mExtras=Bundle[EMPTY_PARCEL]], active item id=1, error=null}
+12-03 00:30:58.382  1222  1222 D NowPlayingManager: onMediaDataUpdated() called with: NowPlayingData [dqs@b1931b3, title=The Bank Job, artist=Chapter 3 of 3: The Parrot · 1m of 2m played]
+12-03 00:30:58.382  2476  2476 D BasicMediaStatusFactory: Supported media session actions: 7340027
+12-03 00:30:58.383  1222  1222 D NowPlayingManager: onMediaDataUpdated: A notification for Now Playing Card has been posted with NowPlayingData [title=The Bank Job, artist=Chapter 3 of 3: The Parrot · 1m of 2m played]
+12-03 00:30:58.383  1222  1222 D NowPlayingListener: updatePlayback() called with: state = [PlaybackState {state=3, position=18145, buffered position=40000, speed=1.0, updated=411000, actions=7340027, custom actions=[Action:mName='Back 30 seconds, mIcon=2131034194, mExtras=Bundle[EMPTY_PARCEL], Action:mName='Forward 30 seconds, mIcon=2131034202, mExtras=Bundle[EMPTY_PARCEL], Action:mName='Stop, mIcon=2131034207, mExtras=Bundle[EMPTY_PARCEL], Action:mName='Add a bookmark, mIcon=2131034195, mExtras=Bundle[EMPTY_PARCEL]], active item id=1, error=null}] and now playing listener: dqv@a111cc5
+12-03 00:30:58.383  1222  1222 D NowPlayingManager: onClientPlaybackStateUpdate() called with: state = [3], stateChangeTimeMs = [411000], currentPosMs = [18145]
+12-03 00:30:58.383  1222  1222 D NowPlayingManager: onClientPlaybackStateUpdate: Skipped update, state: 3 was unchanged
+12-03 00:30:58.383  1222  1222 D NowPlayingListener: updateMetadata() called with: metadata description = [The Bank Job, Chapter 3 of 3: The Parrot · 1m of 2m played, null] and now playing listener: dqv@a111cc5
+12-03 00:30:58.383  1222  1222 D NowPlayingManager: onMediaDataUpdated() called with: NowPlayingData [dqs@a50e370, title=The Bank Job, artist=Chapter 3 of 3: The Parrot · 1m of 2m played]
+12-03 00:30:58.384   471   471 W NotificationHistory: Attempted to add notif for locked/gone/disabled user 0
+12-03 00:30:58.385  1222  1222 D NowPlayingManager: onMediaDataUpdated: A notification for Now Playing Card has been posted with NowPlayingData [title=The Bank Job, artist=Chapter 3 of 3: The Parrot · 1m of 2m played]
+12-03 00:31:00.292  7189  7189 D AndroidRuntime: >>>>>> START com.android.internal.os.RuntimeInit uid 2000 <<<<<<
+12-03 00:31:00.294  7189  7189 E libc    : Access denied finding property "persist.device_config.runtime_native_boot.profilebootclasspath"
+12-03 00:31:00.294  7189  7189 E libc    : Access denied finding property "persist.device_config.runtime_native_boot.enable_apex_image"
+12-03 00:31:00.294  7189  7189 I AndroidRuntime: Using default boot image
+12-03 00:31:00.294  7189  7189 E libc    : Access denied finding property "persist.device_config.runtime_native_boot.disable_lock_profiling"
+12-03 00:31:00.294  7189  7189 I AndroidRuntime: Leaving lock profiling enabled
+12-03 00:31:00.294  7189  7189 E libc    : Access denied finding property "persist.device_config.runtime_native_boot.enable_generational_cc"
+12-03 00:31:00.292  7189  7189 W app_process: type=1400 audit(0.0:761): avc: denied { read } for name="u:object_r:device_config_runtime_native_boot_prop:s0" dev="tmpfs" ino=8313 scontext=u:r:shell:s0 tcontext=u:object_r:device_config_runtime_native_boot_prop:s0 tclass=file permissive=0
+12-03 00:31:00.292  7189  7189 I chatty  : uid=2000(shell) app_process identical 1 line
+12-03 00:31:00.292  7189  7189 W app_process: type=1400 audit(0.0:763): avc: denied { read } for name="u:object_r:device_config_runtime_native_boot_prop:s0" dev="tmpfs" ino=8313 scontext=u:r:shell:s0 tcontext=u:object_r:device_config_runtime_native_boot_prop:s0 tclass=file permissive=0
+12-03 00:31:00.332  7189  7189 D app_process: Time zone APEX ICU file found: /apex/com.android.tzdata/etc/icu/icu_tzdata.dat
+12-03 00:31:00.332  7189  7189 D app_process: I18n APEX ICU file found: /apex/com.android.i18n/etc/icu/icudt66l.dat
+12-03 00:31:00.334  7189  7189 W app_process: Unexpected CPU variant for X86 using defaults: x86
+12-03 00:31:00.334  7189  7189 I app_process: The ClassLoaderContext is a special shared library.
+12-03 00:31:00.335  7189  7189 I app_process: The ClassLoaderContext is a special shared library.
+12-03 00:31:00.292  7189  7189 W app_process: type=1400 audit(0.0:764): avc: denied { read } for name="u:object_r:device_config_runtime_native_boot_prop:s0" dev="tmpfs" ino=8313 scontext=u:r:shell:s0 tcontext=u:object_r:device_config_runtime_native_boot_prop:s0 tclass=file permissive=0
+12-03 00:31:00.341  7189  7189 W app_process: JNI RegisterNativeMethods: attempt to register 0 native methods for android.media.AudioAttributes
+12-03 00:31:00.343  7189  7189 D AndroidRuntime: Calling main entry com.android.commands.uiautomator.Launcher
+12-03 00:31:00.385   668   668 E AvrcpMediaPlayerWrapper: Timeout while waiting for metadata to sync for com.bestyohman.adplayer
+12-03 00:31:00.385   668   668 E AvrcpMediaPlayerWrapper:   └ Current Metadata: { mediaId="currsong" title="The Bank Job" artist="Chapter 3 of 3: The Parrot · 1m of 2m played" album="The Bank Job" duration=40000 trackPosition=1/1 }
+12-03 00:31:00.385   668   668 E AvrcpMediaPlayerWrapper:   └ Current Playstate: PlaybackState {state=3, position=20151, buffered position=40000, speed=1.0, updated=413006, actions=7340027, custom actions=[Action:mName='Back 30 seconds, mIcon=2131034194, mExtras=Bundle[EMPTY_PARCEL], Action:mName='Forward 30 seconds, mIcon=2131034202, mExtras=Bundle[EMPTY_PARCEL], Action:mName='Stop, mIcon=2131034207, mExtras=Bundle[EMPTY_PARCEL], Action:mName='Add a bookmark, mIcon=2131034195, mExtras=Bundle[EMPTY_PARCEL]], active item id=1, error=null}
+12-03 00:31:00.386   668   668 E AvrcpMediaPlayerWrapper:   └ QueueItem(0): { mediaId="NowPlayingId0" title="The Bank Job" artist="Ben Writer" album="" duration=0 trackPosition=1/2 }
+12-03 00:31:00.386   668   668 E AvrcpMediaPlayerWrapper:   └ QueueItem(1): { mediaId="NowPlayingId1" title="The Bank Job" artist="Ben Writer" album="" duration=0 trackPosition=2/2 }
+12-03 00:31:00.386   668   668 V AvrcpMediaPlayerWrapper: trySendMediaUpdate(): Metadata has been updated for com.bestyohman.adplayer
+12-03 00:31:00.386   668   668 D AvrcpMediaPlayerList: sendMediaUpdate
+12-03 00:31:00.386   668   668 D AvrcpMediaPlayerList: sendMediaUpdate state=PlaybackState {state=3, position=20151, buffered position=40000, speed=1.0, updated=413006, actions=7340027, custom actions=[Action:mName='Back 30 seconds, mIcon=2131034194, mExtras=Bundle[EMPTY_PARCEL], Action:mName='Forward 30 seconds, mIcon=2131034202, mExtras=Bundle[EMPTY_PARCEL], Action:mName='Stop, mIcon=2131034207, mExtras=Bundle[EMPTY_PARCEL], Action:mName='Add a bookmark, mIcon=2131034195, mExtras=Bundle[EMPTY_PARCEL]], active item id=1, error=null}
+12-03 00:31:00.386   668   668 D AvrcpTargetService: onMediaUpdated: track_changed=false state=true queue=false
+12-03 00:31:00.386   668   668 D AvrcpNativeInterface: sendMediaUpdate: metadata=false playStatus=true queue=false
+12-03 00:31:00.386   668   668 D AvrcpTargetJni: sendMediaUpdateNative
+12-03 00:31:00.386   668   668 I bt_stack: [INFO:avrcp_service.cc(346)] virtual void bluetooth::avrcp::AvrcpService::SendMediaUpdate(bool, bool, bool) track_changed=0 :  play_state=1 :  queue=0
+12-03 00:31:01.358  7189  7189 W AccessibilityNodeInfoDumper: Fetch time: 4ms
+12-03 00:30:58.386   471   471 W NotificationHistory: Attempted to add notif for locked/gone/disabled user 0
+12-03 00:31:01.359   471   497 W WindowManager: removeWindowToken: Attempted to remove non-existing token: android.os.Binder@8742ead
+12-03 00:31:01.362  7189  7189 D AndroidRuntime: Shutting down VM
+12-03 00:31:01.382  2476  2476 D BasicMediaStatusFactory: Supported media session actions: 7340027
+12-03 00:31:01.384  1222  1222 D NowPlayingListener: updateNowPlayingNotification with controller: NowPlayingMediaController {packageName = com.bestyohman.adplayer, state = 3, metadata = The Bank Job, Chapter 3 of 3: The Parrot · 1m of 2m played, null}
+12-03 00:31:01.384  1222  1222 D NowPlayingListener: updateMetadata() called with: metadata description = [The Bank Job, Chapter 3 of 3: The Parrot · 1m of 2m played, null] and now playing listener: dqv@a111cc5
+12-03 00:31:01.384  1222  1222 D NowPlayingManager: onMediaDataUpdated() called with: NowPlayingData [dqs@25d26e9, title=The Bank Job, artist=Chapter 3 of 3: The Parrot · 1m of 2m played]
+12-03 00:31:01.385   668   668 V AvrcpMediaPlayerWrapper: onPlaybackStateChanged(): com.bestyohman.adplayer : PlaybackState {state=3, position=21140, buffered position=40000, speed=1.0, updated=414001, actions=7340027, custom actions=[Action:mName='Back 30 seconds, mIcon=2131034194, mExtras=Bundle[EMPTY_PARCEL], Action:mName='Forward 30 seconds, mIcon=2131034202, mExtras=Bundle[EMPTY_PARCEL], Action:mName='Stop, mIcon=2131034207, mExtras=Bundle[EMPTY_PARCEL], Action:mName='Add a bookmark, mIcon=2131034195, mExtras=Bundle[EMPTY_PARCEL]], active item id=1, error=null}
+12-03 00:31:01.386  1222  1222 D NowPlayingManager: onMediaDataUpdated: A notification for Now Playing Card has been posted with NowPlayingData [title=The Bank Job, artist=Chapter 3 of 3: The Parrot · 1m of 2m played]
+12-03 00:31:01.386  1222  1222 D NowPlayingListener: updatePlayback() called with: state = [PlaybackState {state=3, position=21140, buffered position=40000, speed=1.0, updated=414001, actions=7340027, custom actions=[Action:mName='Back 30 seconds, mIcon=2131034194, mExtras=Bundle[EMPTY_PARCEL], Action:mName='Forward 30 seconds, mIcon=2131034202, mExtras=Bundle[EMPTY_PARCEL], Action:mName='Stop, mIcon=2131034207, mExtras=Bundle[EMPTY_PARCEL], Action:mName='Add a bookmark, mIcon=2131034195, mExtras=Bundle[EMPTY_PARCEL]], active item id=1, error=null}] and now playing listener: dqv@a111cc5
+12-03 00:31:01.386  1222  1222 D NowPlayingManager: onClientPlaybackStateUpdate() called with: state = [3], stateChangeTimeMs = [414001], currentPosMs = [21140]
+12-03 00:31:01.386  1222  1222 D NowPlayingManager: onClientPlaybackStateUpdate: Skipped update, state: 3 was unchanged
+12-03 00:31:01.386  1222  1222 D NowPlayingListener: updateMetadata() called with: metadata description = [The Bank Job, Chapter 3 of 3: The Parrot · 1m of 2m played, null] and now playing listener: dqv@a111cc5
+12-03 00:31:01.386  1222  1222 D NowPlayingManager: onMediaDataUpdated() called with: NowPlayingData [dqs@4babf6e, title=The Bank Job, artist=Chapter 3 of 3: The Parrot · 1m of 2m played]
+12-03 00:31:01.386   471   471 W NotificationHistory: Attempted to add notif for locked/gone/disabled user 0
+12-03 00:31:01.387  1222  1222 D NowPlayingManager: onMediaDataUpdated: A notification for Now Playing Card has been posted with NowPlayingData [title=The Bank Job, artist=Chapter 3 of 3: The Parrot · 1m of 2m played]
+12-03 00:31:01.843  7206  7206 D AndroidRuntime: >>>>>> START com.android.internal.os.RuntimeInit uid 2000 <<<<<<
+12-03 00:31:01.844  7206  7206 E libc    : Access denied finding property "persist.device_config.runtime_native_boot.profilebootclasspath"
+12-03 00:31:01.844  7206  7206 E libc    : Access denied finding property "persist.device_config.runtime_native_boot.enable_apex_image"
+12-03 00:31:01.844  7206  7206 I AndroidRuntime: Using default boot image
+12-03 00:31:01.844  7206  7206 E libc    : Access denied finding property "persist.device_config.runtime_native_boot.disable_lock_profiling"
+12-03 00:31:01.844  7206  7206 I AndroidRuntime: Leaving lock profiling enabled
+12-03 00:31:01.844  7206  7206 E libc    : Access denied finding property "persist.device_config.runtime_native_boot.enable_generational_cc"
+12-03 00:31:01.845  7206  7206 W app_process: Could not reserve sentinel fault page
+12-03 00:31:01.844  7206  7206 W app_process: type=1400 audit(0.0:765): avc: denied { read } for name="u:object_r:device_config_runtime_native_boot_prop:s0" dev="tmpfs" ino=8313 scontext=u:r:shell:s0 tcontext=u:object_r:device_config_runtime_native_boot_prop:s0 tclass=file permissive=0
+12-03 00:31:01.844  7206  7206 I chatty  : uid=2000(shell) app_process identical 2 lines
+12-03 00:31:01.844  7206  7206 W app_process: type=1400 audit(0.0:768): avc: denied { read } for name="u:object_r:device_config_runtime_native_boot_prop:s0" dev="tmpfs" ino=8313 scontext=u:r:shell:s0 tcontext=u:object_r:device_config_runtime_native_boot_prop:s0 tclass=file permissive=0
+12-03 00:31:01.891  7206  7206 D app_process: Time zone APEX ICU file found: /apex/com.android.tzdata/etc/icu/icu_tzdata.dat
+12-03 00:31:01.891  7206  7206 D app_process: I18n APEX ICU file found: /apex/com.android.i18n/etc/icu/icudt66l.dat
+12-03 00:31:01.894  7206  7206 W app_process: Unexpected CPU variant for X86 using defaults: x86
+12-03 00:31:01.895  7206  7206 I app_process: The ClassLoaderContext is a special shared library.
+12-03 00:31:01.901  7206  7206 W app_process: JNI RegisterNativeMethods: attempt to register 0 native methods for android.media.AudioAttributes
+12-03 00:31:01.903  7206  7206 D AndroidRuntime: Calling main entry com.android.commands.input.Input
+12-03 00:31:01.917  7206  7206 D AndroidRuntime: Shutting down VM
+12-03 00:31:03.388   668   668 E AvrcpMediaPlayerWrapper: Timeout while waiting for metadata to sync for com.bestyohman.adplayer
+12-03 00:31:03.388   668   668 E AvrcpMediaPlayerWrapper:   └ Current Metadata: { mediaId="currsong" title="The Bank Job" artist="Chapter 3 of 3: The Parrot · 1m of 2m played" album="The Bank Job" duration=40000 trackPosition=1/1 }
+12-03 00:31:03.388   668   668 E AvrcpMediaPlayerWrapper:   └ Current Playstate: PlaybackState {state=3, position=23147, buffered position=40000, speed=1.0, updated=416008, actions=7340027, custom actions=[Action:mName='Back 30 seconds, mIcon=2131034194, mExtras=Bundle[EMPTY_PARCEL], Action:mName='Forward 30 seconds, mIcon=2131034202, mExtras=Bundle[EMPTY_PARCEL], Action:mName='Stop, mIcon=2131034207, mExtras=Bundle[EMPTY_PARCEL], Action:mName='Add a bookmark, mIcon=2131034195, mExtras=Bundle[EMPTY_PARCEL]], active item id=1, error=null}
+12-03 00:31:03.388   668   668 E AvrcpMediaPlayerWrapper:   └ QueueItem(0): { mediaId="NowPlayingId0" title="The Bank Job" artist="Ben Writer" album="" duration=0 trackPosition=1/2 }
+12-03 00:31:03.388   668   668 E AvrcpMediaPlayerWrapper:   └ QueueItem(1): { mediaId="NowPlayingId1" title="The Bank Job" artist="Ben Writer" album="" duration=0 trackPosition=2/2 }
+12-03 00:31:03.389   668   668 V AvrcpMediaPlayerWrapper: trySendMediaUpdate(): Metadata has been updated for com.bestyohman.adplayer
+12-03 00:31:03.389   668   668 D AvrcpMediaPlayerList: sendMediaUpdate
+12-03 00:31:03.389   668   668 D AvrcpMediaPlayerList: sendMediaUpdate state=PlaybackState {state=3, position=23148, buffered position=40000, speed=1.0, updated=416009, actions=7340027, custom actions=[Action:mName='Back 30 seconds, mIcon=2131034194, mExtras=Bundle[EMPTY_PARCEL], Action:mName='Forward 30 seconds, mIcon=2131034202, mExtras=Bundle[EMPTY_PARCEL], Action:mName='Stop, mIcon=2131034207, mExtras=Bundle[EMPTY_PARCEL], Action:mName='Add a bookmark, mIcon=2131034195, mExtras=Bundle[EMPTY_PARCEL]], active item id=1, error=null}
+12-03 00:31:03.389   668   668 D AvrcpTargetService: onMediaUpdated: track_changed=false state=true queue=false
+12-03 00:31:03.389   668   668 D AvrcpNativeInterface: sendMediaUpdate: metadata=false playStatus=true queue=false
+12-03 00:31:03.389   668   668 D AvrcpTargetJni: sendMediaUpdateNative
+12-03 00:31:03.389   668   668 I bt_stack: [INFO:avrcp_service.cc(346)] virtual void bluetooth::avrcp::AvrcpService::SendMediaUpdate(bool, bool, bool) track_changed=0 :  play_state=1 :  queue=0
+12-03 00:31:04.274  7220  7220 D AndroidRuntime: >>>>>> START com.android.internal.os.RuntimeInit uid 2000 <<<<<<
+12-03 00:31:04.276  7220  7220 E libc    : Access denied finding property "persist.device_config.runtime_native_boot.profilebootclasspath"
+12-03 00:31:04.276  7220  7220 E libc    : Access denied finding property "persist.device_config.runtime_native_boot.enable_apex_image"
+12-03 00:31:04.276  7220  7220 I AndroidRuntime: Using default boot image
+12-03 00:31:04.276  7220  7220 E libc    : Access denied finding property "persist.device_config.runtime_native_boot.disable_lock_profiling"
+12-03 00:31:04.276  7220  7220 I AndroidRuntime: Leaving lock profiling enabled
+12-03 00:31:04.276  7220  7220 E libc    : Access denied finding property "persist.device_config.runtime_native_boot.enable_generational_cc"
+12-03 00:31:04.277  7220  7220 W app_process: Could not reserve sentinel fault page
+12-03 00:31:04.272  7220  7220 W app_process: type=1400 audit(0.0:769): avc: denied { read } for name="u:object_r:device_config_runtime_native_boot_prop:s0" dev="tmpfs" ino=8313 scontext=u:r:shell:s0 tcontext=u:object_r:device_config_runtime_native_boot_prop:s0 tclass=file permissive=0
+12-03 00:31:04.272  7220  7220 I chatty  : uid=2000(shell) app_process identical 1 line
+12-03 00:31:04.272  7220  7220 W app_process: type=1400 audit(0.0:771): avc: denied { read } for name="u:object_r:device_config_runtime_native_boot_prop:s0" dev="tmpfs" ino=8313 scontext=u:r:shell:s0 tcontext=u:object_r:device_config_runtime_native_boot_prop:s0 tclass=file permissive=0
+12-03 00:31:04.314  7220  7220 D app_process: Time zone APEX ICU file found: /apex/com.android.tzdata/etc/icu/icu_tzdata.dat
+12-03 00:31:04.314  7220  7220 D app_process: I18n APEX ICU file found: /apex/com.android.i18n/etc/icu/icudt66l.dat
+12-03 00:31:04.316  7220  7220 W app_process: Unexpected CPU variant for X86 using defaults: x86
+12-03 00:31:04.317  7220  7220 I app_process: The ClassLoaderContext is a special shared library.
+12-03 00:31:04.317  7220  7220 I app_process: The ClassLoaderContext is a special shared library.
+12-03 00:31:04.276  7220  7220 W app_process: type=1400 audit(0.0:772): avc: denied { read } for name="u:object_r:device_config_runtime_native_boot_prop:s0" dev="tmpfs" ino=8313 scontext=u:r:shell:s0 tcontext=u:object_r:device_config_runtime_native_boot_prop:s0 tclass=file permissive=0
+12-03 00:31:04.323  7220  7220 W app_process: JNI RegisterNativeMethods: attempt to register 0 native methods for android.media.AudioAttributes
+12-03 00:31:04.326  7220  7220 D AndroidRuntime: Calling main entry com.android.commands.uiautomator.Launcher
+12-03 00:31:04.386  1222  1222 D NowPlayingListener: updateNowPlayingNotification with controller: NowPlayingMediaController {packageName = com.bestyohman.adplayer, state = 3, metadata = The Bank Job, Chapter 3 of 3: The Parrot · 1m of 2m played, null}
+12-03 00:31:04.386  1222  1222 D NowPlayingListener: updateMetadata() called with: metadata description = [The Bank Job, Chapter 3 of 3: The Parrot · 1m of 2m played, null] and now playing listener: dqv@a111cc5
+12-03 00:31:04.386  1222  1222 D NowPlayingManager: onMediaDataUpdated() called with: NowPlayingData [dqs@6eb360f, title=The Bank Job, artist=Chapter 3 of 3: The Parrot · 1m of 2m played]
+12-03 00:31:04.386   668   668 V AvrcpMediaPlayerWrapper: onPlaybackStateChanged(): com.bestyohman.adplayer : PlaybackState {state=3, position=24146, buffered position=40000, speed=1.0, updated=417005, actions=7340027, custom actions=[Action:mName='Back 30 seconds, mIcon=2131034194, mExtras=Bundle[EMPTY_PARCEL], Action:mName='Forward 30 seconds, mIcon=2131034202, mExtras=Bundle[EMPTY_PARCEL], Action:mName='Stop, mIcon=2131034207, mExtras=Bundle[EMPTY_PARCEL], Action:mName='Add a bookmark, mIcon=2131034195, mExtras=Bundle[EMPTY_PARCEL]], active item id=1, error=null}
+12-03 00:31:04.387  2476  2476 D BasicMediaStatusFactory: Supported media session actions: 7340027
+12-03 00:31:04.388  1222  1222 D NowPlayingManager: onMediaDataUpdated: A notification for Now Playing Card has been posted with NowPlayingData [title=The Bank Job, artist=Chapter 3 of 3: The Parrot · 1m of 2m played]
+12-03 00:31:04.388  1222  1222 D NowPlayingListener: updatePlayback() called with: state = [PlaybackState {state=3, position=24146, buffered position=40000, speed=1.0, updated=417005, actions=7340027, custom actions=[Action:mName='Back 30 seconds, mIcon=2131034194, mExtras=Bundle[EMPTY_PARCEL], Action:mName='Forward 30 seconds, mIcon=2131034202, mExtras=Bundle[EMPTY_PARCEL], Action:mName='Stop, mIcon=2131034207, mExtras=Bundle[EMPTY_PARCEL], Action:mName='Add a bookmark, mIcon=2131034195, mExtras=Bundle[EMPTY_PARCEL]], active item id=1, error=null}] and now playing listener: dqv@a111cc5
+12-03 00:31:04.388  1222  1222 D NowPlayingManager: onClientPlaybackStateUpdate() called with: state = [3], stateChangeTimeMs = [417005], currentPosMs = [24146]
+12-03 00:31:04.388  1222  1222 D NowPlayingManager: onClientPlaybackStateUpdate: Skipped update, state: 3 was unchanged
+12-03 00:31:04.388  1222  1222 D NowPlayingListener: updateMetadata() called with: metadata description = [The Bank Job, Chapter 3 of 3: The Parrot · 1m of 2m played, null] and now playing listener: dqv@a111cc5
+12-03 00:31:04.388  1222  1222 D NowPlayingManager: onMediaDataUpdated() called with: NowPlayingData [dqs@b38c69c, title=The Bank Job, artist=Chapter 3 of 3: The Parrot · 1m of 2m played]
+12-03 00:31:04.390  1222  1222 D NowPlayingManager: onMediaDataUpdated: A notification for Now Playing Card has been posted with NowPlayingData [title=The Bank Job, artist=Chapter 3 of 3: The Parrot · 1m of 2m played]
+12-03 00:31:05.341  7220  7220 W AccessibilityNodeInfoDumper: Fetch time: 4ms
+12-03 00:31:04.389   471   471 I chatty  : uid=1000(system) Binder:471_3 identical 2 lines
+12-03 00:31:04.390   471   471 W NotificationHistory: Attempted to add notif for locked/gone/disabled user 0
+12-03 00:31:05.342   471  3944 W WindowManager: removeWindowToken: Attempted to remove non-existing token: android.os.Binder@52123e1
+12-03 00:31:05.345  7220  7220 D AndroidRuntime: Shutting down VM
+12-03 00:31:06.389   668   668 E AvrcpMediaPlayerWrapper: Timeout while waiting for metadata to sync for com.bestyohman.adplayer
+12-03 00:31:06.390   668   668 E AvrcpMediaPlayerWrapper:   └ Current Metadata: { mediaId="currsong" title="The Bank Job" artist="Chapter 3 of 3: The Parrot · 1m of 2m played" album="The Bank Job" duration=40000 trackPosition=1/1 }
+12-03 00:31:06.390   668   668 E AvrcpMediaPlayerWrapper:   └ Current Playstate: PlaybackState {state=3, position=26151, buffered position=40000, speed=1.0, updated=419010, actions=7340027, custom actions=[Action:mName='Back 30 seconds, mIcon=2131034194, mExtras=Bundle[EMPTY_PARCEL], Action:mName='Forward 30 seconds, mIcon=2131034202, mExtras=Bundle[EMPTY_PARCEL], Action:mName='Stop, mIcon=2131034207, mExtras=Bundle[EMPTY_PARCEL], Action:mName='Add a bookmark, mIcon=2131034195, mExtras=Bundle[EMPTY_PARCEL]], active item id=1, error=null}
+12-03 00:31:06.390   668   668 E AvrcpMediaPlayerWrapper:   └ QueueItem(0): { mediaId="NowPlayingId0" title="The Bank Job" artist="Ben Writer" album="" duration=0 trackPosition=1/2 }
+12-03 00:31:06.390   668   668 E AvrcpMediaPlayerWrapper:   └ QueueItem(1): { mediaId="NowPlayingId1" title="The Bank Job" artist="Ben Writer" album="" duration=0 trackPosition=2/2 }
+12-03 00:31:06.391   668   668 V AvrcpMediaPlayerWrapper: trySendMediaUpdate(): Metadata has been updated for com.bestyohman.adplayer
+12-03 00:31:06.391   668   668 D AvrcpMediaPlayerList: sendMediaUpdate
+12-03 00:31:06.391   668   668 D AvrcpMediaPlayerList: sendMediaUpdate state=PlaybackState {state=3, position=26152, buffered position=40000, speed=1.0, updated=419011, actions=7340027, custom actions=[Action:mName='Back 30 seconds, mIcon=2131034194, mExtras=Bundle[EMPTY_PARCEL], Action:mName='Forward 30 seconds, mIcon=2131034202, mExtras=Bundle[EMPTY_PARCEL], Action:mName='Stop, mIcon=2131034207, mExtras=Bundle[EMPTY_PARCEL], Action:mName='Add a bookmark, mIcon=2131034195, mExtras=Bundle[EMPTY_PARCEL]], active item id=1, error=null}
+12-03 00:31:06.391   668   668 D AvrcpTargetService: onMediaUpdated: track_changed=false state=true queue=false
+12-03 00:31:06.391   668   668 D AvrcpNativeInterface: sendMediaUpdate: metadata=false playStatus=true queue=false
+12-03 00:31:06.391   668   668 D AvrcpTargetJni: sendMediaUpdateNative
+12-03 00:31:06.391   668   668 I bt_stack: [INFO:avrcp_service.cc(346)] virtual void bluetooth::avrcp::AvrcpService::SendMediaUpdate(bool, bool, bool) track_changed=0 :  play_state=1 :  queue=0
+12-03 00:31:06.823   287  3942 D goldfish-address-space: claimShared: Ask to claim region [0x3f81fb000 0x3f89e4000]
+12-03 00:31:06.833   160   160 I hwservicemanager: getTransport: Cannot find entry android.hardware.graphics.mapper@4.0::IMapper/default in either framework or device manifest.
+12-03 00:31:06.834  7239  7239 I Gralloc4: mapper 4.x is not supported
+12-03 00:31:06.837  7239  7239 D HostConnection: createUnique: call
+12-03 00:31:06.837  7239  7239 D HostConnection: HostConnection::get() New Host Connection established 0xf75412e0, tid 7239
+12-03 00:31:06.838  7239  7239 D goldfish-address-space: allocate: Ask for block of size 0x100
+12-03 00:31:06.838  7239  7239 D goldfish-address-space: allocate: ioctl allocate returned offset 0x3f7ffe000 size 0x2000
+12-03 00:31:06.849  7239  7239 D HostConnection: HostComposition ext ANDROID_EMU_CHECKSUM_HELPER_v1 ANDROID_EMU_native_sync_v2 ANDROID_EMU_dma_v1 ANDROID_EMU_direct_mem ANDROID_EMU_host_composition_v1 ANDROID_EMU_host_composition_v2 ANDROID_EMU_vulkan ANDROID_EMU_deferred_vulkan_commands ANDROID_EMU_vulkan_null_optional_strings ANDROID_EMU_vulkan_create_resources_with_requirements ANDROID_EMU_YUV_Cache ANDROID_EMU_vulkan_ignored_handles ANDROID_EMU_has_shared_slots_host_memory_allocator ANDROID_EMU_vulkan_free_memory_sync ANDROID_EMU_vulkan_shader_float16_int8 ANDROID_EMU_vulkan_async_queue_submit ANDROID_EMU_sync_buffer_data ANDROID_EMU_vulkan_async_qsri ANDROID_EMU_read_color_buffer_dma ANDROID_EMU_hwc_color_transform ANDROID_EMU_hwc_display_power_mode GL_OES_EGL_image_external_essl3 GL_OES_vertex_array_object GL_KHR_texture_compression_astc_ldr ANDROID_EMU_host_side_tracing ANDROID_EMU_gles_max_version_3_0 
+12-03 00:31:07.086  7241  7241 D AndroidRuntime: >>>>>> START com.android.internal.os.RuntimeInit uid 2000 <<<<<<
+12-03 00:31:07.088  7241  7241 E libc    : Access denied finding property "persist.device_config.runtime_native_boot.profilebootclasspath"
+12-03 00:31:07.088  7241  7241 E libc    : Access denied finding property "persist.device_config.runtime_native_boot.enable_apex_image"
+12-03 00:31:07.088  7241  7241 I AndroidRuntime: Using default boot image
+12-03 00:31:07.088  7241  7241 E libc    : Access denied finding property "persist.device_config.runtime_native_boot.disable_lock_profiling"
+12-03 00:31:07.088  7241  7241 I AndroidRuntime: Leaving lock profiling enabled
+12-03 00:31:07.088  7241  7241 E libc    : Access denied finding property "persist.device_config.runtime_native_boot.enable_generational_cc"
+12-03 00:31:07.084  7241  7241 W app_process: type=1400 audit(0.0:773): avc: denied { read } for name="u:object_r:device_config_runtime_native_boot_prop:s0" dev="tmpfs" ino=8313 scontext=u:r:shell:s0 tcontext=u:object_r:device_config_runtime_native_boot_prop:s0 tclass=file permissive=0
+12-03 00:31:07.135  7241  7241 D app_process: Time zone APEX ICU file found: /apex/com.android.tzdata/etc/icu/icu_tzdata.dat
+12-03 00:31:07.135  7241  7241 D app_process: I18n APEX ICU file found: /apex/com.android.i18n/etc/icu/icudt66l.dat
+12-03 00:31:07.138  7241  7241 W app_process: Unexpected CPU variant for X86 using defaults: x86
+12-03 00:31:07.139  7241  7241 I app_process: The ClassLoaderContext is a special shared library.
+12-03 00:31:07.147  7241  7241 W app_process: JNI RegisterNativeMethods: attempt to register 0 native methods for android.media.AudioAttributes
+12-03 00:31:07.150  7241  7241 D AndroidRuntime: Calling main entry com.android.commands.input.Input
+12-03 00:31:07.154  7241  7241 D AndroidRuntime: Shutting down VM
+12-03 00:31:07.084  7241  7241 W app_process: type=1400 audit(0.0:774): avc: denied { read } for name="u:object_r:device_config_runtime_native_boot_prop:s0" dev="tmpfs" ino=8313 scontext=u:r:shell:s0 tcontext=u:object_r:device_config_runtime_native_boot_prop:s0 tclass=file permissive=0
+12-03 00:31:07.084  7241  7241 I chatty  : uid=2000(shell) app_process identical 1 line
+12-03 00:31:07.084  7241  7241 W app_process: type=1400 audit(0.0:776): avc: denied { read } for name="u:object_r:device_config_runtime_native_boot_prop:s0" dev="tmpfs" ino=8313 scontext=u:r:shell:s0 tcontext=u:object_r:device_config_runtime_native_boot_prop:s0 tclass=file permissive=0
+12-03 00:31:07.388  1222  1222 D NowPlayingListener: updateNowPlayingNotification with controller: NowPlayingMediaController {packageName = com.bestyohman.adplayer, state = 3, metadata = The Bank Job, Chapter 3 of 3: The Parrot · 1m of 2m played, null}
+12-03 00:31:07.388  1222  1222 D NowPlayingListener: updateMetadata() called with: metadata description = [The Bank Job, Chapter 3 of 3: The Parrot · 1m of 2m played, null] and now playing listener: dqv@a111cc5
+12-03 00:31:07.388  1222  1222 D NowPlayingManager: onMediaDataUpdated() called with: NowPlayingData [dqs@c5848a5, title=The Bank Job, artist=Chapter 3 of 3: The Parrot · 1m of 2m played]
+12-03 00:31:07.388   668   668 V AvrcpMediaPlayerWrapper: onPlaybackStateChanged(): com.bestyohman.adplayer : PlaybackState {state=3, position=27152, buffered position=40000, speed=1.0, updated=420007, actions=7340027, custom actions=[Action:mName='Back 30 seconds, mIcon=2131034194, mExtras=Bundle[EMPTY_PARCEL], Action:mName='Forward 30 seconds, mIcon=2131034202, mExtras=Bundle[EMPTY_PARCEL], Action:mName='Stop, mIcon=2131034207, mExtras=Bundle[EMPTY_PARCEL], Action:mName='Add a bookmark, mIcon=2131034195, mExtras=Bundle[EMPTY_PARCEL]], active item id=1, error=null}
+12-03 00:31:07.390  2476  2476 D BasicMediaStatusFactory: Supported media session actions: 7340027
+12-03 00:31:07.390  1222  1222 D NowPlayingManager: onMediaDataUpdated: A notification for Now Playing Card has been posted with NowPlayingData [title=The Bank Job, artist=Chapter 3 of 3: The Parrot · 1m of 2m played]
+12-03 00:31:07.391  1222  1222 D NowPlayingListener: updatePlayback() called with: state = [PlaybackState {state=3, position=27152, buffered position=40000, speed=1.0, updated=420007, actions=7340027, custom actions=[Action:mName='Back 30 seconds, mIcon=2131034194, mExtras=Bundle[EMPTY_PARCEL], Action:mName='Forward 30 seconds, mIcon=2131034202, mExtras=Bundle[EMPTY_PARCEL], Action:mName='Stop, mIcon=2131034207, mExtras=Bundle[EMPTY_PARCEL], Action:mName='Add a bookmark, mIcon=2131034195, mExtras=Bundle[EMPTY_PARCEL]], active item id=1, error=null}] and now playing listener: dqv@a111cc5
+12-03 00:31:07.391  1222  1222 D NowPlayingManager: onClientPlaybackStateUpdate() called with: state = [3], stateChangeTimeMs = [420007], currentPosMs = [27152]
+12-03 00:31:07.391  1222  1222 D NowPlayingManager: onClientPlaybackStateUpdate: Skipped update, state: 3 was unchanged
+12-03 00:31:07.391  1222  1222 D NowPlayingListener: updateMetadata() called with: metadata description = [The Bank Job, Chapter 3 of 3: The Parrot · 1m of 2m played, null] and now playing listener: dqv@a111cc5
+12-03 00:31:07.391   471   471 W NotificationHistory: Attempted to add notif for locked/gone/disabled user 0
+12-03 00:31:07.391  1222  1222 D NowPlayingManager: onMediaDataUpdated() called with: NowPlayingData [dqs@c57647a, title=The Bank Job, artist=Chapter 3 of 3: The Parrot · 1m of 2m played]
+12-03 00:31:07.394  1222  1222 D NowPlayingManager: onMediaDataUpdated: A notification for Now Playing Card has been posted with NowPlayingData [title=The Bank Job, artist=Chapter 3 of 3: The Parrot · 1m of 2m played]
+12-03 00:31:09.391   668   668 E AvrcpMediaPlayerWrapper: Timeout while waiting for metadata to sync for com.bestyohman.adplayer
+12-03 00:31:09.392   668   668 E AvrcpMediaPlayerWrapper:   └ Current Metadata: { mediaId="currsong" title="The Bank Job" artist="Chapter 3 of 3: The Parrot · 1m of 2m played" album="The Bank Job" duration=40000 trackPosition=1/1 }
+12-03 00:31:09.392   668   668 E AvrcpMediaPlayerWrapper:   └ Current Playstate: PlaybackState {state=3, position=29157, buffered position=40000, speed=1.0, updated=422012, actions=7340027, custom actions=[Action:mName='Back 30 seconds, mIcon=2131034194, mExtras=Bundle[EMPTY_PARCEL], Action:mName='Forward 30 seconds, mIcon=2131034202, mExtras=Bundle[EMPTY_PARCEL], Action:mName='Stop, mIcon=2131034207, mExtras=Bundle[EMPTY_PARCEL], Action:mName='Add a bookmark, mIcon=2131034195, mExtras=Bundle[EMPTY_PARCEL]], active item id=1, error=null}
+12-03 00:31:09.392   668   668 E AvrcpMediaPlayerWrapper:   └ QueueItem(0): { mediaId="NowPlayingId0" title="The Bank Job" artist="Ben Writer" album="" duration=0 trackPosition=1/2 }
+12-03 00:31:09.392   668   668 E AvrcpMediaPlayerWrapper:   └ QueueItem(1): { mediaId="NowPlayingId1" title="The Bank Job" artist="Ben Writer" album="" duration=0 trackPosition=2/2 }
+12-03 00:31:09.392   668   668 V AvrcpMediaPlayerWrapper: trySendMediaUpdate(): Metadata has been updated for com.bestyohman.adplayer
+12-03 00:31:09.392   668   668 D AvrcpMediaPlayerList: sendMediaUpdate
+12-03 00:31:09.392   668   668 D AvrcpMediaPlayerList: sendMediaUpdate state=PlaybackState {state=3, position=29157, buffered position=40000, speed=1.0, updated=422012, actions=7340027, custom actions=[Action:mName='Back 30 seconds, mIcon=2131034194, mExtras=Bundle[EMPTY_PARCEL], Action:mName='Forward 30 seconds, mIcon=2131034202, mExtras=Bundle[EMPTY_PARCEL], Action:mName='Stop, mIcon=2131034207, mExtras=Bundle[EMPTY_PARCEL], Action:mName='Add a bookmark, mIcon=2131034195, mExtras=Bundle[EMPTY_PARCEL]], active item id=1, error=null}
+12-03 00:31:09.392   668   668 D AvrcpTargetService: onMediaUpdated: track_changed=false state=true queue=false
+12-03 00:31:09.392   668   668 D AvrcpNativeInterface: sendMediaUpdate: metadata=false playStatus=true queue=false
+12-03 00:31:09.392   668   668 D AvrcpTargetJni: sendMediaUpdateNative
+12-03 00:31:09.392   668   668 I bt_stack: [INFO:avrcp_service.cc(346)] virtual void bluetooth::avrcp::AvrcpService::SendMediaUpdate(bool, bool, bool) track_changed=0 :  play_state=1 :  queue=0
+12-03 00:31:09.554  7254  7254 D AndroidRuntime: >>>>>> START com.android.internal.os.RuntimeInit uid 2000 <<<<<<
+12-03 00:31:09.556  7254  7254 E libc    : Access denied finding property "persist.device_config.runtime_native_boot.profilebootclasspath"
+12-03 00:31:09.556  7254  7254 E libc    : Access denied finding property "persist.device_config.runtime_native_boot.enable_apex_image"
+12-03 00:31:09.556  7254  7254 I AndroidRuntime: Using default boot image
+12-03 00:31:09.556  7254  7254 E libc    : Access denied finding property "persist.device_config.runtime_native_boot.disable_lock_profiling"
+12-03 00:31:09.556  7254  7254 I AndroidRuntime: Leaving lock profiling enabled
+12-03 00:31:09.556  7254  7254 E libc    : Access denied finding property "persist.device_config.runtime_native_boot.enable_generational_cc"
+12-03 00:31:09.552  7254  7254 W app_process: type=1400 audit(0.0:777): avc: denied { read } for name="u:object_r:device_config_runtime_native_boot_prop:s0" dev="tmpfs" ino=8313 scontext=u:r:shell:s0 tcontext=u:object_r:device_config_runtime_native_boot_prop:s0 tclass=file permissive=0
+12-03 00:31:09.552  7254  7254 I chatty  : uid=2000(shell) app_process identical 1 line
+12-03 00:31:09.552  7254  7254 W app_process: type=1400 audit(0.0:779): avc: denied { read } for name="u:object_r:device_config_runtime_native_boot_prop:s0" dev="tmpfs" ino=8313 scontext=u:r:shell:s0 tcontext=u:object_r:device_config_runtime_native_boot_prop:s0 tclass=file permissive=0
+12-03 00:31:09.594  7254  7254 D app_process: Time zone APEX ICU file found: /apex/com.android.tzdata/etc/icu/icu_tzdata.dat
+12-03 00:31:09.594  7254  7254 D app_process: I18n APEX ICU file found: /apex/com.android.i18n/etc/icu/icudt66l.dat
+12-03 00:31:09.596  7254  7254 W app_process: Unexpected CPU variant for X86 using defaults: x86
+12-03 00:31:09.597  7254  7254 I app_process: The ClassLoaderContext is a special shared library.
+12-03 00:31:09.597  7254  7254 I app_process: The ClassLoaderContext is a special shared library.
+12-03 00:31:09.552  7254  7254 W app_process: type=1400 audit(0.0:780): avc: denied { read } for name="u:object_r:device_config_runtime_native_boot_prop:s0" dev="tmpfs" ino=8313 scontext=u:r:shell:s0 tcontext=u:object_r:device_config_runtime_native_boot_prop:s0 tclass=file permissive=0
+12-03 00:31:09.603  7254  7254 W app_process: JNI RegisterNativeMethods: attempt to register 0 native methods for android.media.AudioAttributes
+12-03 00:31:09.606  7254  7254 D AndroidRuntime: Calling main entry com.android.commands.uiautomator.Launcher
+12-03 00:31:10.389  1222  1222 D NowPlayingListener: updateNowPlayingNotification with controller: NowPlayingMediaController {packageName = com.bestyohman.adplayer, state = 3, metadata = The Bank Job, Chapter 3 of 3: The Parrot · 1m of 2m played, null}
+12-03 00:31:10.389  1222  1222 D NowPlayingListener: updateMetadata() called with: metadata description = [The Bank Job, Chapter 3 of 3: The Parrot · 1m of 2m played, null] and now playing listener: dqv@a111cc5
+12-03 00:31:10.389   668   668 V AvrcpMediaPlayerWrapper: onPlaybackStateChanged(): com.bestyohman.adplayer : PlaybackState {state=3, position=30152, buffered position=40000, speed=1.0, updated=423008, actions=7340027, custom actions=[Action:mName='Back 30 seconds, mIcon=2131034194, mExtras=Bundle[EMPTY_PARCEL], Action:mName='Forward 30 seconds, mIcon=2131034202, mExtras=Bundle[EMPTY_PARCEL], Action:mName='Stop, mIcon=2131034207, mExtras=Bundle[EMPTY_PARCEL], Action:mName='Add a bookmark, mIcon=2131034195, mExtras=Bundle[EMPTY_PARCEL]], active item id=1, error=null}
+12-03 00:31:10.389  1222  1222 D NowPlayingManager: onMediaDataUpdated() called with: NowPlayingData [dqs@22f242b, title=The Bank Job, artist=Chapter 3 of 3: The Parrot · 1m of 2m played]
+12-03 00:31:10.390  2476  2476 D BasicMediaStatusFactory: Supported media session actions: 7340027
+12-03 00:31:10.395  1222  1222 D NowPlayingManager: onMediaDataUpdated: A notification for Now Playing Card has been posted with NowPlayingData [title=The Bank Job, artist=Chapter 3 of 3: The Parrot · 1m of 2m played]
+12-03 00:31:10.395  1222  1222 D NowPlayingListener: updatePlayback() called with: state = [PlaybackState {state=3, position=30152, buffered position=40000, speed=1.0, updated=423008, actions=7340027, custom actions=[Action:mName='Back 30 seconds, mIcon=2131034194, mExtras=Bundle[EMPTY_PARCEL], Action:mName='Forward 30 seconds, mIcon=2131034202, mExtras=Bundle[EMPTY_PARCEL], Action:mName='Stop, mIcon=2131034207, mExtras=Bundle[EMPTY_PARCEL], Action:mName='Add a bookmark, mIcon=2131034195, mExtras=Bundle[EMPTY_PARCEL]], active item id=1, error=null}] and now playing listener: dqv@a111cc5
+12-03 00:31:10.395  1222  1222 D NowPlayingManager: onClientPlaybackStateUpdate() called with: state = [3], stateChangeTimeMs = [423008], currentPosMs = [30152]
+12-03 00:31:10.395  1222  1222 D NowPlayingManager: onClientPlaybackStateUpdate: Skipped update, state: 3 was unchanged
+12-03 00:31:10.395  1222  1222 D NowPlayingListener: updateMetadata() called with: metadata description = [The Bank Job, Chapter 3 of 3: The Parrot · 1m of 2m played, null] and now playing listener: dqv@a111cc5
+12-03 00:31:10.395  1222  1222 D NowPlayingManager: onMediaDataUpdated() called with: NowPlayingData [dqs@f59b088, title=The Bank Job, artist=Chapter 3 of 3: The Parrot · 1m of 2m played]
+12-03 00:31:10.397  1222  1222 D NowPlayingManager: onMediaDataUpdated: A notification for Now Playing Card has been posted with NowPlayingData [title=The Bank Job, artist=Chapter 3 of 3: The Parrot · 1m of 2m played]
+12-03 00:31:10.623  7254  7254 W AccessibilityNodeInfoDumper: Fetch time: 7ms
+12-03 00:31:10.394   471   471 I chatty  : uid=1000(system) Binder:471_3 identical 2 lines
+12-03 00:31:10.397   471   471 W NotificationHistory: Attempted to add notif for locked/gone/disabled user 0
+12-03 00:31:10.624   471   497 W WindowManager: removeWindowToken: Attempted to remove non-existing token: android.os.Binder@c72878d
+12-03 00:31:10.626  7254  7254 D AndroidRuntime: Shutting down VM
+12-03 00:31:11.080   471   497 I ActivityTaskManager: START u0 {act=android.intent.action.VIEW dat=adplayer://open?kind=home flg=0x10000000 pkg=com.bestyohman.adplayer cmp=com.bestyohman.adplayer/.MainActivity} from uid 2000
+12-03 00:31:11.082  7273  7275 I cmd     : oneway function results will be dropped but finished with status OK and parcel size 4
+12-03 00:31:11.272   329   434 D AudioFlinger: mixer(0xf4019030) throttle end: throttle time(1)
+12-03 00:31:11.303   329   434 D AudioFlinger: mixer(0xf4019030) throttle end: throttle time(1)
+12-03 00:31:12.393   668   668 E AvrcpMediaPlayerWrapper: Timeout while waiting for metadata to sync for com.bestyohman.adplayer
+12-03 00:31:12.393   668   668 E AvrcpMediaPlayerWrapper:   └ Current Metadata: { mediaId="currsong" title="The Bank Job" artist="Chapter 3 of 3: The Parrot · 1m of 2m played" album="The Bank Job" duration=40000 trackPosition=1/1 }
+12-03 00:31:12.393   668   668 E AvrcpMediaPlayerWrapper:   └ Current Playstate: PlaybackState {state=3, position=32157, buffered position=40000, speed=1.0, updated=425013, actions=7340027, custom actions=[Action:mName='Back 30 seconds, mIcon=2131034194, mExtras=Bundle[EMPTY_PARCEL], Action:mName='Forward 30 seconds, mIcon=2131034202, mExtras=Bundle[EMPTY_PARCEL], Action:mName='Stop, mIcon=2131034207, mExtras=Bundle[EMPTY_PARCEL], Action:mName='Add a bookmark, mIcon=2131034195, mExtras=Bundle[EMPTY_PARCEL]], active item id=1, error=null}
+12-03 00:31:12.394   668   668 E AvrcpMediaPlayerWrapper:   └ QueueItem(0): { mediaId="NowPlayingId0" title="The Bank Job" artist="Ben Writer" album="" duration=0 trackPosition=1/2 }
+12-03 00:31:12.394   668   668 E AvrcpMediaPlayerWrapper:   └ QueueItem(1): { mediaId="NowPlayingId1" title="The Bank Job" artist="Ben Writer" album="" duration=0 trackPosition=2/2 }
+12-03 00:31:12.394   668   668 V AvrcpMediaPlayerWrapper: trySendMediaUpdate(): Metadata has been updated for com.bestyohman.adplayer
+12-03 00:31:12.394   668   668 D AvrcpMediaPlayerList: sendMediaUpdate
+12-03 00:31:12.394   668   668 D AvrcpMediaPlayerList: sendMediaUpdate state=PlaybackState {state=3, position=32158, buffered position=40000, speed=1.0, updated=425014, actions=7340027, custom actions=[Action:mName='Back 30 seconds, mIcon=2131034194, mExtras=Bundle[EMPTY_PARCEL], Action:mName='Forward 30 seconds, mIcon=2131034202, mExtras=Bundle[EMPTY_PARCEL], Action:mName='Stop, mIcon=2131034207, mExtras=Bundle[EMPTY_PARCEL], Action:mName='Add a bookmark, mIcon=2131034195, mExtras=Bundle[EMPTY_PARCEL]], active item id=1, error=null}
+12-03 00:31:12.394   668   668 D AvrcpTargetService: onMediaUpdated: track_changed=false state=true queue=false
+12-03 00:31:12.394   668   668 D AvrcpNativeInterface: sendMediaUpdate: metadata=false playStatus=true queue=false
+12-03 00:31:12.394   668   668 D AvrcpTargetJni: sendMediaUpdateNative
+12-03 00:31:12.394   668   668 I bt_stack: [INFO:avrcp_service.cc(346)] virtual void bluetooth::avrcp::AvrcpService::SendMediaUpdate(bool, bool, bool) track_changed=0 :  play_state=1 :  queue=0
+12-03 00:31:13.390  1222  1222 D NowPlayingListener: updateNowPlayingNotification with controller: NowPlayingMediaController {packageName = com.bestyohman.adplayer, state = 3, metadata = The Bank Job, Chapter 3 of 3: The Parrot · 1m of 2m played, null}
+12-03 00:31:13.390  1222  1222 D NowPlayingListener: updateMetadata() called with: metadata description = [The Bank Job, Chapter 3 of 3: The Parrot · 1m of 2m played, null] and now playing listener: dqv@a111cc5
+12-03 00:31:13.390   668   668 V AvrcpMediaPlayerWrapper: onPlaybackStateChanged(): com.bestyohman.adplayer : PlaybackState {state=3, position=33154, buffered position=40000, speed=1.0, updated=426010, actions=7340027, custom actions=[Action:mName='Back 30 seconds, mIcon=2131034194, mExtras=Bundle[EMPTY_PARCEL], Action:mName='Forward 30 seconds, mIcon=2131034202, mExtras=Bundle[EMPTY_PARCEL], Action:mName='Stop, mIcon=2131034207, mExtras=Bundle[EMPTY_PARCEL], Action:mName='Add a bookmark, mIcon=2131034195, mExtras=Bundle[EMPTY_PARCEL]], active item id=1, error=null}
+12-03 00:31:13.391  1222  1222 D NowPlayingManager: onMediaDataUpdated() called with: NowPlayingData [dqs@e29ca21, title=The Bank Job, artist=Chapter 3 of 3: The Parrot · 1m of 2m played]
+12-03 00:31:13.392  2476  2476 D BasicMediaStatusFactory: Supported media session actions: 7340027
+12-03 00:31:13.393  1222  1222 D NowPlayingManager: onMediaDataUpdated: A notification for Now Playing Card has been posted with NowPlayingData [title=The Bank Job, artist=Chapter 3 of 3: The Parrot · 1m of 2m played]
+12-03 00:31:13.393  1222  1222 D NowPlayingListener: updatePlayback() called with: state = [PlaybackState {state=3, position=33154, buffered position=40000, speed=1.0, updated=426010, actions=7340027, custom actions=[Action:mName='Back 30 seconds, mIcon=2131034194, mExtras=Bundle[EMPTY_PARCEL], Action:mName='Forward 30 seconds, mIcon=2131034202, mExtras=Bundle[EMPTY_PARCEL], Action:mName='Stop, mIcon=2131034207, mExtras=Bundle[EMPTY_PARCEL], Action:mName='Add a bookmark, mIcon=2131034195, mExtras=Bundle[EMPTY_PARCEL]], active item id=1, error=null}] and now playing listener: dqv@a111cc5
+12-03 00:31:13.393  1222  1222 D NowPlayingManager: onClientPlaybackStateUpdate() called with: state = [3], stateChangeTimeMs = [426010], currentPosMs = [33154]
+12-03 00:31:13.393  1222  1222 D NowPlayingManager: onClientPlaybackStateUpdate: Skipped update, state: 3 was unchanged
+12-03 00:31:13.393  1222  1222 D NowPlayingListener: updateMetadata() called with: metadata description = [The Bank Job, Chapter 3 of 3: The Parrot · 1m of 2m played, null] and now playing listener: dqv@a111cc5
+12-03 00:31:13.393   471   471 W NotificationHistory: Attempted to add notif for locked/gone/disabled user 0
+12-03 00:31:13.393  1222  1222 D NowPlayingManager: onMediaDataUpdated() called with: NowPlayingData [dqs@9e74e46, title=The Bank Job, artist=Chapter 3 of 3: The Parrot · 1m of 2m played]
+12-03 00:31:13.395  1222  1222 D NowPlayingManager: onMediaDataUpdated: A notification for Now Playing Card has been posted with NowPlayingData [title=The Bank Job, artist=Chapter 3 of 3: The Parrot · 1m of 2m played]
+12-03 00:31:15.393   668   668 E AvrcpMediaPlayerWrapper: Timeout while waiting for metadata to sync for com.bestyohman.adplayer
+12-03 00:31:15.393   668   668 E AvrcpMediaPlayerWrapper:   └ Current Metadata: { mediaId="currsong" title="The Bank Job" artist="Chapter 3 of 3: The Parrot · 1m of 2m played" album="The Bank Job" duration=40000 trackPosition=1/1 }
+12-03 00:31:15.394   668   668 E AvrcpMediaPlayerWrapper:   └ Current Playstate: PlaybackState {state=3, position=35157, buffered position=40000, speed=1.0, updated=428013, actions=7340027, custom actions=[Action:mName='Back 30 seconds, mIcon=2131034194, mExtras=Bundle[EMPTY_PARCEL], Action:mName='Forward 30 seconds, mIcon=2131034202, mExtras=Bundle[EMPTY_PARCEL], Action:mName='Stop, mIcon=2131034207, mExtras=Bundle[EMPTY_PARCEL], Action:mName='Add a bookmark, mIcon=2131034195, mExtras=Bundle[EMPTY_PARCEL]], active item id=1, error=null}
+12-03 00:31:15.394   668   668 E AvrcpMediaPlayerWrapper:   └ QueueItem(0): { mediaId="NowPlayingId0" title="The Bank Job" artist="Ben Writer" album="" duration=0 trackPosition=1/2 }
+12-03 00:31:15.394   668   668 E AvrcpMediaPlayerWrapper:   └ QueueItem(1): { mediaId="NowPlayingId1" title="The Bank Job" artist="Ben Writer" album="" duration=0 trackPosition=2/2 }
+12-03 00:31:15.394   668   668 V AvrcpMediaPlayerWrapper: trySendMediaUpdate(): Metadata has been updated for com.bestyohman.adplayer
+12-03 00:31:15.394   668   668 D AvrcpMediaPlayerList: sendMediaUpdate
+12-03 00:31:15.394   668   668 D AvrcpMediaPlayerList: sendMediaUpdate state=PlaybackState {state=3, position=35158, buffered position=40000, speed=1.0, updated=428014, actions=7340027, custom actions=[Action:mName='Back 30 seconds, mIcon=2131034194, mExtras=Bundle[EMPTY_PARCEL], Action:mName='Forward 30 seconds, mIcon=2131034202, mExtras=Bundle[EMPTY_PARCEL], Action:mName='Stop, mIcon=2131034207, mExtras=Bundle[EMPTY_PARCEL], Action:mName='Add a bookmark, mIcon=2131034195, mExtras=Bundle[EMPTY_PARCEL]], active item id=1, error=null}
+12-03 00:31:15.394   668   668 D AvrcpTargetService: onMediaUpdated: track_changed=false state=true queue=false
+12-03 00:31:15.394   668   668 D AvrcpNativeInterface: sendMediaUpdate: metadata=false playStatus=true queue=false
+12-03 00:31:15.394   668   668 D AvrcpTargetJni: sendMediaUpdateNative
+12-03 00:31:15.394   668   668 I bt_stack: [INFO:avrcp_service.cc(346)] virtual void bluetooth::avrcp::AvrcpService::SendMediaUpdate(bool, bool, bool) track_changed=0 :  play_state=1 :  queue=0
+12-03 00:31:16.120   287  3942 D goldfish-address-space: claimShared: Ask to claim region [0x3f81fb000 0x3f89e4000]
+12-03 00:31:16.132   160   160 I hwservicemanager: getTransport: Cannot find entry android.hardware.graphics.mapper@4.0::IMapper/default in either framework or device manifest.
+12-03 00:31:16.132  7282  7282 I Gralloc4: mapper 4.x is not supported
+12-03 00:31:16.135  7282  7282 D HostConnection: createUnique: call
+12-03 00:31:16.136  7282  7282 D HostConnection: HostConnection::get() New Host Connection established 0xebc00fd0, tid 7282
+12-03 00:31:16.136  7282  7282 D goldfish-address-space: allocate: Ask for block of size 0x100
+12-03 00:31:16.137  7282  7282 D goldfish-address-space: allocate: ioctl allocate returned offset 0x3f7ffe000 size 0x2000
+12-03 00:31:16.148  7282  7282 D HostConnection: HostComposition ext ANDROID_EMU_CHECKSUM_HELPER_v1 ANDROID_EMU_native_sync_v2 ANDROID_EMU_dma_v1 ANDROID_EMU_direct_mem ANDROID_EMU_host_composition_v1 ANDROID_EMU_host_composition_v2 ANDROID_EMU_vulkan ANDROID_EMU_deferred_vulkan_commands ANDROID_EMU_vulkan_null_optional_strings ANDROID_EMU_vulkan_create_resources_with_requirements ANDROID_EMU_YUV_Cache ANDROID_EMU_vulkan_ignored_handles ANDROID_EMU_has_shared_slots_host_memory_allocator ANDROID_EMU_vulkan_free_memory_sync ANDROID_EMU_vulkan_shader_float16_int8 ANDROID_EMU_vulkan_async_queue_submit ANDROID_EMU_sync_buffer_data ANDROID_EMU_vulkan_async_qsri ANDROID_EMU_read_color_buffer_dma ANDROID_EMU_hwc_color_transform ANDROID_EMU_hwc_display_power_mode GL_OES_EGL_image_external_essl3 GL_OES_vertex_array_object GL_KHR_texture_compression_astc_ldr ANDROID_EMU_host_side_tracing ANDROID_EMU_gles_max_version_3_0 
+12-03 00:31:16.391  1222  1222 D NowPlayingListener: updateNowPlayingNotification with controller: NowPlayingMediaController {packageName = com.bestyohman.adplayer, state = 3, metadata = The Bank Job, Chapter 3 of 3: The Parrot · 1m of 2m played, null}
+12-03 00:31:16.391  1222  1222 D NowPlayingListener: updateMetadata() called with: metadata description = [The Bank Job, Chapter 3 of 3: The Parrot · 1m of 2m played, null] and now playing listener: dqv@a111cc5
+12-03 00:31:16.391   668   668 V AvrcpMediaPlayerWrapper: onPlaybackStateChanged(): com.bestyohman.adplayer : PlaybackState {state=3, position=36157, buffered position=40000, speed=1.0, updated=429011, actions=7340027, custom actions=[Action:mName='Back 30 seconds, mIcon=2131034194, mExtras=Bundle[EMPTY_PARCEL], Action:mName='Forward 30 seconds, mIcon=2131034202, mExtras=Bundle[EMPTY_PARCEL], Action:mName='Stop, mIcon=2131034207, mExtras=Bundle[EMPTY_PARCEL], Action:mName='Add a bookmark, mIcon=2131034195, mExtras=Bundle[EMPTY_PARCEL]], active item id=1, error=null}
+12-03 00:31:16.392  1222  1222 D NowPlayingManager: onMediaDataUpdated() called with: NowPlayingData [dqs@179d807, title=The Bank Job, artist=Chapter 3 of 3: The Parrot · 1m of 2m played]
+12-03 00:31:16.392  2476  2476 D BasicMediaStatusFactory: Supported media session actions: 7340027
+12-03 00:31:16.394  1222  1222 D NowPlayingManager: onMediaDataUpdated: A notification for Now Playing Card has been posted with NowPlayingData [title=The Bank Job, artist=Chapter 3 of 3: The Parrot · 1m of 2m played]
+12-03 00:31:16.394  1222  1222 D NowPlayingListener: updatePlayback() called with: state = [PlaybackState {state=3, position=36157, buffered position=40000, speed=1.0, updated=429011, actions=7340027, custom actions=[Action:mName='Back 30 seconds, mIcon=2131034194, mExtras=Bundle[EMPTY_PARCEL], Action:mName='Forward 30 seconds, mIcon=2131034202, mExtras=Bundle[EMPTY_PARCEL], Action:mName='Stop, mIcon=2131034207, mExtras=Bundle[EMPTY_PARCEL], Action:mName='Add a bookmark, mIcon=2131034195, mExtras=Bundle[EMPTY_PARCEL]], active item id=1, error=null}] and now playing listener: dqv@a111cc5
+12-03 00:31:16.394  1222  1222 D NowPlayingManager: onClientPlaybackStateUpdate() called with: state = [3], stateChangeTimeMs = [429011], currentPosMs = [36157]
+12-03 00:31:16.394  1222  1222 D NowPlayingManager: onClientPlaybackStateUpdate: Skipped update, state: 3 was unchanged
+12-03 00:31:16.394  1222  1222 D NowPlayingListener: updateMetadata() called with: metadata description = [The Bank Job, Chapter 3 of 3: The Parrot · 1m of 2m played, null] and now playing listener: dqv@a111cc5
+12-03 00:31:16.395  1222  1222 D NowPlayingManager: onMediaDataUpdated() called with: NowPlayingData [dqs@d1d4d34, title=The Bank Job, artist=Chapter 3 of 3: The Parrot · 1m of 2m played]
+12-03 00:31:16.397  1222  1222 D NowPlayingManager: onMediaDataUpdated: A notification for Now Playing Card has been posted with NowPlayingData [title=The Bank Job, artist=Chapter 3 of 3: The Parrot · 1m of 2m played]
