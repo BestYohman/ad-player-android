@@ -2421,11 +2421,11 @@ object Engine {
         }
         t.waitingAhead = false
         if (!exo.playWhenReady) exo.play()
-        // under 0.25 s apart: left alone; more: a touch faster or slower (up to 3%, the voices sound the same) until within 0.1 s
+        // under 0.1 s apart: left alone; more: a touch faster or slower (1% to 3%, the voices sound the same) until within 0.03 s
         val ad = abs(diff)
-        if (ad > 0.25) t.fix = true else if (ad < 0.1) t.fix = false
+        if (ad > 0.1) t.fix = true else if (ad < 0.03) t.fix = false
         if (!t.fix) { mRate(base); return }
-        var c = (diff * 0.1).coerceIn(-0.03, 0.03)
+        var c = (diff * 0.2).coerceIn(-0.03, 0.03)
         if (abs(c) < 0.01) c = if (c < 0) -0.01 else 0.01
         mRate(base * (1 - Math.round(c * 200) / 200.0))
     }
