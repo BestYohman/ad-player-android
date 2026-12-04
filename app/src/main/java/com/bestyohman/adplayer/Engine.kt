@@ -225,6 +225,7 @@ object Engine {
         Prefs.token = ""
         Api.forgetLanKey()
         me = null
+        Admin.open = false
         say(msg)
         screen = "signin"
     }
@@ -247,6 +248,7 @@ object Engine {
         Prefs.token = ""
         Api.forgetLanKey()
         me = null
+        Admin.open = false
         stack.clear()
         screen = "signin"
     }

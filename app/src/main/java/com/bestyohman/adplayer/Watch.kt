@@ -2212,6 +2212,8 @@ private fun SettingsPage(p: Page, openDrawer: () -> Unit) {
                     item { card("Audio description", "Requests, and what has none yet", Ic.Ear) { W.go(Page("settings", "ad")) } }
                     // whoever runs the server: its own settings page, inside the app
                     if (ServerSettings.allowed) item { card("Server settings", "AD files, the queue, people and the server's settings", Ic.Settings) { ServerSettings.open = true } }
+                    // an admin of the PC app: its status and queue, as the app's own screens
+                    if (Admin.allowed) item { card("Admin", "The PC app's status and queue", Ic.Settings) { Admin.open = true } }
                     item { card("This app", "Version ${Update.mine}" + if (Update.available.isNotEmpty()) " · ${Update.available} is ready" else "", Ic.Info) { W.go(Page("settings", "app")) } }
                     item { Box(Modifier.padding(16.dp)) { WebBtn("Sign out") { Engine.signOut() } } }
                 }

@@ -126,6 +126,7 @@ fun AppRoot(act: MainActivity) {
         (if (Engine.isTv) TvFocusIndication else androidx.compose.foundation.LocalIndication.current)) {
     Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
         if (ServerSettings.open && Engine.screen == "main") { ServerSettingsScreen(); return@Surface }
+        if (Admin.open && Engine.screen == "main") { AdminScreen(); return@Surface }
         when (Engine.screen) {
             "server" -> ServerScreen()
             "signin" -> SignInScreen()
@@ -431,6 +432,7 @@ private fun AccountSection() {
             OutlinedButton(onClick = { Engine.signOut() }) { Text("Sign out") }
             OutlinedButton(onClick = { Engine.screen = "server" }) { Text("Change the PC address") }
             if (ServerSettings.allowed) OutlinedButton(onClick = { ServerSettings.open = true }) { Text("Server settings") }
+            if (Admin.allowed) OutlinedButton(onClick = { Admin.open = true }) { Text("Admin") }
         }
         Text("How you see the screen", style = MaterialTheme.typography.titleMedium,
             modifier = Modifier.padding(top = 16.dp, bottom = 4.dp).semantics { heading() })
