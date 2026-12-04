@@ -80,7 +80,7 @@ private fun screenPath(target: String): String {
     val id = target.substringBefore('?'); val rest = target.substringAfter('?', "")
     return "/api/admin/screen?id=" + java.net.URLEncoder.encode(id, "UTF-8") + if (rest.isNotEmpty()) "&$rest" else ""
 }
-private fun JSONArray?.strs(): List<String> = if (this == null) emptyList() else (0 until length()).map { optString(it) }
+private fun JSONArray?.adminStrs(): List<String> = if (this == null) emptyList() else (0 until length()).map { optString(it) }
 private fun JSONArray?.pairs(): List<Pair<String, String>> =
     if (this == null) emptyList() else (0 until length()).mapNotNull { optJSONArray(it)?.let { a -> a.optString(0) to a.optString(1) } }
 
@@ -219,7 +219,7 @@ fun AdminScreen() {
                     "item" -> Box(Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(ECard).border(1.dp, ELine, RoundedCornerShape(14.dp)).padding(14.dp)) {
                         Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
                             Text(b.s("title"), color = EFg, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
-                            b.optJSONArray("lines").strs().forEach { Text(it, color = ESub, fontSize = 14.sp) }
+                            b.optJSONArray("lines").adminStrs().forEach { Text(it, color = ESub, fontSize = 14.sp) }
                             if (b.s("status").isNotEmpty()) Text(b.s("status"), fontSize = 15.sp,
                                 color = when (b.s("style")) { "warn" -> EWarn; "bad" -> ERed; "sub" -> ESub; else -> EGreen })
                             b.optJSONArray("fields").objs().forEach { Field(it) }
