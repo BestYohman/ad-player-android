@@ -8,6 +8,8 @@ import androidx.compose.runtime.setValue
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import okhttp3.FormBody
+import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.RequestBody.Companion.toRequestBody
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import org.json.JSONArray
@@ -195,6 +197,10 @@ object Api {
         val fb = FormBody.Builder()
         form.forEach { (k, v) -> fb.add(k, v) }
         exec(Request.Builder().url(url(path)).post(fb.build()).build())
+    }
+
+    suspend fun postJson(path: String, body: JSONObject): JSONObject = withContext(Dispatchers.IO) {
+        exec(Request.Builder().url(url(path)).post(body.toString().toRequestBody("application/json; charset=utf-8".toMediaType())).build())
     }
 
     /** Just checks an address answers like the AD Player. */
