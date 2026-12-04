@@ -2,6 +2,16 @@
 
 Each version below is a release on GitHub (Releases, "v1.8.0" and so on). The newest is also "AD Player (latest)".
 
+## 1.18.0 - 2026-12-04
+- **Play together keeps everyone closer in step:**
+  - Starting, and going on after a pause, a skip or a wait: every phone gets ready at the same place and starts at the same moment, which the PC sets a moment ahead so every phone has heard it. Before, each phone started when it next asked, up to a second apart.
+  - The phone works out the PC's clock from its quickest beats, so it knows where the others are at any moment and checks itself four times a second.
+  - Small differences (under a quarter of a second) are left alone. Up to a second is evened out by playing up to 3% faster or slower until it's within a tenth of a second - the voices sound the same. A phone that was behind now catches up this way too.
+  - More than a second ahead: it waits for the others and goes again right when they reach it.
+  - Each person's ping shows by their name in Play together.
+- **Play together - sound track and subtitles:** Audio and subtitles works while playing a video together. This phone loads again with the new choice; the others wait for it, then everyone goes on at the same moment.
+- Needs the PC on version 2.48.79 or newer for the new timing; with an older PC it keeps in step the old way.
+
 ## 1.17.1 - 2026-12-03
 - **Fixed:** a Cast device or a TV with DLNA chosen under Play on was forgotten when the app was opened again (the phone finds them a few seconds after the app opens, and the app had already moved on to another TV). It is chosen again as soon as it turns up.
 

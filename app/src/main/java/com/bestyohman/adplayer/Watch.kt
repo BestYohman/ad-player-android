@@ -630,7 +630,7 @@ private fun MiniPlayer() {
 
 /** The video whose sound track and subtitles can be changed now: on this phone, or on the TV. */
 fun trkItem(): String = when {
-    Engine.tg != null -> ""
+    Engine.tg != null -> if (Engine.tg?.kind != "book" && Engine.mode == Engine.Mode.VIDEO) Engine.vd?.item ?: "" else ""
     Engine.mode == Engine.Mode.VIDEO -> Engine.vd?.item ?: ""
     Engine.mode == Engine.Mode.NONE && !Engine.isPhone -> Engine.tvItem()
     else -> ""

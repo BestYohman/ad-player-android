@@ -514,6 +514,17 @@ object Engine {
         val (oa, os) = trkGet(id)
         trkSet(id, a ?: oa, s)
         val v = vd
+        val t = tg
+        if (t != null && mode == Mode.VIDEO && v != null && v.item == id) {
+            // playing together: this phone loads again; the others wait for it, then all go on at the same moment
+            if (a == v.aidx && s == v.sidx) return
+            t.aidx = a; t.sidx = s
+            say("Changing the " + (if (a != v.aidx) "sound track" else "subtitles") + " - the others wait a moment…")
+            tgControl("reload")
+            tgStopTimers(t); t.readyIseq = -1
+            videoStart(v.item, v.title, false, tgPos = mTime())
+            return
+        }
         if (mode == Mode.VIDEO && v != null && v.item == id) {
             if (a == v.aidx && s == v.sidx) return
             say("Changing the " + (if (a != v.aidx) "sound track" else "subtitles") + "…")
@@ -685,7 +696,7 @@ object Engine {
         stallTimes.clear()
         launchSafe {
             flushPlaces()
-            val d = videoPrepare(id, videoMbps(), if (me.tg) (null to null) else trkGet(id))
+            val d = videoPrepare(id, videoMbps(), if (me.tg) (tg?.aidx to tg?.sidx) else trkGet(id))
             if (vd !== me) return@launchSafe
             if (d.err().isNotEmpty()) { say(d.err()); vd = null; mode = Mode.NONE; return@launchSafe }
             me.tok = d.s("tok"); me.title = d.s("title").ifEmpty { label }; me.hasNext = d.b("has_next")
@@ -2065,6 +2076,12 @@ object Engine {
         var held = false            // paused here (headphones out): not started again until the room has paused
         var heldAsk = 0L
         var rejoining = false
+        // the room's clock: how far this phone's clock is from the PC's, from the quickest of the last 30 beats
+        val samples = ArrayList<Pair<Double, Double>>(); var off = 0.0; var clock = false; var lastAt = 0.0
+        var fix = false             // evening out a small difference (until within 0.1 s)
+        var goAt = 0.0; var goJob: Job? = null; var aheadJob: Job? = null; var tickJob: Job? = null
+        var aidx: Int? = null; var sidx: Int? = null     // a sound track / subtitles chosen while playing together
+        var lastSeek = 0L
     }
     var tg by mutableStateOf<Tg?>(null)
     var invites by mutableStateOf(listOf<JSONObject>())
@@ -2212,23 +2229,56 @@ object Engine {
                 if (tg === t) tgBeat(t)
             }
         }
+        // four times a second: where the others are now, by the room's clock
+        t.tickJob = scope.launch {
+            while (tg === t) {
+                delay(250)
+                if (tg === t && t.iseq == t.last.i("iseq") && t.iseqLoaded == t.iseq && mReady()) tgSync(t.last)
+            }
+        }
+    }
+
+    private fun mono() = SystemClock.elapsedRealtime() / 1000.0
+    /** The room's clock: each beat brings the PC's time. Half the trip there and back is how late it is; the beats that
+     *  came back quickest are the truest, so the quickest of the last 30 says how far this phone's clock is from the PC's. */
+    private fun tgClock(t: Tg, t0: Double, t1: Double, srv: Double) {
+        val r = t1 - t0
+        if (srv <= 0 || r < 0 || r >= 3) return
+        t.samples.add(r to srv - (t0 + t1) / 2); if (t.samples.size > 30) t.samples.removeAt(0)
+        t.off = t.samples.minBy { it.first }.second; t.clock = true
+        val rs = t.samples.map { it.first }.sorted(); t.rtt = rs[rs.size / 2]
+    }
+    private fun tgHasClock(t: Tg, d: JSONObject) = t.clock && d.d("srv") > 0 && d.has("go_at")
+    private fun tgGoing(t: Tg, d: JSONObject) =
+        if (tgHasClock(t, d)) d.d("go_at") > 0 && mono() + t.off >= d.d("go_at") - 0.02 else d.b("run")
+    /** Where this phone should be right now - a little ahead by how late its sound reaches the ears (Bluetooth). */
+    private fun tgTarget(t: Tg, d: JSONObject): Double {
+        val base = d.d("rate").let { if (it > 0) it else 1.0 }
+        val od = outputDelay() * base
+        if (tgHasClock(t, d)) {
+            val g = d.d("go_at")
+            return (if (g > 0) d.d("pos0") + max(0.0, mono() + t.off - g) * base else d.d("pos0")) + od
+        }
+        return d.d("pos") + (if (d.b("run")) (t.rtt / 2 + (mono() - t.lastAt)) * base else 0.0) + od
     }
 
     private suspend fun tgBeat(t: Tg) {
         val rd = mReady()
-        val t0 = SystemClock.elapsedRealtime()
+        val t0 = mono()
+        // how far ahead (+) or behind (-) of the others this phone is, by the room's clock
+        val off = if (rd && t.iseqLoaded == t.last.i("iseq") && tgHasClock(t, t.last) && tgGoing(t, t.last) && exo.isPlaying)
+            mapOf("off" to String.format(java.util.Locale.US, "%.3f", mTime() - tgTarget(t, t.last))) else emptyMap()
         try {
-            val d = Api.post("/api/play/together/beat", mapOf("cid" to Prefs.cid, "room" to t.room,
+            val d = Api.post("/api/play/together/beat", off + mapOf("cid" to Prefs.cid, "room" to t.room,
                 "pos" to (if (rd) mTime() else 0.0).toString(), "ready" to if (rd) "1" else "0",
                 "buf" to if (mBuf()) "1" else "0", "iseq" to t.iseqLoaded.toString(),
                 // which skip this phone has got to, and whether it is still loading there (everyone waits for it)
                 "jseq" to t.jseq.toString(), "ld" to if (!rd || exo.playbackState == Player.STATE_BUFFERING) "1" else "0",
                 "sk" to skips.toString(), "stl" to stalls.toString(),
                 // how long a beat takes there and back here (the PC allows for it when it works out who is behind)
-                "rtt" to t.rtt.toString()))
+                "rtt" to String.format(java.util.Locale.US, "%.3f", t.rtt)))
             if (tg !== t) return
-            val r = (SystemClock.elapsedRealtime() - t0) / 1000.0
-            if (r < 3) t.rtt = t.rtt * 0.7 + r * 0.3
+            tgClock(t, t0, mono(), d.d("srv"))
             tgApply(d, readyBeat = rd)
         } catch (e: ApiError) {
             if (e.login) signedOut(e.message ?: "")
@@ -2245,7 +2295,7 @@ object Engine {
         if (d.s("id").isEmpty()) return
         // the first answer to "ready": a phone that joined late (or is back) is told there to go to where the others are
         if (readyBeat && d.i("iseq") == t.iseqLoaded) t.readyIseq = t.iseqLoaded
-        t.last = d
+        t.last = d; t.lastAt = mono()
         if (d.s("role").isNotEmpty()) t.role = d.s("role")
         t.kind = d.s("kind")
         val ms = d.i("msg_seq")
@@ -2318,42 +2368,73 @@ object Engine {
         // ready, but the PC hasn't answered that yet: it may say to go to where the others are first - nothing is
         // played from here until then (she hasn't heard any of it yet, so nothing is missed)
         if (t.readyIseq != t.iseqLoaded) { if (exo.playWhenReady) exo.pause(); return }
-        val run = d.b("run") && !t.held
-        // a little ahead by how late this phone's sound reaches the ears (Bluetooth headphones), so both hear it together
-        val target = d.d("pos") + (if (run) t.rtt / 2 * base else 0.0) + outputDelay() * base
+        val go = tgGoing(t, d) && !t.held
+        val target = tgTarget(t, d)
         val diff = mTime() - target
         // Someone pressed back, forward, a chapter or the next episode: every phone goes there.
         val js = d.i("jseq")
         if (js != t.jseq) {
-            t.jseq = js; t.waitingAhead = false
-            // (the room waits while every phone gets there, so no aiming ahead is needed)
-            if (abs(diff) > 0.5) mSeek(target)
+            t.jseq = js; t.waitingAhead = false; t.fix = false; tgStopTimers(t); t.lastSeek = 0L
+            // (the room waits while every phone gets there, then all start at the same moment)
+            if (abs(diff) > 0.5) tgSeekTo(t, target)
             mRate(base)
-            if (run) exo.play() else exo.pause()
+            if (go) exo.play() else exo.pause()
             return
         }
-        // Otherwise nobody is ever skipped ahead to catch up (they may be in different places - nothing should be
-        // missed): a phone that is behind just carries on (the PC moves everyone back to it), and a phone that is ahead
-        // waits until the others reach it. A little ahead: a touch slower.
-        if (run) {
-            when {
-                diff > 0.6 || (t.waitingAhead && diff > 0.1) -> {
-                    if (!t.waitingAhead) { t.waitingAhead = true; skips++ }
-                    if (exo.playWhenReady) exo.pause()
-                    mRate(base)
-                }
-                else -> {
-                    t.waitingAhead = false
-                    if (!exo.playWhenReady) exo.play()
-                    if (diff > 0.15) mRate(base * (1 - min(0.05, diff * 0.1))) else mRate(base)
-                }
-            }
-        } else {
-            t.waitingAhead = false
+        if (!go) {
+            t.waitingAhead = false; t.fix = false; t.aheadJob?.cancel(); t.aheadJob = null
             if (exo.playWhenReady) exo.pause()
             mRate(base)
-            if (diff > 0.25) mSeek(target)                // paused: back to where the room is (never forward)
+            val g = d.d("go_at")
+            if (tgHasClock(t, d) && g > 0 && !t.held) {
+                // ready at the place, and started at the moment everyone starts (the room set it a little ahead)
+                if (abs(diff) > 0.15) tgSeekTo(t, target)
+                if (t.goAt != g) {
+                    t.goJob?.cancel(); t.goAt = g
+                    val wait = ((g - (mono() + t.off)) * 1000).toLong()
+                    t.goJob = scope.launch {
+                        if (wait > 0) delay(wait)
+                        t.goJob = null
+                        if (tg === t && t.last.d("go_at") == g && mReady() && !t.held) { mRate(base); exo.play() }
+                    }
+                }
+            } else {
+                t.goJob?.cancel(); t.goJob = null; t.goAt = 0.0
+                if (diff > 0.25) tgSeekTo(t, target)                // paused: back to where the room is (never forward)
+            }
+            return
         }
+        if (t.goJob?.isActive == true) return                      // about to start at the moment everyone starts
+        // Nobody is ever skipped ahead to catch up (nothing should be missed): a phone that is behind evens it out by
+        // playing a touch faster, or - more than a second behind - the PC moves everyone back to it; a phone more than a
+        // second ahead waits until the others reach it, and goes again right when they do.
+        if (diff > 1.0 || (t.waitingAhead && diff > 0.05)) {
+            if (!t.waitingAhead) { t.waitingAhead = true; skips++ }
+            if (exo.playWhenReady) exo.pause()
+            mRate(base)
+            if (t.aheadJob?.isActive != true) t.aheadJob = scope.launch {
+                delay(max(0L, (diff / base * 1000).toLong()))
+                t.aheadJob = null
+                if (tg === t && tgGoing(t, t.last) && mTime() - tgTarget(t, t.last) <= 0.1) { t.waitingAhead = false; exo.play() }
+            }
+            return
+        }
+        t.waitingAhead = false
+        if (!exo.playWhenReady) exo.play()
+        // under 0.25 s apart: left alone; more: a touch faster or slower (up to 3%, the voices sound the same) until within 0.1 s
+        val ad = abs(diff)
+        if (ad > 0.25) t.fix = true else if (ad < 0.1) t.fix = false
+        if (!t.fix) { mRate(base); return }
+        var c = (diff * 0.1).coerceIn(-0.03, 0.03)
+        if (abs(c) < 0.01) c = if (c < 0) -0.01 else 0.01
+        mRate(base * (1 - Math.round(c * 200) / 200.0))
+    }
+
+    private fun tgStopTimers(t: Tg) { t.goJob?.cancel(); t.aheadJob?.cancel(); t.goJob = null; t.aheadJob = null; t.goAt = 0.0 }
+    private fun tgSeekTo(t: Tg, pos: Double) {
+        val n = SystemClock.elapsedRealtime()
+        if (n - t.lastSeek < 1200) return
+        t.lastSeek = n; mSeek(pos)
     }
 
     // ---------------------------------------------------------------- headphone delay
