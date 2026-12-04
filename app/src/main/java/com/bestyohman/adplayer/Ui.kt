@@ -432,7 +432,7 @@ private fun AccountSection() {
             OutlinedButton(onClick = { Engine.signOut() }) { Text("Sign out") }
             OutlinedButton(onClick = { Engine.screen = "server" }) { Text("Change the PC address") }
             if (ServerSettings.allowed) OutlinedButton(onClick = { ServerSettings.open = true }) { Text("Server settings") }
-            if (Admin.allowed) OutlinedButton(onClick = { Admin.open = true }) { Text("Admin") }
+            if (Admin.allowed) OutlinedButton(onClick = { Admin.show() }) { Text("Admin") }
         }
         Text("How you see the screen", style = MaterialTheme.typography.titleMedium,
             modifier = Modifier.padding(top = 16.dp, bottom = 4.dp).semantics { heading() })
