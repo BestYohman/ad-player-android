@@ -6,7 +6,7 @@ Each version below is a release on GitHub (Releases, "v1.8.0" and so on). The ne
 - **Play together keeps everyone closer in step:**
   - Starting, and going on after a pause, a skip or a wait: every phone gets ready at the same place and starts at the same moment, which the PC sets a moment ahead so every phone has heard it. Before, each phone started when it next asked, up to a second apart.
   - The phone works out the PC's clock from its quickest beats, so it knows where the others are at any moment and checks itself four times a second.
-  - Small differences (under a quarter of a second) are left alone. Up to a second is evened out by playing up to 3% faster or slower until it's within a tenth of a second - the voices sound the same. A phone that was behind now catches up this way too.
+  - Differences under a tenth of a second are left alone. Up to a second is evened out by playing 1% to 3% faster or slower until it's within three hundredths of a second - the voices sound the same. A phone that was behind now catches up this way too.
   - More than a second ahead: it waits for the others and goes again right when they reach it.
   - Each person's ping shows by their name in Play together.
 - **Play together - sound track and subtitles:** Audio and subtitles works while playing a video together. This phone loads again with the new choice; the others wait for it, then everyone goes on at the same moment.
