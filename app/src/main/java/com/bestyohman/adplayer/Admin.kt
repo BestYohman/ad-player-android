@@ -90,7 +90,7 @@ fun AdminScreen() {
     var s by remember(target) { mutableStateOf<JSONObject?>(null) }
     var err by remember(target) { mutableStateOf("") }
     var poke by remember { mutableStateOf(0) }
-    var ask by remember { mutableStateOf<Pair<JSONObject, Map<String, String>>?>(null) }      // an action waiting for Yes
+    var ask by remember { mutableStateOf<JSONObject?>(null) }                                 // an action waiting for Yes
     var choose by remember { mutableStateOf<JSONObject?>(null) }                              // a choice field being picked
     BackHandler { if (Admin.stack.size > 1) Admin.stack.removeAt(Admin.stack.size - 1) else Admin.open = false }
 
@@ -107,13 +107,32 @@ fun AdminScreen() {
             delay(r * 1000L)
         }
     }
-    fun send(a: JSONObject, extra: Map<String, String> = emptyMap()) {
-        val f = a.optJSONObject("form")
-        val form = (f?.keys()?.asSequence()?.associateWith { f.optString(it) } ?: emptyMap()) + extra
+    /** value: a field's new value (true/false, text, or a list for "checks"); null for a button. */
+    fun send(a: JSONObject, value: Any? = null) {
+        val body = a.optJSONObject("body")
         Engine.scope.launch {
             try {
-                val d = Api.post(a.s("post"), form)
+                val d = if (body != null) {
+                    // JSON: "$value" in it is the field's value
+                    fun fill(x: Any?): Any? = when {
+                        x is String && x == "\$value" -> when (value) { is List<*> -> JSONArray(value); null -> JSONObject.NULL; else -> value }
+                        x is JSONObject -> JSONObject().also { o -> x.keys().forEach { k -> o.put(k, fill(x.opt(k))) } }
+                        x is JSONArray -> JSONArray().also { o -> for (i in 0 until x.length()) o.put(fill(x.opt(i))) }
+                        else -> x
+                    }
+                    Api.postJson(a.s("post"), fill(body) as JSONObject)
+                } else {
+                    val f = a.optJSONObject("form")
+                    val form = (f?.keys()?.asSequence()?.associateWith { f.optString(it) } ?: emptyMap()).toMutableMap()
+                    if (value != null && a.s("name").isNotEmpty()) form[a.s("name")] = when (value) {
+                        is Boolean -> if (value) "1" else "0"
+                        is List<*> -> value.joinToString(",")
+                        else -> value.toString()
+                    }
+                    Api.post(a.s("post"), form)
+                }
                 Engine.say(d.err().ifEmpty { d.s("message").ifEmpty { "Done." } })
+                if (d.err().isEmpty() && a.s("after") == "back" && Admin.stack.size > 1) Admin.stack.removeAt(Admin.stack.size - 1)
             } catch (e: ApiError) {
                 Engine.say(e.message ?: "Couldn't reach the PC.")
             }
@@ -124,7 +143,7 @@ fun AdminScreen() {
         val scr = a.s("screen")
         when {
             scr.isNotEmpty() -> Admin.stack.add(scr)
-            a.s("confirm").isNotEmpty() -> ask = a to emptyMap()
+            a.s("confirm").isNotEmpty() -> ask = a
             else -> send(a)
         }
     }
@@ -144,7 +163,7 @@ fun AdminScreen() {
         when (f.s("kind")) {
             "bool" -> {
                 val on = f.optBoolean("value", false)
-                Row(Modifier.fillMaxWidth().toggleable(value = on, role = Role.Switch) { v -> send(f, mapOf(f.s("name") to if (v) "1" else "0")) }
+                Row(Modifier.fillMaxWidth().toggleable(value = on, role = Role.Switch) { v -> send(f, v) }
                     .padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
                     Text(f.s("label"), color = EFg, fontSize = 16.sp, modifier = Modifier.weight(1f))
                     Switch(checked = on, onCheckedChange = null)
@@ -161,7 +180,32 @@ fun AdminScreen() {
                     Text("Change", color = EGreen, fontSize = 15.sp)
                 }
             }
+            "text" -> {
+                var t by remember(f.toString()) { mutableStateOf(f.s("value")) }
+                Column(Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
+                    OutlinedTextField(t, { t = it }, label = { Text(f.s("label")) }, singleLine = true, modifier = Modifier.fillMaxWidth(),
+                        visualTransformation = if (f.optBoolean("secret")) androidx.compose.ui.text.input.PasswordVisualTransformation() else androidx.compose.ui.text.input.VisualTransformation.None,
+                        keyboardOptions = KeyboardOptions(keyboardType = if (f.optBoolean("number")) androidx.compose.ui.text.input.KeyboardType.Decimal else androidx.compose.ui.text.input.KeyboardType.Text))
+                    Box(Modifier.padding(top = 4.dp)) { WebBtn("Save", label = "Save ${f.s("label")}") { send(f, t.trim()) } }
+                }
+            }
+            "checks" -> {
+                val cur = f.optJSONArray("value").adminStrs()
+                Column(Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
+                    Text(f.s("label"), color = ESub, fontSize = 14.sp)
+                    f.optJSONArray("options").pairs().forEach { (v, l) ->
+                        val on = cur.any { it.equals(v, ignoreCase = true) }
+                        Row(Modifier.fillMaxWidth().toggleable(value = on, role = Role.Checkbox) { now ->
+                            send(f, if (now) cur + v else cur.filter { !it.equals(v, ignoreCase = true) })
+                        }.padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                            androidx.compose.material3.Checkbox(checked = on, onCheckedChange = null)
+                            Text(l, color = EFg, fontSize = 16.sp, modifier = Modifier.padding(start = 8.dp))
+                        }
+                    }
+                }
+            }
         }
+        if (f.s("help").isNotEmpty()) Text(f.s("help"), color = ESub, fontSize = 13.sp)
     }
 
     Column(Modifier.fillMaxSize().background(EBg).safeDrawingPadding()) {
@@ -246,16 +290,16 @@ fun AdminScreen() {
             }
         }
     }
-    ask?.let { (a, extra) ->
+    ask?.let { a ->
         AlertDialog(
             onDismissRequest = { ask = null },
             title = { Text(a.s("label")) },
             text = { Text(a.s("confirm")) },
-            confirmButton = { TextButton(onClick = { ask = null; send(a, extra) }) { Text("Yes") } },
+            confirmButton = { TextButton(onClick = { ask = null; send(a) }) { Text("Yes") } },
             dismissButton = { TextButton(onClick = { ask = null }) { Text("No") } },
         )
     }
     choose?.let { f ->
-        ChoiceDialog(f.s("label"), f.optJSONArray("options").pairs(), f.s("value"), { v -> send(f, mapOf(f.s("name") to v)) }, { choose = null })
+        ChoiceDialog(f.s("label"), f.optJSONArray("options").pairs(), f.s("value"), { v -> send(f, v) }, { choose = null })
     }
 }
