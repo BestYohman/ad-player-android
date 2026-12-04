@@ -1,0 +1,3 @@
+e: file://app/src/main/java/com/bestyohman/adplayer/Admin.kt:83:9 Conflicting overloads:
+e: file://app/src/main/java/com/bestyohman/adplayer/Admin.kt:222:53 Overload resolution ambiguity between candidates:
+e: file://app/src/main/java/com/bestyohman/adplayer/Admin.kt:222:75 Unresolved reference 'it'.
