@@ -115,6 +115,10 @@ object Cast {
         hooked = c
     }
 
+    /** A Cast device's address on the network ("" when it doesn't say). */
+    fun hostOf(routeId: String): String =
+        try { deviceOf(routeId)?.inetAddress?.hostAddress ?: "" } catch (e: Throwable) { "" }
+
     private fun deviceOf(routeId: String): CastDevice? =
         router?.routes?.firstOrNull { it.id == routeId }?.let { CastDevice.getFromBundle(it.extras) }
 
