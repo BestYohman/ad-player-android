@@ -2386,7 +2386,7 @@ object Engine {
         val js = d.i("jseq")
         if (js != t.jseq) {
             t.jseq = js; t.waitingAhead = false; t.fix = false; tgStopTimers(t); t.lastSeek = 0L
-            if (go && diff < -0.5) {
+            if (go && diff < -0.3) {
                 // joining while the others are playing (or back after losing signal): it goes a little ahead of them -
                 // by how long loading takes it there - and waits for them at that spot, so it starts with them in one go
                 val lead = min(8.0, max(1.0 + 6 * t.rtt, tgSeekCost * 1.3 + 0.3 + t.rtt))
