@@ -202,6 +202,8 @@ object Engine {
                 if (stack.isEmpty()) openList(if (what == "books") "books_continue" else "continue_$what", quiet = true)
                 pollInvites()
                 if (joinWhenReady.isNotEmpty()) { val r = joinWhenReady; joinWhenReady = ""; TogetherNote.cancel(r); tgJoin(r) }
+                castWhenReady?.let { castWhenReady = null; castPlay(it) }
+                if (isTv) TvLink.start(PlayerHolder.app)
             } catch (e: ApiError) {
                 if (e.login) { screen = "signin" }
                 else if (Prefs.token.isNotEmpty() && Offline.items.any { it.done }) {
@@ -244,6 +246,7 @@ object Engine {
     fun signOut() = launchSafe {
         if (tg != null) tgLeave(true)
         stopPhone(true)
+        if (isTv) TvLink.bye()
         try { Api.post("/api/play/logout", emptyMap()) } catch (e: ApiError) { }
         Prefs.token = ""
         Api.forgetLanKey()
@@ -263,6 +266,8 @@ object Engine {
     /** A Chromecast or Google TV found on the phone's own network (Google Cast). */
     val isCast: Boolean get() = dev.startsWith("cast:")
 
+    private var adtvIps = setOf<String>()      // the addresses of the TVs with the AD Player on them (from the PC's list)
+
     suspend fun loadDevices(announce: Boolean) {
         val phones = mutableListOf<Dev>()
         if (videoOK) phones.add(Dev("__video", "$here - the video"))
@@ -272,6 +277,7 @@ object Engine {
         try {
             val d = Api.get("/api/play/devices")
             if (d.err().isNotEmpty()) devHelp = d.err()
+            adtvIps = d.optJSONArray("devices").objs().filter { it.b("adplayer") && it.s("ip").isNotEmpty() }.map { it.s("ip") }.toSet()
             tvs = d.optJSONArray("devices").objs().map {
                 Dev(it.s("id"), it.s("name") + (if (it.s("playing").isNotEmpty()) " (playing ${it.s("playing")})" else "") +
                     (if (it.b("pair")) " - pair it first" else ""), it.b("pair"), it.optLong("last", 0) * 1000)
@@ -282,10 +288,12 @@ object Engine {
             if (e.login) throw e
             devHelp = e.message ?: ""
         }
-        tvs = tvs + Cast.routes.map { Dev("cast:${it.first}", "${it.second} (Cast)") }
+        // (a TV with the AD Player on it is listed once, as the AD Player: its Cast and DLNA entries are left off)
+        val adtvIps = adtvIps
+        tvs = tvs + Cast.routes.filter { Cast.hostOf(it.first).let { h -> h.isEmpty() || h !in adtvIps } }.map { Dev("cast:${it.first}", "${it.second} (Cast)") }
         // TVs with DLNA the phone found itself (the ones the PC already lists are left to the PC)
         val pcIds = tvs.map { it.id }.toSet()
-        tvs = tvs + Dlna.tvs.filter { it.pcKey !in pcIds }.map { Dev("pdlna:${it.udn}", "${it.name} (DLNA)") }
+        tvs = tvs + Dlna.tvs.filter { it.pcKey !in pcIds && it.host !in adtvIps }.map { Dev("pdlna:${it.udn}", "${it.name} (DLNA)") }
         if (isPDlna && pd != null && tvs.none { it.id == dev }) tvs = tvs + Dev(dev, "${pd?.tv?.name ?: "TV"} (DLNA)")   // (playing: kept while the list catches up)
         castHook(); pdHook(); Dlna.scan(announce)
         if (isCast && cst != null && tvs.none { it.id == dev }) tvs = tvs + Dev(dev, "${Cast.name()} (Cast)")   // (casting: kept while the list catches up)
@@ -307,7 +315,7 @@ object Engine {
             else -> devices[0].id
         }
         if (pdWant.isEmpty()) Prefs.dev = dev
-        if (tvs.isEmpty()) devHelp = "No TV found - it plays on this phone. For a TV, open Moonfin (or Emby) on it, then press Refresh TV list.$other"
+        if (tvs.isEmpty()) devHelp = "No TV found - it plays on this phone. For a TV, open the AD Player (or Moonfin or Emby) on it once, then press Refresh TV list.$other"
         else if (devHelp.isEmpty() || devHelp.startsWith("No TV")) devHelp = (if (tvs.size > 1) "${tvs.size} TVs found." else "") + other
         if (announce) say(if (tvs.isEmpty()) "No TV found. It will play on this phone." else "${tvs.size} TV${if (tvs.size > 1) "s" else ""} found. Playing on ${devices.first { it.id == dev }.name}.")
         if (!isPhone) refreshTv()
@@ -497,6 +505,7 @@ object Engine {
     class Vid(val item: String, var title: String, val tg: Boolean) {
         var tok = ""; var hasNext = false; var runtime = 0.0; var mbps = 0.0
         var aidx: Int? = null; var sidx: Int = -1                  // the sound track and subtitles it plays with (-1 = no subtitles)
+        var adIdx: Int? = null                                      // the AD track's (null: it has none)
     }
 
     // ---------------------------------------------------------------- sound track and subtitles (as on the web page)
@@ -676,7 +685,7 @@ object Engine {
     }
 
     /** The video (Emby's stream through the PC), with the normal soundtrack. */
-    fun videoStart(id: String, label: String, resume: Boolean, tgPos: Double? = null, hint: Double = -1.0, at: Double? = null) {
+    fun videoStart(id: String, label: String, resume: Boolean, tgPos: Double? = null, hint: Double = -1.0, at: Double? = null, trk: Pair<Int?, Int?>? = null) {
         stopPhone(true)
         val me = Vid(id, label, tgPos != null)
         vd = me; mode = Mode.VIDEO
@@ -698,13 +707,14 @@ object Engine {
         stallTimes.clear()
         launchSafe {
             flushPlaces()
-            val d = videoPrepare(id, videoMbps(), if (me.tg) (tg?.aidx to tg?.sidx) else trkGet(id))
+            val d = videoPrepare(id, videoMbps(), if (me.tg) (tg?.aidx to tg?.sidx) else trk ?: trkGet(id))
             if (vd !== me) return@launchSafe
             if (d.err().isNotEmpty()) { say(d.err()); vd = null; mode = Mode.NONE; return@launchSafe }
             me.tok = d.s("tok"); me.title = d.s("title").ifEmpty { label }; me.hasNext = d.b("has_next")
             me.runtime = d.d("runtime_ticks") / 1e7; me.mbps = d.d("mbps")
             me.aidx = if (d.has("aidx") && !d.isNull("aidx")) d.optInt("aidx") else null
             me.sidx = if (d.has("sidx") && !d.isNull("sidx")) d.optInt("sidx", -1) else -1
+            me.adIdx = if (d.has("ad_index") && !d.isNull("ad_index")) d.optInt("ad_index") else null
             val pos = tgPos ?: at ?: if (resume) d.d("resume_ticks") / 1e7 else 0.0
             playUrl(d.s("url"), me.title, "", pos, !me.tg, d.s("sub_vtt"))
             if (!me.tg) say("Playing ${me.title}" + (if (pos > 5) " from ${fmtTime(pos)}" else "") + ".")
@@ -772,6 +782,7 @@ object Engine {
         if (mbps > 0) f["mbps"] = mbps.toString()
         trk.first?.let { f["aidx"] = it.toString() }
         trk.second?.let { f["sidx"] = it.toString() }
+        if (isTv) f["ch"] = "6"                 // a TV: the sound track in 5.1 (passed on to the soundbar, or played here)
         return Api.post("/api/play/video/prepare", f)
     }
 
@@ -1030,8 +1041,8 @@ object Engine {
         }
         if (isCast) { castStartBook(id, label, resume, at); return }
         if (isPDlna) { pdStartBook(id, label, resume, at); return }
-        if (!dev.startsWith("dlna-")) {
-            say("Audiobooks play on this phone, or on a TV whose name ends in DLNA with audio description. Choose one under Play on.")
+        if (!dev.startsWith("dlna-") && !dev.startsWith("adtv-")) {
+            say("Audiobooks play on this phone, on a TV with the AD Player, or on a TV whose name ends in DLNA with audio description. Choose one under Play on.")
             return
         }
         launchSafe {
@@ -2152,6 +2163,56 @@ object Engine {
 
     var inviting by mutableStateOf<List<JSONObject>?>(null)     // the people she can invite (the picker is open)
     var joinWhenReady = ""          // the notification's Join, pressed before the app had signed in
+
+    // ---------------------------------------------------------------- played from a phone (this app on a TV)
+    var castWhenReady: android.net.Uri? = null   // sent from a phone before the app had signed in
+
+    /** A phone (or the web page) sent this to the TV: played here, full screen (adplayer://cast?...). */
+    fun castPlay(u: android.net.Uri) {
+        if (screen != "main") { castWhenReady = u; return }
+        val item = u.getQueryParameter("item") ?: return
+        if (item.isEmpty()) return
+        val title = u.getQueryParameter("title") ?: ""
+        val from = u.getQueryParameter("from") ?: ""
+        browse = false
+        if (tg != null) tgLeave(true)
+        if (u.getQueryParameter("kind") == "book") {
+            val at = u.getQueryParameter("at")?.toDoubleOrNull()
+            bookStartPhone(item, title.ifEmpty { "the book" }, u.getQueryParameter("resume") == "1", at)
+        } else {
+            val pos = u.getQueryParameter("pos")?.toDoubleOrNull() ?: 0.0
+            val a = u.getQueryParameter("aidx")?.toIntOrNull()
+            val sub = u.getQueryParameter("sidx")?.toIntOrNull()
+            videoStart(item, title.ifEmpty { "it" }, false, at = pos, trk = a to sub)
+        }
+        if (from.isNotEmpty()) say("$from sent ${title.ifEmpty { "this" }} to the TV.")
+    }
+
+    /** The phone's remote buttons, on what plays here. */
+    fun remoteCmd(c: String) {
+        if (mode == Mode.NONE) return
+        if (tg != null) { tgCmd(c); return }
+        val v = vd
+        val m = Regex("^(back|fwd)(\\d+)$").find(c)
+        when {
+            m != null -> seekRel((if (m.groupValues[1] == "back") -1 else 1) * (m.groupValues[2].toDoubleOrNull() ?: 10.0))
+            c == "ad" -> if (mode == Mode.VIDEO && v != null) {
+                if (v.adIdx == null) say("This one has no audio description track.")
+                else if (v.aidx != v.adIdx) { say("Switching to the audio description track…"); videoStart(v.item, v.title, false, at = exo.currentPosition / 1000.0, trk = v.adIdx to v.sidx) }
+            }
+            c.startsWith("audio:") -> if (mode == Mode.VIDEO && v != null) {
+                val a = c.removePrefix("audio:").toIntOrNull() ?: return
+                if (a != v.aidx) { say("Changing the sound track…"); videoStart(v.item, v.title, false, at = exo.currentPosition / 1000.0, trk = a to v.sidx) }
+            }
+            c.startsWith("sub:") -> if (mode == Mode.VIDEO && v != null) {
+                val s = c.removePrefix("sub:").toIntOrNull() ?: return
+                if (s != v.sidx) { say(if (s < 0) "Subtitles off." else "Changing the subtitles…"); videoStart(v.item, v.title, false, at = exo.currentPosition / 1000.0, trk = v.aidx to s) }
+            }
+            c.startsWith("sleep:") -> setSleep(c.removePrefix("sleep:"))
+            c == "stop" -> { stopPhone(false); W.player = false }
+            else -> phoneCmd(c)
+        }
+    }
 
     /** Only people who can sign in to the player; the ones already playing or invited aren't offered again. */
     fun inviteOpen(first: Boolean = false) = launchSafe {

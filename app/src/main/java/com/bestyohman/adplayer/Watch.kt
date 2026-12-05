@@ -2206,6 +2206,7 @@ private fun SettingsPage(p: Page, openDrawer: () -> Unit) {
                         (if (Engine.isTv) " · ${(TvSize.opts.firstOrNull { it.first == TvSize.v }?.second ?: "Medium")} on this TV" else ""), Ic.Eye) { W.go(Page("settings", "sight")) } }
                     item { card("Playback", "Video quality ${Engine.qualityLabel()}", Ic.Play) { W.go(Page("settings", "playback")) } }
                     if (!Engine.isTv) item { card("Play on", dev, Ic.Cast) { castOpen = true } }
+                    if (Engine.isTv) item { PlayFromPhoneCard() }
                     if (Engine.devHelp.isNotEmpty()) item { Text(Engine.devHelp, color = ESub, fontSize = 13.sp, modifier = Modifier.padding(horizontal = 24.dp, vertical = 2.dp)) }
                     item { card("Downloads", "What's on this phone, and how it downloads", Ic.Download) { W.go(Page("settings", "downloads")) } }
                     item { card("Favorites", "Shows and movies you marked", Ic.HeartFull) { W.go(Page("favorites")) } }
@@ -2223,6 +2224,36 @@ private fun SettingsPage(p: Page, openDrawer: () -> Unit) {
     if (castOpen) PlayOnDialog { castOpen = false }
     if (qOpen) ChoiceDialog("Video quality (megabits a second)", Engine.qualities, Engine.quality, { Engine.chooseQuality(it) }, { qOpen = false })
     if (dOpen) ChoiceDialog("Headphone delay (playing together)", Engine.delays, Engine.headphoneDelay, { Engine.chooseDelay(it) }, { dOpen = false })
+}
+
+/** On a TV: whether a phone can send things to it and it opens by itself ("Display over other apps"). */
+@Composable
+private fun PlayFromPhoneCard() {
+    val ctx = androidx.compose.ui.platform.LocalContext.current
+    var ok by remember { mutableStateOf(TvLink.canOpen(ctx)) }
+    var help by remember { mutableStateOf(false) }
+    LaunchedEffect(Unit) { while (true) { delay(2000); ok = TvLink.canOpen(ctx) } }     // (back from Android's settings)
+    Column(
+        Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 5.dp).tvFocusKey("set|phone").clip(RoundedCornerShape(16.dp)).background(ECard)
+            .border(1.dp, ELine, RoundedCornerShape(16.dp)).clickable {
+                if (ok) return@clickable
+                val i = android.content.Intent(android.provider.Settings.ACTION_MANAGE_OVERLAY_PERMISSION, android.net.Uri.parse("package:${ctx.packageName}"))
+                    .addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
+                try { ctx.startActivity(i) } catch (e: Exception) { help = true }
+            }.semantics(mergeDescendants = true) { role = Role.Button }.padding(horizontal = 16.dp, vertical = 14.dp)
+    ) {
+        Text("Play from a phone", color = EFg, fontSize = 17.sp, fontWeight = FontWeight.Bold)
+        Text(
+            if (ok) "Ready: choose ${TvLink.name(ctx)} – AD Player under Play on, on a phone - the app opens here by itself."
+            else "To open by itself when a phone sends something, the AD Player needs \"Display over other apps\". Press to turn it on.",
+            color = ESub, fontSize = 14.sp
+        )
+        if (help && !ok) Text(
+            "This TV has no screen for it. From a computer on the same network, with the TV's developer options on, run: " +
+                "adb shell appops set ${ctx.packageName} SYSTEM_ALERT_WINDOW allow",
+            color = ESub, fontSize = 14.sp, modifier = Modifier.padding(top = 6.dp)
+        )
+    }
 }
 
 @Composable

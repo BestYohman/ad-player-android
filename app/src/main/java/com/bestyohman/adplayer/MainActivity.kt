@@ -57,7 +57,17 @@ class MainActivity : ComponentActivity() {
             openLink(intent)
             voiceSearch(intent)
             joinFrom(intent)
+            castFrom(intent)
         }
+        TvLink.start(applicationContext)                        // a TV: ready to be played on from a phone
+    }
+
+    /** adplayer://cast?... - a phone sent something to this TV (opened by the TV's line to the PC). */
+    private fun castFrom(intent: android.content.Intent?) {
+        val u = intent?.data ?: return
+        if (u.scheme != "adplayer" || u.host != "cast") return
+        intent.data = null                                      // (not played again when the app is opened again)
+        Engine.castPlay(u)
     }
 
     /** "Hey Google, play ... on AD Player": the best match on the PC, played where it plays now. */
@@ -109,7 +119,8 @@ class MainActivity : ComponentActivity() {
         super.onNewIntent(intent)
         window.decorView.postDelayed({ hideKeyboard() }, 400)
         // a "play together" notification (adplayer://join): show the Join button straight away
-        if (intent.data?.scheme == "adplayer" && intent.data?.host != "open") Engine.scope.launch { try { Engine.pollInvites() } catch (e: Exception) { } }
+        if (intent.data?.scheme == "adplayer" && intent.data?.host == "join") Engine.scope.launch { try { Engine.pollInvites() } catch (e: Exception) { } }
+        castFrom(intent)
         joinFrom(intent)
         openLink(intent)
         voiceSearch(intent)
