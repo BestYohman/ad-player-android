@@ -87,9 +87,17 @@ object Api {
             val r = chain.request()
             val t = Prefs.token
             val mine = known(r.url.toString())
-            chain.proceed(if (t.isNotEmpty() && mine) r.newBuilder().header("X-ADP-Token", t).build() else r)
+            val b = r.newBuilder()
+            if (t.isNotEmpty() && mine) b.header("X-ADP-Token", t)
+            // (on a TV playing what someone sent it: its place and progress are that person's - the PC takes it on
+            // the playing's addresses only)
+            if (asPass.isNotEmpty() && mine) b.header("X-ADP-As", asPass)
+            chain.proceed(if (t.isNotEmpty() && mine) b.build() else r)
         }
         .build()
+
+    /** On a TV: the pass for what someone sent it from a phone (played as that person), or "". */
+    @Volatile var asPass = ""
 
     /** The address in use now: the PC's home-network address when on the home Wi-Fi, else the one typed in. */
     var active by mutableStateOf("")

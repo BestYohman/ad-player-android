@@ -2,6 +2,9 @@
 
 Each version below is a release on GitHub (Releases, "v1.8.0" and so on). The newest is also "AD Player (latest)".
 
+## 1.23.1 - 2026-12-05
+- Played from a phone on a TV: it plays as the person who sent it, not as whoever is signed in on the TV - the place, watched, the next episode and "Continue watching" are that person's, and the TV's own person's account isn't touched (their phone isn't told the TV is playing either). Once it's stopped, or the TV's person starts something themselves, it's theirs again. Needs the PC's 2.50.1.
+
 ## 1.23.0 - 2026-12-05
 - **Play from a phone to the AD Player on a TV.** A TV with the AD Player on it is listed once under Play on, as "<TV> – AD Player" (its Emby, Cast and DLNA entries are left off). Choosing it, the AD Player opens on the TV by itself, full screen, and plays it there - never in Emby; the phone is its remote (pause, skip, sound track, subtitles, volume, next episode). Audiobooks can be sent to it too.
 - On the TV: a small service keeps it ready from when the TV is turned on. Once, allow "Display over other apps" for the AD Player (Settings, "Play from a phone" on the TV shows whether it's on).

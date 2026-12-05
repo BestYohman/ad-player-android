@@ -565,6 +565,7 @@ object Engine {
 
     fun start(it: Item, resume: Boolean, together: Boolean = false) {
         browse = false
+        Api.asPass = ""                 // (her own choice on this TV: played as whoever is signed in here)
         if (together) { phoneForTogether(); tgStartVideo(it, resume); return }
         if (tg != null) tgLeave(true)
         when (dev) {
@@ -1023,6 +1024,7 @@ object Engine {
 
     // ---------------------------------------------------------------- audiobooks on the phone
     fun bookPlay(it: Item, resume: Boolean, at: Double?, together: Boolean = false) {
+        Api.asPass = ""
         browse = false
         val id = if (it.type == "Chapter") it.book else it.id
         val label = if (it.type == "Chapter") it.bookTitle else it.label
@@ -1264,7 +1266,8 @@ object Engine {
             }
             else -> return
         }
-        val f = form + ("at" to (System.currentTimeMillis() / 1000.0).toString())
+        var f = form + ("at" to (System.currentTimeMillis() / 1000.0).toString())
+        if (Api.asPass.isNotEmpty()) f = f + ("as_pass" to Api.asPass)      // (sent from a phone: the place is that person's)
         form["item"]?.let { Offline.notePos(it, form["pos"]?.toDoubleOrNull() ?: 0.0) }
         scope.launch { sendPlace(path, f) }
     }
@@ -2146,6 +2149,7 @@ object Engine {
     }
 
     fun tgJoin(room: String) {
+        Api.asPass = ""
         val m = tgMode()
         if (!isPhone) pickDevice(if (m == "video" && devices.any { it.id == "__video" }) "__video" else "__local")
         stopPhone(true)
@@ -2177,6 +2181,7 @@ object Engine {
         val from = u.getQueryParameter("from") ?: ""
         browse = false
         if (tg != null) tgLeave(true)
+        Api.asPass = u.getQueryParameter("as") ?: ""     // played as the person who sent it (nothing when it's the TV's own)
         if (u.getQueryParameter("kind") == "book") {
             val at = u.getQueryParameter("at")?.toDoubleOrNull()
             bookStartPhone(item, title.ifEmpty { "the book" }, u.getQueryParameter("resume") == "1", at)
@@ -2210,7 +2215,7 @@ object Engine {
                 if (s != v.sidx) { say(if (s < 0) "Subtitles off." else "Changing the subtitles…"); videoStart(v.item, v.title, false, at = exo.currentPosition / 1000.0, trk = v.aidx to s) }
             }
             c.startsWith("sleep:") -> setSleep(c.removePrefix("sleep:"))
-            c == "stop" -> { stopPhone(false); W.player = false }
+            c == "stop" -> { stopPhone(false); Api.asPass = ""; W.player = false }
             else -> phoneCmd(c)
         }
     }
@@ -2244,7 +2249,7 @@ object Engine {
     private var hereSent = false
     private fun tvHere() {
         val v = vd
-        val on = v != null && tg == null && isPhone && mode == Mode.VIDEO && mediaReady && screen == "main"
+        val on = v != null && tg == null && isPhone && mode == Mode.VIDEO && mediaReady && screen == "main" && Api.asPass.isEmpty()
         if (!on && !hereSent) return
         scope.launch {
             try {
@@ -2650,7 +2655,7 @@ object Engine {
     var askStopAll by mutableStateOf<(() -> Unit)?>(null)
     fun stopPressed(after: () -> Unit = {}) {
         if (tgShared) { askStopAll = after; return }
-        cmd("stop"); after()
+        cmd("stop"); Api.asPass = ""; after()       // (its place was kept as it stopped)
     }
 
     /** The app was swiped away: playing together and not playing now, it leaves the room - so the others can't

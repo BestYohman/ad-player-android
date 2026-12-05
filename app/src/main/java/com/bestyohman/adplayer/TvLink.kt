@@ -68,6 +68,7 @@ object TvLink {
                     .appendQueryParameter("pos", cmd.optDouble("pos", 0.0).toString())
                     .appendQueryParameter("resume", if (cmd.optBoolean("resume")) "1" else "0")
                     .appendQueryParameter("from", cmd.optString("from"))
+                    .appendQueryParameter("as", cmd.optString("as"))
                 if (cmd.has("at")) u.appendQueryParameter("at", cmd.optDouble("at", 0.0).toString())
                 if (cmd.has("aidx")) u.appendQueryParameter("aidx", cmd.optInt("aidx").toString())
                 if (cmd.has("sidx")) u.appendQueryParameter("sidx", cmd.optInt("sidx").toString())
