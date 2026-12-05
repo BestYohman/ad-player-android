@@ -290,7 +290,8 @@ object Engine {
         }
         // (a TV with the AD Player on it is listed once, as the AD Player: its Cast and DLNA entries are left off)
         val adtvIps = adtvIps
-        tvs = tvs + Cast.routes.filter { Cast.hostOf(it.first).let { h -> h.isEmpty() || h !in adtvIps } }.map { Dev("cast:${it.first}", "${it.second} (Cast)") }
+        val adtvNames = tvs.filter { it.id.startsWith("adtv-") }.map { it.name.substringBefore(" – AD Player").lowercase() }.toSet()
+        tvs = tvs + Cast.routes.filter { Cast.hostOf(it.first) !in adtvIps && it.second.lowercase() !in adtvNames }.map { Dev("cast:${it.first}", "${it.second} (Cast)") }
         // TVs with DLNA the phone found itself (the ones the PC already lists are left to the PC)
         val pcIds = tvs.map { it.id }.toSet()
         tvs = tvs + Dlna.tvs.filter { it.pcKey !in pcIds && it.host !in adtvIps }.map { Dev("pdlna:${it.udn}", "${it.name} (DLNA)") }
