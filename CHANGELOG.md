@@ -2,6 +2,10 @@
 
 Each version below is a release on GitHub (Releases, "v1.8.0" and so on). The newest is also "AD Player (latest)".
 
+## 1.22.0 - 2026-12-04
+- **Play together: joining in one go.** Joining while the others are playing, the phone goes a little ahead of them (by how long loading takes it - longer on mobile data) and starts right as they get there, instead of jumping two or three times and landing behind each time (the echo at the start).
+- Play together: the ping is only sent once it has been measured (the PC's log showed a made-up 150 ms before).
+
 ## 1.21.0 - 2026-12-04
 - **Admin: the Library** (Settings, Admin - for the PC's admins), as the app's own screens:
   - Every movie and show, with search, With AD / Missing AD, Movies / TV, and four orders.

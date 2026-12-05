@@ -2084,8 +2084,11 @@ object Engine {
         var goAt = 0.0; var goJob: Job? = null; var aheadJob: Job? = null; var tickJob: Job? = null
         var aidx: Int? = null; var sidx: Int? = null     // a sound track / subtitles chosen while playing together
         var lastSeek = 0L
+        var seekAt = 0.0            // when it last jumped (how long loading there takes is learnt from it)
     }
     var tg by mutableStateOf<Tg?>(null)
+    /** Seconds this phone takes to be ready after a jump (learnt; a slow connection takes longer). */
+    private var tgSeekCost = 0.5
     var invites by mutableStateOf(listOf<JSONObject>())
     private val seenInvites = mutableSetOf<String>()
     private var tgJob: Job? = null
@@ -2276,9 +2279,10 @@ object Engine {
                 "buf" to if (mBuf()) "1" else "0", "iseq" to t.iseqLoaded.toString(),
                 // which skip this phone has got to, and whether it is still loading there (everyone waits for it)
                 "jseq" to t.jseq.toString(), "ld" to if (!rd || exo.playbackState == Player.STATE_BUFFERING) "1" else "0",
-                "sk" to skips.toString(), "stl" to stalls.toString(),
-                // how long a beat takes there and back here (the PC allows for it when it works out who is behind)
-                "rtt" to String.format(java.util.Locale.US, "%.3f", t.rtt)))
+                "sk" to skips.toString(), "stl" to stalls.toString())
+                // how long a beat takes there and back here (the PC allows for it when it works out who is behind) -
+                // only once it's been measured
+                + (if (t.samples.isNotEmpty()) mapOf("rtt" to String.format(java.util.Locale.US, "%.3f", t.rtt)) else emptyMap()))
             if (tg !== t) return
             tgClock(t, t0, mono(), d.d("srv"))
             tgApply(d, readyBeat = rd)
@@ -2370,6 +2374,11 @@ object Engine {
         // ready, but the PC hasn't answered that yet: it may say to go to where the others are first - nothing is
         // played from here until then (she hasn't heard any of it yet, so nothing is missed)
         if (t.readyIseq != t.iseqLoaded) { if (exo.playWhenReady) exo.pause(); return }
+        if (t.seekAt > 0 && exo.playbackState == Player.STATE_READY) {
+            val c = mono() - t.seekAt
+            if (c in 0.0..30.0) tgSeekCost = (tgSeekCost * 0.6 + c * 0.4).coerceIn(0.2, 6.0)
+            t.seekAt = 0.0
+        }
         val go = tgGoing(t, d) && !t.held
         val target = tgTarget(t, d)
         val diff = mTime() - target
@@ -2377,6 +2386,15 @@ object Engine {
         val js = d.i("jseq")
         if (js != t.jseq) {
             t.jseq = js; t.waitingAhead = false; t.fix = false; tgStopTimers(t); t.lastSeek = 0L
+            if (go && diff < -0.5) {
+                // joining while the others are playing (or back after losing signal): it goes a little ahead of them -
+                // by how long loading takes it there - and waits for them at that spot, so it starts with them in one go
+                val lead = min(8.0, max(1.0 + 6 * t.rtt, tgSeekCost * 1.3 + 0.3 + t.rtt))
+                tgSeekTo(t, target + lead * base); t.waitingAhead = true
+                mRate(base)
+                if (exo.playWhenReady) exo.pause()
+                return
+            }
             // (the room waits while every phone gets there, then all start at the same moment)
             if (abs(diff) > 0.5) tgSeekTo(t, target)
             mRate(base)
@@ -2436,7 +2454,7 @@ object Engine {
     private fun tgSeekTo(t: Tg, pos: Double) {
         val n = SystemClock.elapsedRealtime()
         if (n - t.lastSeek < 1200) return
-        t.lastSeek = n; mSeek(pos)
+        t.lastSeek = n; t.seekAt = mono(); mSeek(pos)
     }
 
     // ---------------------------------------------------------------- headphone delay
