@@ -2,9 +2,6 @@
 
 Each version below is a release on GitHub (Releases, "v1.8.0" and so on). The newest is also "AD Player (latest)".
 
-## 1.25.0 - 2026-12-06
-- **HEVC video as it is.** A phone or TV that plays HEVC (10-bit) with its own hardware asks the PC for such a file's video as it is - nothing is converted on the PC, so it starts sooner and doesn't stall when the PC is busy. The PC only does it when the file fits the quality being used (with room to spare away from home); when the connection is slow and the quality goes down, the video is converted as before. If it doesn't play on a phone, that phone goes back to the converted video by itself, from where it was. Needs the PC's 2.54.0.
-
 ## 1.24.0 - 2026-12-06
 - **Back to the season.** While an episode plays, "Back to <show>, Season <n>" (at the top of Now playing when listening; the phone's Back does the same, also from the video player) opens that season's episodes with the one playing picked out, and it carries on playing. Listening, an episode that finishes or is stopped leaves you on its season's episodes.
 - **Watched.** "Mark as watched" / "Mark as not watched" on episodes and movies in the lists, and on a season for all its episodes. Stopping in the last tenth of an episode or movie (the end credits) marks it watched, as Emby does (the PC's 2.53.0 does this for every player).
