@@ -562,6 +562,7 @@ object Engine {
         var tok = ""; var hasNext = false; var runtime = 0.0; var mbps = 0.0
         var aidx: Int? = null; var sidx: Int = -1                  // the sound track and subtitles it plays with (-1 = no subtitles)
         var adIdx: Int? = null                                      // the AD track's (null: it has none)
+        var hevc = false                                            // the file's own HEVC video, as it is
     }
 
     // ---------------------------------------------------------------- sound track and subtitles (as on the web page)
@@ -769,7 +770,7 @@ object Engine {
             if (vd !== me) return@launchSafe
             if (d.err().isNotEmpty()) { say(d.err()); vd = null; mode = Mode.NONE; return@launchSafe }
             me.tok = d.s("tok"); me.title = d.s("title").ifEmpty { label }; me.hasNext = d.b("has_next")
-            me.runtime = d.d("runtime_ticks") / 1e7; me.mbps = d.d("mbps")
+            me.runtime = d.d("runtime_ticks") / 1e7; me.mbps = d.d("mbps"); me.hevc = d.s("video") == "hevc"
             me.aidx = if (d.has("aidx") && !d.isNull("aidx")) d.optInt("aidx") else null
             me.sidx = if (d.has("sidx") && !d.isNull("sidx")) d.optInt("sidx", -1) else -1
             me.adIdx = if (d.has("ad_index") && !d.isNull("ad_index")) d.optInt("ad_index") else null
@@ -841,8 +842,21 @@ object Engine {
         trk.first?.let { f["aidx"] = it.toString() }
         trk.second?.let { f["sidx"] = it.toString() }
         if (isTv) f["ch"] = "6"                 // a TV: the sound track in 5.1 (passed on to the soundbar, or played here)
+        if (hevcOK()) f["hevc"] = "1"           // an HEVC file's video can come as it is (nothing converted on the PC)
         return Api.post("/api/play/video/prepare", f)
     }
+
+    /** This phone plays HEVC 10-bit with its own hardware (not once it didn't work here). */
+    private val hevcDecoder: Boolean by lazy {
+        runCatching {
+            android.media.MediaCodecList(android.media.MediaCodecList.REGULAR_CODECS).codecInfos.any { ci ->
+                !ci.isEncoder && ci.supportedTypes.any { it.equals("video/hevc", true) } &&
+                    (if (android.os.Build.VERSION.SDK_INT >= 29) ci.isHardwareAccelerated else !ci.name.lowercase().let { it.startsWith("omx.google") || it.startsWith("c2.android") }) &&
+                    ci.getCapabilitiesForType("video/hevc").profileLevels.any { it.profile == android.media.MediaCodecInfo.CodecProfileLevel.HEVCProfileMain10 }
+            }
+        }.getOrDefault(false)
+    }
+    private fun hevcOK() = Prefs.str("no_hevc") != "1" && hevcDecoder
 
     fun qualityLabel(): String {
         val q = qualities.firstOrNull { it.first == quality }?.second ?: "Auto"
@@ -868,7 +882,7 @@ object Engine {
             val d = videoPrepare(v.item, mbps, if (v.tg) (null to null) else (v.aidx to v.sidx))
             if (vd !== v) return@launchSafe
             if (d.err().isNotEmpty()) { say(d.err()); return@launchSafe }
-            v.tok = d.s("tok"); v.mbps = d.d("mbps")
+            v.tok = d.s("tok"); v.mbps = d.d("mbps"); v.hevc = d.s("video") == "hevc"
             stallTimes.clear(); stallSince = 0L
             playUrl(d.s("url"), v.title, "", pos, play, d.s("sub_vtt"))
         }
@@ -907,6 +921,14 @@ object Engine {
             say(if (b.offline) "The downloaded copy of ${b.title} didn't play on this phone - playing it from the PC instead."
                 else "${b.title} didn't play as it is - playing the PC's stereo copy instead.")
             bookStartPhone(b.id, b.title, false, at, online = true)
+            return
+        }
+        // the file's own HEVC video didn't play on this phone: converted from now on (on this phone), from where it was
+        val v = vd
+        if (error.errorCode in 4000..4999 && mode == Mode.VIDEO && v != null && v.hevc && !v.tg) {
+            Prefs.put("no_hevc", "1")
+            v.hevc = false
+            reloadVideo(v.mbps.takeIf { it > 0 } ?: videoMbps())
             return
         }
         val net = error.errorCode in 2000..2999 || error.errorCode == PlaybackException.ERROR_CODE_BEHIND_LIVE_WINDOW
