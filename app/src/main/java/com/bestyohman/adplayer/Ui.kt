@@ -257,9 +257,25 @@ fun MainScreen(act: MainActivity) {
     val fs = Engine.fullscreen && Engine.vd != null
     LaunchedEffect(fs) { act.setFullscreen(fs) }
     InviteDialog(); PairDialog()
-    BackHandler(enabled = fs || Engine.stack.size > 1 || (Engine.browse && playing)) {
+    // the episode playing: its show and season (Back, "Back to ..."), and where it leaves you once it ends
+    val nowId = if (playing) Engine.playingItemId() else null
+    LaunchedEffect(nowId) { if (nowId != null) Engine.npEpSync(nowId) else if (!playing) Engine.npEpSync(null) }
+    var wasPlaying by remember { mutableStateOf(false) }
+    LaunchedEffect(playing) {
+        if (wasPlaying && !playing) {
+            val e = Engine.npLast
+            if (e != null && !Engine.watchUI) {
+                kotlinx.coroutines.delay(1500)
+                if (!Engine.status().playing && Engine.tg == null && System.currentTimeMillis() > Engine.npGoing) { Engine.npLast = null; Engine.seasonGo(e) }
+            }
+        }
+        wasPlaying = playing
+    }
+    val grid = androidx.compose.foundation.lazy.grid.rememberLazyGridState()
+    BackHandler(enabled = fs || Engine.stack.size > 1 || (Engine.browse && playing) || (playing && !Engine.browse && Engine.npEp != null)) {
         when {
             fs -> Engine.fullscreen = false
+            playing && !Engine.browse && Engine.npEp != null -> Engine.seasonGo(Engine.npEp!!)
             Engine.stack.size > 1 -> Engine.back()
             else -> Engine.browse = false
         }
@@ -271,8 +287,18 @@ fun MainScreen(act: MainActivity) {
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val cols = if (maxWidth < 600.dp) 6 else 12
         val landSpan = if (cols == 6) 3 else 4
+        // the row asked for (the episode that was playing): brought into view; the row itself takes the focus
+        val showInv = Engine.invites.isNotEmpty() && Engine.tg == null
+        LaunchedEffect(Engine.focusId, Engine.items) {
+            val l = Engine.items ?: return@LaunchedEffect
+            val i = l.indexOfFirst { it.id == Engine.focusId }
+            if (Engine.focusId.isEmpty() || i < 0 || (playing && !Engine.browse)) return@LaunchedEffect
+            val before = 1 + (if (showInv) 1 else 0) + (if (playing) 1 else 0) + 3   // title, invites, mini bar, where, find, the list's heading
+            runCatching { grid.scrollToItem(before + i) }
+        }
         LazyVerticalGrid(
             columns = GridCells.Fixed(cols),
+            state = grid,
             modifier = Modifier.fillMaxSize().safeDrawingPadding(),
             contentPadding = PaddingValues(12.dp),
             horizontalArrangement = Arrangement.spacedBy(10.dp),
@@ -535,6 +561,7 @@ fun NowPlaying() {
     var sleepOpen by remember { mutableStateOf(false) }
     Section {
         Heading("Now playing")
+        Engine.npEp?.let { e -> OutlinedButton(onClick = { Engine.seasonGo(e) }, modifier = Modifier.fillMaxWidth()) { Text(e.backLabel) } }
         PlayStateLine(st.paused, color = MaterialTheme.colorScheme.onSurfaceVariant)
         if (st.video && Engine.vd != null) VideoView(Modifier.fillMaxWidth().aspectRatio(16f / 9f).clip(RoundedCornerShape(8.dp)))
         Text(st.text, Modifier.padding(vertical = 8.dp))
@@ -593,6 +620,8 @@ fun NowPlaying() {
             OutlinedButton(onClick = { Engine.fullscreen = true }, modifier = Modifier.fillMaxWidth()) { Text("Full screen") }
             QualityButton()
         }
+        if (Engine.tg == null && Engine.isPhone && (Engine.vd != null || Engine.loc != null || Engine.bk != null))
+            OutlinedButton(onClick = { Engine.npTogether() }, modifier = Modifier.fillMaxWidth()) { Text("Play together") }
         OutlinedButton(onClick = { Engine.browse = true }, modifier = Modifier.fillMaxWidth()) { Text("Find something else") }
     }
 }
@@ -902,10 +931,20 @@ private fun RequestButton(item: Item) {
 }
 
 @Composable
-private fun RowButton(text: String, onClick: () -> Unit) {
-    Button(onClick = onClick, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(10.dp)) {
+private fun RowButton(text: String, modifier: Modifier = Modifier, onClick: () -> Unit) {
+    Button(onClick = onClick, modifier = modifier.fillMaxWidth(), shape = RoundedCornerShape(10.dp)) {
         Text(text, Modifier.fillMaxWidth(), textAlign = TextAlign.Start)
     }
+}
+
+/** Watched / not watched, kept in Emby (a season: every episode in it). */
+@Composable
+private fun WatchButton(item: Item, season: Boolean = false) {
+    val pl = W.isPlayed(item)
+    OutlinedButton(
+        onClick = { W.markPlayed(item, !pl) },
+        modifier = Modifier.semantics { contentDescription = "Mark ${item.label}" + (if (season) ", every episode," else "") + (if (pl) " as not watched" else " as watched") }
+    ) { Text(if (pl) "Mark as not watched" else "Mark as watched") }
 }
 
 /** The plain list - for people who only listen, for audiobooks and for requests. */
@@ -967,15 +1006,21 @@ private fun SimpleRow(item: Item, v: Engine.View) {
                     if (item.hasAd == false) RequestButton(item)
                 }
             }
-            "Season" -> RowButton(item.label + (if (item.count > 0) ", ${item.count} episodes" else "") + (if (item.played) ", watched" else "")) {
-                Engine.push(Engine.View("episodes", item.id, v.title.removeSuffix(" seasons") + ", " + item.label))
+            "Season" -> {
+                RowButton(item.label + (if (item.count > 0) ", ${item.count} episodes" else "") + (if (W.isPlayed(item)) ", watched" else "")) {
+                    Engine.push(Engine.View("episodes", item.id, v.title.removeSuffix(" seasons") + ", " + item.label))
+                }
+                WatchButton(item, season = true)
             }
             else -> {
                 val p = mutableListOf(item.label)
                 if (item.length.isNotEmpty()) p.add(item.length)
-                if (item.resume.isNotEmpty()) p.add("resumes at ${item.resume}") else if (item.played) p.add("watched")
+                if (item.resume.isNotEmpty() && !W.isPlayed(item)) p.add("resumes at ${item.resume}") else if (W.isPlayed(item)) p.add("watched")
                 if (item.hasAd == false) p.add("no audio description")
-                RowButton(p.joinToString(", ")) { Engine.start(item, item.resume.isNotEmpty()) }
+                val fr = remember { androidx.compose.ui.focus.FocusRequester() }
+                val want = Engine.focusId == item.id
+                LaunchedEffect(want) { if (want) { kotlinx.coroutines.delay(400); runCatching { fr.requestFocus() }; Engine.focusId = "" } }
+                RowButton(p.joinToString(", "), Modifier.focusRequester(fr)) { Engine.start(item, item.resume.isNotEmpty()) }
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     OutlinedButton(
                         onClick = { Engine.start(item, item.resume.isNotEmpty(), together = true) },
@@ -985,6 +1030,7 @@ private fun SimpleRow(item: Item, v: Engine.View) {
                         onClick = { Engine.start(item, false) },
                         modifier = Modifier.semantics { contentDescription = "Start ${item.label} from the beginning" }
                     ) { Text("Start over") }
+                    if (item.type == "Movie" || item.type == "Episode") WatchButton(item)
                     if (item.type == "Movie") FavButton(item)
                     if (item.hasAd == false) RequestButton(item)
                     if (item.type == "Movie" || item.type == "Episode") DownloadButton(item)

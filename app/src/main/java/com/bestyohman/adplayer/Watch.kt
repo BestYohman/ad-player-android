@@ -194,7 +194,16 @@ object W {
 
     fun go(p: Page) { stack.add(p) }
     fun back(): Boolean {
-        if (player) { player = false; return true }
+        if (player) {
+            player = false
+            // an episode: its show's page, on that episode's season (what plays carries on in the small player)
+            Engine.npEp?.let { e ->
+                Prefs.put("season_${e.seriesId}", e.seasonId)
+                val pg = Page("item", e.seriesId, e.series, "Series")
+                if (stack.lastOrNull() != pg) go(pg)
+            }
+            return true
+        }
         if (stack.size > 1) { lists.remove(stack.last()); grids.remove(stack.last()); stack.removeAt(stack.lastIndex); return true }
         if (tab != "home") { openTab("home"); return true }
         return false
@@ -281,6 +290,8 @@ fun WatchApp(act: MainActivity) {
         val vd = Engine.vd
         val bk = Engine.bk
         val loc = Engine.loc
+        val nowId = Engine.playingItemId()
+        LaunchedEffect(nowId) { Engine.npEpSync(nowId) }
         LaunchedEffect(vd) { if (vd != null) W.player = true }
         LaunchedEffect(bk) { if (bk != null) W.player = true }
         LaunchedEffect(loc) { if (loc != null) W.player = true }

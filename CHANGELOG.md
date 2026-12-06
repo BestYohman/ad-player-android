@@ -2,6 +2,12 @@
 
 Each version below is a release on GitHub (Releases, "v1.8.0" and so on). The newest is also "AD Player (latest)".
 
+## 1.24.0 - 2026-12-06
+- **Back to the season.** While an episode plays, "Back to <show>, Season <n>" (at the top of Now playing when listening; the phone's Back does the same, also from the video player) opens that season's episodes with the one playing picked out, and it carries on playing. Listening, an episode that finishes or is stopped leaves you on its season's episodes.
+- **Watched.** "Mark as watched" / "Mark as not watched" on episodes and movies in the lists, and on a season for all its episodes. Stopping in the last tenth of an episode or movie (the end credits) marks it watched, as Emby does (the PC's 2.53.0 does this for every player).
+- **Play together while playing.** "Play together" on the playing screen (and in the video player) while you play alone on the phone: it carries on from where you are and asks who to invite.
+- Needs the PC's 2.53.0.
+
 ## 1.23.1 - 2026-12-05
 - Played from a phone on a TV: it plays as the person who sent it, not as whoever is signed in on the TV - the place, watched, the next episode and "Continue watching" are that person's, and the TV's own person's account isn't touched (their phone isn't told the TV is playing either). Once it's stopped, or the TV's person starts something themselves, it's theirs again. Needs the PC's 2.50.1.
 
