@@ -435,6 +435,61 @@ object Engine {
         }
     }
 
+    // ---------------------------------------------------------------- the episode playing: its season
+    /** The show and season of the episode playing (for "Back to ..." and where a finished one leaves you). */
+    data class EpInfo(val id: String, val seriesId: String, val seasonId: String, val series: String, val season: String) {
+        val backLabel get() = "Back to " + (if (series.isNotEmpty()) "$series, " else "") + season
+    }
+    var npEp by mutableStateOf<EpInfo?>(null)
+    var npLast: EpInfo? = null
+    /** Until when something new is being started (a stop then isn't the episode ending). */
+    var npGoing = 0L
+    private var npEpFor = ""
+    /** The row to put the screen reader on once its list is shown. */
+    var focusId by mutableStateOf("")
+
+    fun playingItemId(): String? = vd?.item ?: loc?.item ?: tvStatus?.takeIf { !isPhone && it.b("playing") }?.s("item_id")?.ifEmpty { null }
+
+    fun npEpSync(id: String?) {
+        if (id == null) { npEp = null; npEpFor = ""; return }
+        if (id == npEpFor) return
+        npEpFor = id; npEp = null
+        launchSafe {
+            val d = Api.get("/api/play/info?id=${enc(id)}")
+            if (npEpFor != id) return@launchSafe
+            if (d.err().isNotEmpty() || d.s("type") != "Episode" || d.s("season_id").isEmpty() || d.s("series_id").isEmpty()) { npLast = null; return@launchSafe }
+            val se = d.optInt("se", -1)
+            val e = EpInfo(id, d.s("series_id"), d.s("season_id"), d.s("series_name"), d.s("season_name").ifEmpty { if (se >= 0) "Season $se" else "the season" })
+            npEp = e; npLast = e
+        }
+    }
+
+    /** That season's episodes (under the show's seasons), the episode picked out; what plays carries on. */
+    fun seasonGo(e: EpInfo) {
+        stack.clear()
+        stack.add(View("seasons", e.seriesId, e.series.ifEmpty { "The show" } + " seasons"))
+        stack.add(View("episodes", e.seasonId, (if (e.series.isNotEmpty()) "${e.series}, " else "") + e.season))
+        focusId = e.id
+        browse = true
+        load(false)
+    }
+
+    private fun npStarting() { npLast = null; npGoing = System.currentTimeMillis() + 3000 }
+
+    /** Playing alone on this phone: play together from where it is now. */
+    fun npTogether() {
+        if (tg != null) return
+        val pos = exo.currentPosition / 1000.0
+        val v = vd; val l = loc; val b = bk
+        fun cur(id: String, label: String) = Item(JSONObject().put("id", id).put("label", label).put("resume_ticks", (pos * 1e7).toLong()))
+        when {
+            v != null -> tgStartVideo(cur(v.item, v.title), true)
+            l != null -> tgStartVideo(cur(l.item, l.title), true)
+            b != null -> tgStartBook(b.id, b.title, false, bookPos())
+            else -> say("Nothing is playing on this phone.")
+        }
+    }
+
     // a show's page: its seasons, then the episodes of the chosen one
     var seasons by mutableStateOf(listOf<Item>())
     var seasonIdx by mutableStateOf(-1)
@@ -564,6 +619,7 @@ object Engine {
     private var lastSave = 0L
 
     fun start(it: Item, resume: Boolean, together: Boolean = false) {
+        npStarting()
         browse = false
         Api.asPass = ""                 // (her own choice on this TV: played as whoever is signed in here)
         if (together) { phoneForTogether(); tgStartVideo(it, resume); return }
@@ -2116,6 +2172,7 @@ object Engine {
     private fun tgMode() = if (videoOK && dev != "__local") "video" else "audio"
 
     private fun tgStartVideo(it: Item, resume: Boolean) {
+        npStarting()
         if (tg != null) tgLeave(true)
         stopPhone(true)
         say("Starting ${it.label} to play together…")
@@ -2131,6 +2188,7 @@ object Engine {
     }
 
     private fun tgStartBook(id: String, label: String, resume: Boolean, at: Double?) {
+        npStarting()
         if (tg != null) tgLeave(true)
         stopPhone(true)
         say("Starting $label to listen together…")
@@ -2149,6 +2207,7 @@ object Engine {
     }
 
     fun tgJoin(room: String) {
+        npStarting()
         Api.asPass = ""
         val m = tgMode()
         if (!isPhone) pickDevice(if (m == "video" && devices.any { it.id == "__video" }) "__video" else "__local")

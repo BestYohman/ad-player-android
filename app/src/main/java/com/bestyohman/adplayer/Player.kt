@@ -308,6 +308,7 @@ private fun Controls(v: Engine.Vid, info: Item?, act: MainActivity, touch: () ->
                 Btn(Ic.Chart, "Stats for nerds") { stats(); touch() }
                 if (Engine.tg != null) Btn(Ic.Group, "Invite people") { Engine.inviteOpen(); touch() }
                 else if (Engine.isTv) Btn(Ic.Group, "Play together") { Engine.tgTakeAlong(); touch() }
+                else Btn(Ic.Group, "Play together") { Engine.npTogether(); touch() }
                 if (land) { Spacer(Modifier.weight(1f)); Tabs(info, ep, openSheet) }
             }
             if (!land) Row(Modifier.fillMaxWidth().padding(top = 8.dp, bottom = 6.dp), horizontalArrangement = Arrangement.spacedBy(26.dp)) {
@@ -395,6 +396,7 @@ private fun WebControls(v: Engine.Vid, info: Item?, act: MainActivity, touch: ()
                 NamedBtn(Ic.Chart, "Stats for nerds") { stats(); touch() }
                 if (Engine.tg != null) NamedBtn(Ic.Group, "Invite people") { Engine.inviteOpen(); touch() }
                 else if (Engine.isTv) NamedBtn(Ic.Group, "Play together") { Engine.tgTakeAlong(); touch() }
+                else NamedBtn(Ic.Group, "Play together") { Engine.npTogether(); touch() }
                 if (info?.j?.optJSONArray("chapters").objs().isNotEmpty()) NamedBtn(Ic.ListIc, "Chapters") { openSheet("chapters") }
                 if (ep) NamedBtn(Ic.Next, "Up next") { openSheet("next") }
             }
