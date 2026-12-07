@@ -604,7 +604,29 @@ object Engine {
             delay(1500); refreshTv()
         }
     }
-    data class Ch(val start: Double, val end: Double, val title: String)
+    /** A book's part: a chapter (num, out of "of") or the opening / end credits (no number). "known": the PC said
+     *  which (an older one numbers every part). */
+    data class Ch(val start: Double, val end: Double, val title: String, val num: Int? = null, val of: Int = 0, val known: Boolean = false) {
+        companion object {
+            fun of(o: JSONObject) = Ch(o.d("start"), o.d("end"), o.s("title"),
+                if (o.has("num") && !o.isNull("num")) o.optInt("num") else null, o.optInt("of", 0), o.has("num") || o.optBoolean("credits"))
+        }
+    }
+
+    /** "Chapter 3 of 20" (or "Opening credits", with no number). */
+    fun chShort(ch: List<Ch>, i: Int): String {
+        val c = ch.getOrNull(i) ?: return ""
+        if (!c.known) return "Chapter ${i + 1} of ${ch.size}"
+        return if (c.num == null) c.title else "Chapter ${c.num} of ${c.of}"
+    }
+
+    /** As said: "Chapter 3 of 20: The Title." - "Opening credits." */
+    fun chName(ch: List<Ch>, i: Int): String {
+        val c = ch.getOrNull(i) ?: return ""
+        if (c.known && c.num == null) return "${c.title}."
+        val short = chShort(ch, i)
+        return if (Regex("^chapter\\s+\\d+$", RegexOption.IGNORE_CASE).matches(c.title.trim())) "$short." else "$short: ${c.title}."
+    }
     data class Tr(val start: Double, val duration: Double, val url: String)
     class Bk(val id: String, var title: String, val tg: Boolean) {
         var author = ""; var duration = 0.0; var chapters = listOf<Ch>(); var tracks = listOf<Tr>(); var ready = false
@@ -1092,7 +1114,7 @@ object Engine {
             val b = bk
             if (b != null && b.ready && b.id == id && at != null) {
                 bookSeek(at); exo.play()
-                val i = chapterAt(at); say(if (i >= 0) "Chapter ${i + 1}: ${b.chapters[i].title}." else "Playing from ${fmtTime(at)}.")
+                val i = chapterAt(at); say(if (i >= 0) chName(b.chapters, i) else "Playing from ${fmtTime(at)}.")
                 return
             }
             bookStartPhone(id, label, resume, at)
@@ -1133,12 +1155,12 @@ object Engine {
             if (off != null) {
                 me.title = off.title; me.author = off.author; me.duration = off.duration
                 me.chapters = (try { org.json.JSONArray(off.chapters) } catch (e: Exception) { null }).objs()
-                    .map { Ch(it.d("start"), it.d("end"), it.s("title")) }
+                    .map { Ch.of(it) }
                 me.tracks = off.partList.map { Tr(it.d("start"), it.d("duration"), Uri.fromFile(java.io.File(it.s("file"))).toString()) }
                 art = Uri.fromFile(java.io.File(off.file, "cover.jpg"))
             } else {
                 me.title = b!!.s("title"); me.author = b.s("author"); me.duration = b.d("duration")
-                me.chapters = b.optJSONArray("chapters").objs().map { Ch(it.d("start"), it.d("end"), it.s("title")) }
+                me.chapters = b.optJSONArray("chapters").objs().map { Ch.of(it) }
                 // the book in pieces (each part, or 10 minutes of a long file): fetched one at a time onto the phone
                 val segs = b.optJSONArray("segs").objs().ifEmpty { b.optJSONArray("tracks").objs() }
                 me.tracks = segs.map { Tr(it.d("start"), it.d("duration"), it.s("url")) }
@@ -1508,7 +1530,7 @@ object Engine {
                     val pos = bookPos(); var i = chapterAt(pos)
                     if (c == "next") { if (i + 1 >= ch.size) { say("This is the last chapter."); return }; i++ }
                     else { if (i < 0) i = 0 else if (pos - ch[i].start < 5 && i > 0) i-- }
-                    bookSeek(ch[i].start); say("Chapter ${i + 1} of ${ch.size}: ${ch[i].title}.")
+                    bookSeek(ch[i].start); say(chName(ch, i))
                     scope.launch { delay(1500); savePlace() }
                 } else if (c == "next") {
                     val item = loc?.item ?: vd?.item ?: return
@@ -1655,7 +1677,7 @@ object Engine {
         if (cst !== me) return@launchSafe
         if (b.err().isNotEmpty()) { say(b.err()); cst = null; refreshTv(); return@launchSafe }
         me.title = b.s("title").ifEmpty { label }; me.author = b.s("author"); me.duration = b.d("duration"); me.cover = b.s("cover")
-        me.chapters = b.optJSONArray("chapters").objs().map { Ch(it.d("start"), it.d("end"), it.s("title")) }
+        me.chapters = b.optJSONArray("chapters").objs().map { Ch.of(it) }
         me.tracks = b.optJSONArray("tracks").objs()
         if (me.tracks.isEmpty()) { say("That book has no audio."); cst = null; return@launchSafe }
         var pos = at ?: if (resume && !b.b("finished")) max(0.0, b.d("position") - 2) else 0.0
@@ -1751,7 +1773,7 @@ object Engine {
         if (me.kind == "book") {
             val i = castChapter(pos)
             var t = (if (paused) "Paused" else "Playing") + " on $name: ${me.title}" + (if (me.author.isNotEmpty()) " by ${me.author}" else "") + "."
-            if (i >= 0) t += " Chapter ${i + 1} of ${me.chapters.size}: ${me.chapters[i].title}."
+            if (i >= 0) t += " " + chName(me.chapters, i)
             t += " ${fmtTime(pos)} of ${fmtTime(me.duration)}."
             j.put("book", true).put("book_id", me.item).put("pos_ticks", (pos * 1e7).toLong()).put("text", t)
                 .put("has_next", me.chapters.isNotEmpty() && i < me.chapters.size - 1).put("has_prev", me.chapters.isNotEmpty())
@@ -1788,7 +1810,7 @@ object Engine {
                     val pos = castPos(); var i = castChapter(pos)
                     if (c == "next") { if (i + 1 >= ch.size) { say("This is the last chapter."); return }; i++ }
                     else { if (i < 0) i = 0 else if (pos - ch[i].start < 5 && i > 0) i-- }
-                    castBookSeek(ch[i].start); say("Chapter ${i + 1} of ${ch.size}: ${ch[i].title}.")
+                    castBookSeek(ch[i].start); say(chName(ch, i))
                 } else if (c == "next") {
                     castSave(false)
                     val nx = Api.get("/api/play/listen/next?kind=video&item=${enc(me.item)}").optJSONObject("item")
@@ -1902,7 +1924,7 @@ object Engine {
         say("Getting $label ready for ${tv.name}…")
         val d = pdPrepare(me, at, resume) ?: run { if (pd === me) pd = null; refreshTv(); return@launchSafe }
         me.title = d.s("title").ifEmpty { label }; me.author = d.s("author"); me.runtime = d.d("duration")
-        me.chapters = d.optJSONArray("chapters").objs().map { Ch(it.d("start"), it.d("end"), it.s("title")) }
+        me.chapters = d.optJSONArray("chapters").objs().map { Ch.of(it) }
         me.hasNext = me.chapters.size > 1
         me.switching = true
         if (!pdSend(me, d)) { refreshTv(); return@launchSafe }
@@ -2008,7 +2030,7 @@ object Engine {
             var i = -1
             for ((n, c) in me.chapters.withIndex()) { if (c.start <= pos + 0.5) i = n else break }
             var t = (if (paused) "Paused" else "Playing") + " on ${me.tv.name}: ${me.title}" + (if (me.author.isNotEmpty()) " by ${me.author}" else "") + "."
-            if (i >= 0) t += " Chapter ${i + 1} of ${me.chapters.size}: ${me.chapters[i].title}."
+            if (i >= 0) t += " " + chName(me.chapters, i)
             t += " ${fmtTime(pos)} of ${fmtTime(me.runtime)}."
             j.put("book", true).put("book_id", me.item).put("pos_ticks", (pos * 1e7).toLong()).put("text", t)
                 .put("has_next", me.chapters.isNotEmpty() && i < me.chapters.size - 1).put("has_prev", me.chapters.isNotEmpty())
@@ -2065,7 +2087,7 @@ object Engine {
                     for ((n, x) in ch.withIndex()) { if (x.start <= pos + 0.5) i = n else break }
                     if (c == "next") { if (i + 1 >= ch.size) { say("This is the last chapter."); return }; i++ }
                     else { if (i < 0) i = 0 else if (pos - ch[i].start < 5 && i > 0) i-- }
-                    say("Chapter ${i + 1} of ${ch.size}: ${ch[i].title}.")
+                    say(chName(ch, i))
                     pdSeek(ch[i].start); pdSave(me, false, ch[i].start)
                 } else if (c == "next") {
                     pdSave(me, false, pos)
@@ -2122,7 +2144,7 @@ object Engine {
                 if (!b.ready) return St(true, false, "Getting ${b.title} ready…", book = true, bookId = b.id, title = b.title)
                 val pos = bookPos(); val i = chapterAt(pos)
                 var s = (if (exo.playWhenReady) "Playing" else "Paused") + " on this phone: ${b.title}" + (if (b.author.isNotEmpty()) " by ${b.author}" else "") + "."
-                if (i >= 0) s += " Chapter ${i + 1} of ${b.chapters.size}: ${b.chapters[i].title}."
+                if (i >= 0) s += " " + chName(b.chapters, i)
                 s += " ${fmtTime(pos)} of ${fmtTime(b.duration)}."
                 val sp = exo.playbackParameters.speed
                 if (sp != 1f) s += " Speed $sp times."
@@ -2678,7 +2700,7 @@ object Engine {
             var i = chapterAt(now)
             if (c == "next") { if (i + 1 >= ch.size) { say("This is the last chapter."); return }; i++ }
             else { if (i < 0) i = 0 else if (now - ch[i].start < 5 && i > 0) i-- }
-            tgControl("seek", mapOf("pos" to ch[i].start.toString()), "Chapter ${i + 1} of ${ch.size}: ${ch[i].title}.")
+            tgControl("seek", mapOf("pos" to ch[i].start.toString()), chName(ch, i))
             return
         }
         if (c == "next") tgControl("next")
@@ -2771,7 +2793,7 @@ object Engine {
         val ch = if (t.kind == "book" && bk?.ready == true && bk?.chapters?.isNotEmpty() == true) chapterAt(pos) else -1
         var text = (if (others.isNotEmpty()) "Together with $names" else "Playing together") + ": ${d.s("title")}. $state ${fmtTime(pos)}" +
             (if (d.d("runtime") > 0) " of ${fmtTime(d.d("runtime"))}" else "") + "."
-        if (ch >= 0) text += " Chapter ${ch + 1} of ${bk!!.chapters.size}: ${bk!!.chapters[ch].title}."
+        if (ch >= 0) text += " " + chName(bk!!.chapters, ch)
         if (ready && t.kind != "book") text += " " + when {
             t.role == "video" -> "You have the video."
             loc?.hasAd == false -> "You hear the soundtrack."

@@ -156,7 +156,7 @@ fun AudioScreen(act: MainActivity) {
                         }
                         Row(Modifier.fillMaxWidth().padding(top = 6.dp)) {
                             Text(clock(inSeg), color = ESub, fontSize = 17.sp)
-                            Text(when { ci >= 0 -> "Chapter ${ci + 1} of ${chs.size}"; book -> "${clock(total - pos)} left"; else -> "" },
+                            Text(when { ci >= 0 -> Engine.chShort(chs, ci); book -> "${clock(total - pos)} left"; else -> "" },
                                 color = ESub, fontSize = 16.sp, textAlign = TextAlign.Center, modifier = Modifier.weight(1f))
                             Text("-" + clock(segLen - inSeg), color = ESub, fontSize = 17.sp)
                         }
@@ -246,7 +246,7 @@ fun AudioScreen(act: MainActivity) {
                 Text(clock(inSeg), color = ESub, fontSize = 16.sp)
                 Text(
                     when {
-                        ci >= 0 -> "Chapter ${ci + 1} of ${chs.size}"
+                        ci >= 0 -> Engine.chShort(chs, ci)
                         book -> "${clock(total - pos)} left"
                         else -> ""
                     }, color = ESub, fontSize = 15.sp, textAlign = TextAlign.Center, modifier = Modifier.weight(1f)
