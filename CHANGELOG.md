@@ -2,6 +2,9 @@
 
 Each version below is a release on GitHub (Releases, "v1.8.0" and so on). The newest is also "AD Player (latest)".
 
+## 1.25.1 - 2026-12-06
+- Audiobook chapters: the chapter lists you look at (on the book's page and while it plays) number the chapters by their own number too - the opening and end credits have no number, so "Chapter One" is 1.
+
 ## 1.25.0 - 2026-12-06
 - **Audiobook chapters.** The opening and end credits aren't counted as chapters any more: the book's first real chapter is Chapter 1, and the credits are said by name ("Opening credits") - on the playing screen, in the chapter list, on the lock screen and in Android Auto. Needs the PC's 2.55.0 (with an older PC it numbers every part, as before).
 

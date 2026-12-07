@@ -301,7 +301,8 @@ fun AudioScreen(act: MainActivity) {
                             .background(if (i == ci) Color(0x2252B54B) else Color.Transparent).padding(horizontal = 20.dp, vertical = 14.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Text("${i + 1}", color = if (i == ci) EGreen else ESub, fontSize = 15.sp, modifier = Modifier.widthIn(min = 34.dp))
+                        // (the chapter's own number - none for the opening / end credits)
+                        Text(if (c.known) (c.num?.toString() ?: "") else "${i + 1}", color = if (i == ci) EGreen else ESub, fontSize = 15.sp, modifier = Modifier.widthIn(min = 34.dp))
                         Text(c.title, color = if (i == ci) EGreen else EFg, fontSize = 17.sp, modifier = Modifier.weight(1f), maxLines = 2, overflow = TextOverflow.Ellipsis)
                         Text(clock(c.start), color = ESub, fontSize = 14.sp)
                     }
