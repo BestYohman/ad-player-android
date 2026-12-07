@@ -965,7 +965,12 @@ private fun SimpleRow(item: Item, v: Engine.View) {
             }
             "Chapter" -> {
                 val n = (item.id.substringAfter("|").toIntOrNull() ?: 0) + 1
-                val lab = if (Regex("^(chapter|part)\\b", RegexOption.IGNORE_CASE).containsMatchIn(item.label)) item.label else "Chapter $n: ${item.label}"
+                val num = if (item.j.has("num") && !item.j.isNull("num")) item.j.optInt("num") else null
+                val lab = when {
+                    item.j.has("num") && num == null -> item.label                     // the credits: by name, no number
+                    Regex("^(chapter|part)\\b", RegexOption.IGNORE_CASE).containsMatchIn(item.label) -> item.label
+                    else -> "Chapter ${num ?: n}: ${item.label}"
+                }
                 RowButton("$lab, starts at ${item.at}") { Engine.openItem(item) }
             }
             "Book" -> {

@@ -202,7 +202,10 @@ class SessionPlayer(p: Player) : ForwardingPlayer(p) {
         val c = chap() ?: return base
         val b = Engine.bk ?: return base
         val name = c.title.trim()
+        val chs = b.chapters
+        val known = chs.getOrNull(c.i)?.known == true
         val chapter = when {
+            known -> Engine.chName(chs, c.i).removeSuffix(".")
             name.isEmpty() -> "Chapter ${c.i + 1} of ${c.n}"
             Regex("^(chapter|ch\\.?|part)\\s*\\d+", RegexOption.IGNORE_CASE).containsMatchIn(name) -> "$name (${c.i + 1} of ${c.n})"
             else -> "Chapter ${c.i + 1} of ${c.n}: $name"

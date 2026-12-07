@@ -2,6 +2,9 @@
 
 Each version below is a release on GitHub (Releases, "v1.8.0" and so on). The newest is also "AD Player (latest)".
 
+## 1.25.0 - 2026-12-06
+- **Audiobook chapters.** The opening and end credits aren't counted as chapters any more: the book's first real chapter is Chapter 1, and the credits are said by name ("Opening credits") - on the playing screen, in the chapter list, on the lock screen and in Android Auto. Needs the PC's 2.55.0 (with an older PC it numbers every part, as before).
+
 ## 1.24.0 - 2026-12-06
 - **Back to the season.** While an episode plays, "Back to <show>, Season <n>" (at the top of Now playing when listening; the phone's Back does the same, also from the video player) opens that season's episodes with the one playing picked out, and it carries on playing. Listening, an episode that finishes or is stopped leaves you on its season's episodes.
 - **Watched.** "Mark as watched" / "Mark as not watched" on episodes and movies in the lists, and on a season for all its episodes. Stopping in the last tenth of an episode or movie (the end credits) marks it watched, as Emby does (the PC's 2.53.0 does this for every player).
