@@ -360,7 +360,7 @@ object Engine {
     }
 
     // ---------------------------------------------------------------- lists
-    data class View(val kind: String, val parent: String = "", val title: String = "", val q: String = "", val item: Item? = null)
+    data class View(val kind: String, val parent: String = "", val title: String = "", val q: String = "", val item: Item? = null, val nav: Boolean = false)
 
     var what by mutableStateOf(Prefs.what)
     val stack = mutableStateListOf<View>()
@@ -387,9 +387,16 @@ object Engine {
 
     fun openList(kind: String, parent: String = "", title: String? = null, q: String = "", quiet: Boolean = false) {
         stack.clear()
-        stack.add(View(kind, parent, title ?: TITLES[kind] ?: "", q))
+        stack.add(View(kind, parent, title ?: TITLES[kind] ?: "", q, nav = !quiet))
         load(!quiet)
     }
+
+    /** With no vision, a list she opened is a screen of its own (as on the iPhone): Play on, the lists and You step
+     *  aside, Back comes first. What's in progress, which opens by itself, stays part of Home. */
+    val ownScreen: Boolean get() = !watchUI && (stack.size > 1 || stack.firstOrNull()?.nav == true)
+
+    /** Back to Home: what's in progress for the kind picked. */
+    fun home() = openList(if (what == "books") "books_continue" else "continue_$what", quiet = true)
 
     fun push(v: View) { stack.add(v); load(true) }
 

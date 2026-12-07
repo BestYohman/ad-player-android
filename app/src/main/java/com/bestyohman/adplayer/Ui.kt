@@ -70,6 +70,8 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.CustomAccessibilityAction
+import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
@@ -272,11 +274,13 @@ fun MainScreen(act: MainActivity) {
         wasPlaying = playing
     }
     val grid = androidx.compose.foundation.lazy.grid.rememberLazyGridState()
-    BackHandler(enabled = fs || Engine.stack.size > 1 || (Engine.browse && playing) || (playing && !Engine.browse && Engine.npEp != null)) {
+    val own = Engine.ownScreen && !(playing && !Engine.browse)
+    BackHandler(enabled = fs || Engine.stack.size > 1 || own || (Engine.browse && playing) || (playing && !Engine.browse && Engine.npEp != null)) {
         when {
             fs -> Engine.fullscreen = false
             playing && !Engine.browse && Engine.npEp != null -> Engine.seasonGo(Engine.npEp!!)
             Engine.stack.size > 1 -> Engine.back()
+            own -> Engine.home()
             else -> Engine.browse = false
         }
     }
@@ -293,7 +297,7 @@ fun MainScreen(act: MainActivity) {
             val l = Engine.items ?: return@LaunchedEffect
             val i = l.indexOfFirst { it.id == Engine.focusId }
             if (Engine.focusId.isEmpty() || i < 0 || (playing && !Engine.browse)) return@LaunchedEffect
-            val before = 1 + (if (showInv) 1 else 0) + (if (playing) 1 else 0) + 3   // title, invites, mini bar, where, find, the list's heading
+            val before = 1 + (if (showInv) 1 else 0) + (if (playing) 1 else 0) + (if (own) 1 else 3)   // title, invites, mini bar, where, find, the list's heading
             runCatching { grid.scrollToItem(before + i) }
         }
         LazyVerticalGrid(
@@ -319,10 +323,9 @@ fun MainScreen(act: MainActivity) {
                 full { NowPlaying() }
             } else {
                 if (playing) full { MiniBar() }
-                full { WhereSection() }
-                full { FindSection() }
+                if (!own) { full { WhereSection() }; full { FindSection() } }
                 listSection(landSpan)
-                full { AccountSection() }
+                if (!own) full { AccountSection() }
             }
         }
     }
@@ -646,8 +649,12 @@ private fun LazyGridScope.listSection(landSpan: Int) {
     val list = Engine.items
     full {
         Column {
+            val own = Engine.ownScreen
+            if (own) OutlinedButton(onClick = { if (!Engine.back()) Engine.home() }) {
+                Text(if (Engine.stack.size > 1) "Back to ${Engine.stack[Engine.stack.size - 2].title}" else "Back to Home")
+            }
             Heading(v.title + if (v.kind != "detail" && list != null && list.isNotEmpty()) " (${list.size})" else "")
-            if (Engine.stack.size > 1) OutlinedButton(onClick = { Engine.back() }) { Text("Back to ${Engine.stack[Engine.stack.size - 2].title}") }
+            if (!own && Engine.stack.size > 1) OutlinedButton(onClick = { Engine.back() }) { Text("Back to ${Engine.stack[Engine.stack.size - 2].title}") }
         }
     }
     if (v.kind == "detail") { detail(v); return }
@@ -711,28 +718,37 @@ fun DownloadRow(s: Offline.Saved) {
 @Composable
 private fun DownloadButton(item: Item) {
     var ask by remember { mutableStateOf(false) }
-    val book = item.type == "Book"
+    val label = dlLabel(item)
+    OutlinedButton(onClick = { dlDo(item) { ask = true } }, modifier = Modifier.semantics { contentDescription = "$label: ${item.label}" }) { Text(label) }
+    if (ask) DownloadChoices(item) { ask = false }
+}
+
+private fun dlLabel(item: Item): String {
     val mine = Offline.items.filter { it.id == item.id }
     val busy = mine.firstOrNull { it.state == "preparing" || it.state == "downloading" }
     val done = mine.filter { it.done }
-    val label = when {
+    return when {
         busy != null -> busy.stateText()
-        done.isNotEmpty() -> "Downloaded" + if (done.size == 1 && !book) " (${done[0].kindText().lowercase()})" else ""
+        done.isNotEmpty() -> "Downloaded" + if (done.size == 1 && item.type != "Book") " (${done[0].kindText().lowercase()})" else ""
         else -> "Download"
     }
-    OutlinedButton(
-        onClick = {
-            when {
-                busy != null || done.isNotEmpty() -> Engine.openList("downloads", title = "Downloads")
-                book -> Offline.downloadBook(item)
-                Engine.watchUI -> ask = true
-                else -> Offline.download(item, "audio")
-            }
-        },
-        modifier = Modifier.semantics { contentDescription = "$label: ${item.label}" }
-    ) { Text(label) }
-    if (ask) DownloadChoices(item) { ask = false }
 }
+
+private fun dlDo(item: Item, ask: () -> Unit) {
+    val mine = Offline.items.filter { it.id == item.id }
+    when {
+        mine.any { it.done || it.state == "preparing" || it.state == "downloading" } -> Engine.openList("downloads", title = "Downloads")
+        item.type == "Book" -> Offline.downloadBook(item)
+        Engine.watchUI -> ask()
+        else -> Offline.download(item, "audio")
+    }
+}
+
+/** A TalkBack action on a row (the visible button beside it is the same thing). */
+private fun act(label: String, f: () -> Unit) = CustomAccessibilityAction(label) { f(); true }
+
+/** The row's other buttons: on the screen, but not each a TalkBack stop - they're the row's actions. */
+private val actionsOnly = Modifier.clearAndSetSemantics { }
 
 /** Which download: the video (three sizes) or just the audio description. */
 @Composable
@@ -947,21 +963,24 @@ private fun WatchButton(item: Item, season: Boolean = false) {
     ) { Text(if (pl) "Mark as not watched" else "Mark as watched") }
 }
 
-/** The plain list - for people who only listen, for audiobooks and for requests. */
+/** The plain list - for people who only listen, for audiobooks and for requests. As on the iPhone, each row is one
+ *  TalkBack stop that plays it (or opens it); its other choices are TalkBack actions (swipe up or down, or the
+ *  actions menu). The buttons for them stay on the screen for anyone looking, but aren't stops of their own. */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun SimpleRow(item: Item, v: Engine.View) {
+    var dlAsk by remember { mutableStateOf(false) }
+    if (dlAsk) DownloadChoices(item) { dlAsk = false }
+    fun acts(vararg a: CustomAccessibilityAction?) = Modifier.semantics { customActions = a.filterNotNull() }
     Column(Modifier.fillMaxWidth().padding(vertical = 2.dp)) {
         when (item.type) {
             "Request" -> Text("${item.label}: ${item.text}. Asked for on ${item.date}.", Modifier.padding(vertical = 6.dp))
             "BookSeries", "BookAuthor" -> RowButton(item.label + if (item.count > 0) ", ${item.count} book" + (if (item.count == 1) "" else "s") else "") { Engine.openItem(item) }
             "Bookmark" -> {
                 val lab = "Bookmark: ${item.label}, at ${item.at}" + if (item.j.s("chapter").isNotEmpty() && !item.label.contains(item.j.s("chapter"))) ", in ${item.j.s("chapter")}" else ""
-                RowButton(lab) { Engine.playBookmark(item.book, item.bookTitle, item.start) }
-                OutlinedButton(
-                    onClick = { Engine.removeBookmark(item.book, item.start); Engine.load(false) },
-                    modifier = Modifier.semantics { contentDescription = "Remove the bookmark ${item.label}" }
-                ) { Text("Remove") }
+                val remove: () -> Unit = { Engine.removeBookmark(item.book, item.start); Engine.load(false) }
+                RowButton(lab, acts(act("Remove the bookmark", remove))) { Engine.playBookmark(item.book, item.bookTitle, item.start) }
+                OutlinedButton(onClick = remove, modifier = actionsOnly) { Text("Remove") }
             }
             "Chapter" -> {
                 val n = (item.id.substringAfter("|").toIntOrNull() ?: 0) + 1
@@ -981,64 +1000,72 @@ private fun SimpleRow(item: Item, v: Engine.View) {
                 if (item.length.isNotEmpty()) p.add(item.length)
                 if (item.resume.isNotEmpty()) p.add((if (item.pct > 0) "${item.pct} percent done, " else "") + "resumes at ${item.resume}")
                 else if (item.finished) p.add("finished")
-                RowButton(p.joinToString(", ")) { Engine.bookPlay(item, true, null) }
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    OutlinedButton(
-                        onClick = { Engine.bookPlay(item, true, null, together = true) },
-                        modifier = Modifier.semantics { contentDescription = "Play ${item.label} together" }
-                    ) { Text("Play together") }
-                    if (item.resume.isNotEmpty() || item.finished) OutlinedButton(
-                        onClick = { Engine.bookPlay(item, false, 0.0) },
-                        modifier = Modifier.semantics { contentDescription = "Start ${item.label} from the beginning" }
-                    ) { Text("Start over") }
-                    if (item.chapters > 1) OutlinedButton(
-                        onClick = { Engine.push(Engine.View("books_chapters", item.id, "${item.label} chapters")) },
-                        modifier = Modifier.semantics { contentDescription = "Chapters of ${item.label}" }
-                    ) { Text("Chapters") }
-                    OutlinedButton(
-                        onClick = { Engine.push(Engine.View("books_bookmarks", item.id, "${item.label} bookmarks")) },
-                        modifier = Modifier.semantics { contentDescription = "Bookmarks in ${item.label}" }
-                    ) { Text("Bookmarks") }
+                val together: () -> Unit = { Engine.bookPlay(item, true, null, together = true) }
+                val over: () -> Unit = { Engine.bookPlay(item, false, 0.0) }
+                val chapters: () -> Unit = { Engine.push(Engine.View("books_chapters", item.id, "${item.label} chapters")) }
+                val marks: () -> Unit = { Engine.push(Engine.View("books_bookmarks", item.id, "${item.label} bookmarks")) }
+                val canOver = item.resume.isNotEmpty() || item.finished
+                RowButton(p.joinToString(", "), acts(
+                    act("Play together", together),
+                    if (canOver) act("Start over", over) else null,
+                    if (item.chapters > 1) act("Chapters", chapters) else null,
+                    act("Bookmarks", marks),
+                    act(dlLabel(item)) { dlDo(item) { dlAsk = true } }
+                )) { Engine.bookPlay(item, true, null) }
+                FlowRow(actionsOnly, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedButton(onClick = together) { Text("Play together") }
+                    if (canOver) OutlinedButton(onClick = over) { Text("Start over") }
+                    if (item.chapters > 1) OutlinedButton(onClick = chapters) { Text("Chapters") }
+                    OutlinedButton(onClick = marks) { Text("Bookmarks") }
                     DownloadButton(item)
                 }
             }
             "Series" -> {
-                RowButton(item.label + (if (item.count > 0) ", ${item.count} seasons" else "") + (if (item.hasAd == false) ", no audio description" else "")) {
+                RowButton(item.label + (if (item.count > 0) ", ${item.count} season" + (if (item.count == 1) "" else "s") else "") + (if (item.hasAd == false) ", no audio description" else ""),
+                    acts(
+                        act(if (item.favorite) "Remove from favorites" else "Add to favorites") { Engine.toggleFavorite(item) },
+                        if (item.hasAd == false) act(if (item.requested) "Asked for audio description" else "Ask for audio description") { Engine.askForAd(item) } else null
+                    )) {
                     Engine.push(Engine.View("seasons", item.id, "${item.label} seasons"))
                 }
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                FlowRow(actionsOnly, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     FavButton(item)
                     if (item.hasAd == false) RequestButton(item)
                 }
             }
             "Season" -> {
-                RowButton(item.label + (if (item.count > 0) ", ${item.count} episodes" else "") + (if (W.isPlayed(item)) ", watched" else "")) {
+                val pl = W.isPlayed(item)
+                RowButton(item.label + (if (item.count > 0) ", ${item.count} episode" + (if (item.count == 1) "" else "s") else "") + (if (pl) ", watched" else ""),
+                    acts(act(if (pl) "Mark as not watched, every episode" else "Mark as watched, every episode") { W.markPlayed(item, !pl) })) {
                     Engine.push(Engine.View("episodes", item.id, v.title.removeSuffix(" seasons") + ", " + item.label))
                 }
-                WatchButton(item, season = true)
+                Box(actionsOnly) { WatchButton(item, season = true) }
             }
             else -> {
+                val pl = W.isPlayed(item)
                 val p = mutableListOf(item.label)
                 if (item.length.isNotEmpty()) p.add(item.length)
-                if (item.resume.isNotEmpty() && !W.isPlayed(item)) p.add("resumes at ${item.resume}") else if (W.isPlayed(item)) p.add("watched")
+                if (item.resume.isNotEmpty() && !pl) p.add("resumes at ${item.resume}") else if (pl) p.add("watched")
                 if (item.hasAd == false) p.add("no audio description")
                 val fr = remember { androidx.compose.ui.focus.FocusRequester() }
                 val want = Engine.focusId == item.id
                 LaunchedEffect(want) { if (want) { kotlinx.coroutines.delay(400); runCatching { fr.requestFocus() }; Engine.focusId = "" } }
-                RowButton(p.joinToString(", "), Modifier.focusRequester(fr)) { Engine.start(item, item.resume.isNotEmpty()) }
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    OutlinedButton(
-                        onClick = { Engine.start(item, item.resume.isNotEmpty(), together = true) },
-                        modifier = Modifier.semantics { contentDescription = "Play ${item.label} together" }
-                    ) { Text("Play together") }
-                    if (item.resume.isNotEmpty()) OutlinedButton(
-                        onClick = { Engine.start(item, false) },
-                        modifier = Modifier.semantics { contentDescription = "Start ${item.label} from the beginning" }
-                    ) { Text("Start over") }
-                    if (item.type == "Movie" || item.type == "Episode") WatchButton(item)
+                val vid = item.type == "Movie" || item.type == "Episode"
+                RowButton(p.joinToString(", "), Modifier.focusRequester(fr).then(acts(
+                    act("Play together") { Engine.start(item, item.resume.isNotEmpty(), together = true) },
+                    if (item.resume.isNotEmpty()) act("Start over") { Engine.start(item, false) } else null,
+                    if (vid) act(if (pl) "Mark as not watched" else "Mark as watched") { W.markPlayed(item, !pl) } else null,
+                    if (item.type == "Movie") act(if (item.favorite) "Remove from favorites" else "Add to favorites") { Engine.toggleFavorite(item) } else null,
+                    if (item.hasAd == false) act(if (item.requested) "Asked for audio description" else "Ask for audio description") { Engine.askForAd(item) } else null,
+                    if (vid) act(dlLabel(item)) { dlDo(item) { dlAsk = true } } else null
+                ))) { Engine.start(item, item.resume.isNotEmpty()) }
+                FlowRow(actionsOnly, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedButton(onClick = { Engine.start(item, item.resume.isNotEmpty(), together = true) }) { Text("Play together") }
+                    if (item.resume.isNotEmpty()) OutlinedButton(onClick = { Engine.start(item, false) }) { Text("Start over") }
+                    if (vid) WatchButton(item)
                     if (item.type == "Movie") FavButton(item)
                     if (item.hasAd == false) RequestButton(item)
-                    if (item.type == "Movie" || item.type == "Episode") DownloadButton(item)
+                    if (vid) DownloadButton(item)
                 }
             }
         }

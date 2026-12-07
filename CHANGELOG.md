@@ -2,6 +2,11 @@
 
 Each version below is a release on GitHub (Releases, "v1.8.0" and so on). The newest is also "AD Player (latest)".
 
+## 1.26.0 - 2026-12-07
+- No vision: laid out like the iPhone. Each show, season, episode, movie and book is one TalkBack stop that plays it (or opens its seasons or episodes). Its other choices - Play together, Start over, Mark as watched, favorites, Ask for audio description, Chapters, Bookmarks, Download - are TalkBack actions on it (swipe up or down, or the actions menu). The buttons stay on the screen for anyone looking.
+- No vision: a list you open is a screen of its own, with Back first (Back on the phone too); Home is Play on, what to play, search and the lists, what's in progress, then You.
+- "1 season" and "1 episode", not "1 seasons".
+
 ## 1.25.1 - 2026-12-06
 - Audiobook chapters: the chapter lists you look at (on the book's page and while it plays) number the chapters by their own number too - the opening and end credits have no number, so "Chapter One" is 1.
 
