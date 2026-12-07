@@ -26,8 +26,9 @@ A newer build installs over the old one the same way; the address and sign-in ar
 
 ## Building it yourself (not needed)
 
-`gradle :app:assembleRelease` with JDK 17 and the Android SDK. That build is signed with the old key in
-`app/adplayer.keystore` only (it's public, so it's being replaced).
+`gradle :app:assembleRelease` with JDK 17 and the Android SDK, with a keystore of your own at `app/adplayer.keystore`
+(alias and passwords "adplayer"). The real old key isn't in this repository: the build gets it from the secret
+`OLD_KEYSTORE_B64`.
 
 The release key lives in GitHub, not in this folder: the repository's Settings > Secrets and variables > Actions
 has `NEW_KEYSTORE_B64` (the keystore, as base64), `NEW_KEY_PASSWORD` and `NEW_KEY_ALIAS`. After each build the

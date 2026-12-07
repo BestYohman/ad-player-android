@@ -29,6 +29,16 @@ jobs:
         with:
           gradle-version: "8.11.1"
 
+      - name: The old signing key (kept as a secret, not in the files - the repository is public)
+        env:
+          OLD_KEYSTORE_B64: ${{ secrets.OLD_KEYSTORE_B64 }}
+        run: |
+          if [ -z "${OLD_KEYSTORE_B64:-}" ]; then
+            echo "::error::The secret OLD_KEYSTORE_B64 isn't set (Settings > Secrets and variables > Actions): the app can't be signed so it updates over the one on the phones."
+            exit 1
+          fi
+          echo "$OLD_KEYSTORE_B64" | base64 -d > app/adplayer.keystore
+
       - name: Build
         run: |
           set -o pipefail
