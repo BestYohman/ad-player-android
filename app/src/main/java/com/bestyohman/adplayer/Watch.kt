@@ -1995,7 +1995,7 @@ private fun BookPage(p: Page, openDrawer: () -> Unit) {
                 item { RowTitle("Chapters") }
                 itemsIndexed(chapters) { i, c ->
                     Row(Modifier.fillMaxWidth().clickable { Engine.bookPlay(item, false, c.d("start")) }.padding(horizontal = 16.dp, vertical = 12.dp)) {
-                        Text("${i + 1}", color = ESub, fontSize = 15.sp, modifier = Modifier.width(34.dp))
+                        Text(if (c.has("num")) (if (c.isNull("num")) "" else c.optInt("num").toString()) else "${i + 1}", color = ESub, fontSize = 15.sp, modifier = Modifier.width(34.dp))
                         Text(c.s("title"), color = EFg, fontSize = 16.sp, modifier = Modifier.weight(1f))
                         Text(clock(c.d("start")), color = ESub, fontSize = 14.sp)
                     }
