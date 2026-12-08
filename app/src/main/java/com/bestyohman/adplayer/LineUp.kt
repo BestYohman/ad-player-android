@@ -23,11 +23,12 @@ import kotlin.math.sqrt
  */
 object LineUp {
     const val RATE = 16000
-    private const val LISTEN_S = 6
+    private const val LISTEN_S = 10
     private const val FRAME = RATE / 100          // 10 ms
     const val SPAN_S = 1.5                        // how far either way it looks (seconds)
 
-    class Heard(val pcm: ShortArray, val monoAt0: Double)
+    /** What was heard, when its first sample was heard (the phone's clock), and how that was known (for the PC's log). */
+    class Heard(val pcm: ShortArray, val monoAt0: Double, val how: String)
 
     /** Records the microphone: the sound, and when (on the phone's monotonic clock, seconds) its first sample was heard. */
     @SuppressLint("MissingPermission")
@@ -43,9 +44,12 @@ object LineUp {
         val buf = ShortArray(total)
         var n = 0
         var stamp: Pair<Long, Long>? = null
+        var stampRead = 0                // how much had been read when the microphone's timestamp was taken
         // (the two clocks: System.nanoTime is what the microphone's timestamps use; mono() is the room's)
         val monoMinusNano = mono() - System.nanoTime() / 1e9
-        var endNano = 0L
+        // When sample 0 was heard, from reading: a sample can't be read before it is heard, so it was at most
+        // (when a read ended) - (samples read so far); the closest of those bounds is a few milliseconds out at most.
+        var readNano0 = Long.MAX_VALUE
         try {
             rec.startRecording()
             val ts = AudioTimestamp()
@@ -53,10 +57,11 @@ object LineUp {
                 val r = rec.read(buf, n, min(FRAME * 10, total - n))
                 if (r <= 0) break
                 n += r
-                endNano = System.nanoTime()
+                readNano0 = min(readNano0, System.nanoTime() - (n * 1e9 / RATE).toLong())
                 if (stamp == null && n > RATE / 4 && Build.VERSION.SDK_INT >= 24 &&
-                    rec.getTimestamp(ts, AudioTimestamp.TIMEBASE_MONOTONIC) == AudioRecord.SUCCESS && ts.nanoTime > 0)
-                    stamp = ts.framePosition to ts.nanoTime
+                    rec.getTimestamp(ts, AudioTimestamp.TIMEBASE_MONOTONIC) == AudioRecord.SUCCESS && ts.nanoTime > 0) {
+                    stamp = ts.framePosition to ts.nanoTime; stampRead = n
+                }
             }
         } catch (e: Exception) {
             return null
@@ -65,9 +70,18 @@ object LineUp {
             rec.release()
         }
         if (n < total * 9 / 10) return null
-        // when sample 0 was heard: from the microphone's own timestamp, or (older phones) from when reading ended
-        val nano0 = stamp?.let { it.second - (it.first * 1e9 / RATE).toLong() } ?: (endNano - (n * 1e9 / RATE).toLong())
-        return Heard(buf.copyOf(n), nano0 / 1e9 + monoMinusNano)
+        // When sample 0 was heard: the microphone's own timestamp is the most exact, but some phones count its
+        // samples from somewhere else (when the microphone was opened, say) - it's used only when it agrees with reading.
+        val stampNano0 = stamp?.let { it.second - (it.first * 1e9 / RATE).toLong() }
+        val gap = stampNano0?.let { (it - readNano0) / 1e9 }
+        val useStamp = gap != null && gap in -0.08..0.02 && stamp!!.first >= stampRead - FRAME
+        val nano0 = if (useStamp) stampNano0!! else readNano0
+        val how = when {
+            stamp == null -> "read clock (no microphone timestamp)"
+            useStamp -> String.format(java.util.Locale.US, "microphone timestamp (%.0f ms from the read clock)", gap!! * 1000)
+            else -> String.format(java.util.Locale.US, "read clock (the microphone timestamp was %.2f s off, at sample %d of %d read)", gap!!, stamp.first, stampRead)
+        }
+        return Heard(buf.copyOf(n), nano0 / 1e9 + monoMinusNano, how)
     }
 
     /** The sound's rises, every 10 ms. */
@@ -90,7 +104,25 @@ object LineUp {
         return s
     }
 
-    class Found(val lateS: Double, val sure: Double)
+    class Found(val lateS: Double, val score: Double, val margin: Double) {
+        val clear get() = score >= 0.2 && margin >= 0.06
+        override fun toString() = String.format(java.util.Locale.US, "%.2f s (match %.2f, next best %.2f lower)", lateS, score, margin)
+    }
+
+    class Result(val lateS: Double?, val why: String, val detail: String)
+
+    /** The whole of what was heard, then each half on its own: kept only when it's a clear match and the halves agree. */
+    fun measure(heard: ShortArray, ref: ShortArray, p0: Double, refStart: Double): Result {
+        val h = rises(heard); val r = rises(ref)
+        val half = h.size / 2
+        val all = find(h, r, p0, refStart)
+        val a = find(h.copyOfRange(0, half), r, p0, refStart)
+        val b = find(h.copyOfRange(half, h.size), r, p0 + half / 100.0, refStart)
+        val detail = "whole: ${all ?: "none"}; first half: ${a ?: "none"}; second half: ${b ?: "none"}"
+        if (all == null || !all.clear) return Result(null, "unclear", detail)
+        if (a == null || b == null || abs(a.lateS - all.lateS) > 0.06 || abs(b.lateS - all.lateS) > 0.06) return Result(null, "halves", detail)
+        return Result(all.lateS, "", detail)
+    }
 
     /**
      * How late the TV is (seconds; negative = early). `heard` starts at room position p0; `ref` (the PC's sound) starts at
@@ -109,7 +141,7 @@ object LineUp {
                 val x = heard[i]; val y = ref[j]
                 sx += x; sy += y; sxx += x * x; syy += y * y; sxy += x * y; k++
             }
-            if (k < 300) continue
+            if (k < 200) continue
             val cov = sxy - sx * sy / k
             val vx = sxx - sx * sx / k; val vy = syy - sy * sy / k
             if (vx <= 0 || vy <= 0) continue
@@ -129,7 +161,7 @@ object LineUp {
             if (d < 0) frac = (0.5 * (a - c) / d).coerceIn(-0.5, 0.5)
         }
         val lateS = (best - span + frac) / 100.0
-        return Found(lateS, scores[best] - second).takeIf { scores[best] >= 0.2 && scores[best] - second >= 0.06 }
+        return Found(lateS, scores[best], scores[best] - second)
     }
 
     /** The phone's monotonic clock in seconds (the same as Engine's). */

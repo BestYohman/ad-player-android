@@ -211,6 +211,14 @@ fun PlayerScreen(act: MainActivity) {
         }, { if (dialog == "settings") dialog = "" })
         "quality" -> ChoiceDialog("Video quality (megabits a second)", Engine.qualities, Engine.quality, { Engine.chooseQuality(it) }, { dialog = "" })
         "delay" -> ChoiceDialog("Headphone delay (playing together)", Engine.delays, Engine.headphoneDelay, { Engine.chooseDelay(it) }, { dialog = "" })
+        else -> {}
+    }
+    Engine.lineUpAsk?.let { a ->
+        ChoiceDialog(String.format(java.util.Locale.US, "%s's sound sounded %.2f seconds %s", a.tv, kotlin.math.abs(a.late), if (a.late > 0) "late" else "early"),
+            listOf("use" to String.format(java.util.Locale.US, "Use %.2f seconds", a.secs), "keep" to String.format(java.util.Locale.US, "Keep %.2f seconds", a.cur)), "",
+            { Engine.lineUpAnswer(it == "use") }, { if (Engine.lineUpAsk === a) Engine.lineUpAnswer(false) })
+    }
+    when (dialog) {
         "tvdelay" -> ChoiceDialog("This TV's sound delay (playing together)", Engine.tvDelays, Engine.tvDelayNow, { Engine.chooseTvDelay(it) }, { dialog = "" })
     }
 }

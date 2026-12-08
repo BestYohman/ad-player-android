@@ -2444,7 +2444,10 @@ object Engine {
                 val sd = d.d("sound_delay").coerceIn(0.0, 1.5)
                 if (abs(sd - tvSoundDelay) > 0.005) {
                     // changed (set here, on the web page or by a phone listening): it evens out to it from now on
+                    val jump = abs(sd - tvSoundDelay) > 0.25
                     tvSoundDelay = sd; t.fix = true
+                    // a big change: straight to it (evening out 1 s takes the best part of a minute, heard as an echo)
+                    if (jump && mReady() && tgGoing(t, d)) tgSeekTo(t, tgTarget(t, d))
                     Prefs.put("tv_delay", String.format(java.util.Locale.US, "%.2f", sd))
                 }
             }
@@ -2604,9 +2607,10 @@ object Engine {
         }
         t.waitingAhead = false
         if (!exo.playWhenReady) exo.play()
-        // under 0.1 s apart: left alone; more: a touch faster or slower (1% to 3%, the voices sound the same) until within 0.03 s
+        // under 0.05 s apart: left alone; more: a touch faster or slower (1% to 3%, the voices sound the same) until within
+        // 0.02 s (in the same room, on speakers, 0.1 s apart is heard as an echo)
         val ad = abs(diff)
-        if (ad > 0.1) t.fix = true else if (ad < 0.03) t.fix = false
+        if (ad > 0.05) t.fix = true else if (ad < 0.02) t.fix = false
         if (!t.fix) { mRate(base); return }
         var c = (diff * 0.2).coerceIn(-0.03, 0.03)
         if (abs(c) < 0.01) c = if (c < 0) -0.01 else 0.01
@@ -2687,6 +2691,32 @@ object Engine {
         return null
     }
     var lineUpBusy by mutableStateOf(false)
+    class LineUpAsk(val tv: String, val cur: Double, val secs: Double, val late: Double, val detail: String)
+    /** A big change measured: waiting for "use it" (or not). */
+    var lineUpAsk by mutableStateOf<LineUpAsk?>(null)
+
+    fun lineUpAnswer(use: Boolean) {
+        val a = lineUpAsk ?: return
+        lineUpAsk = null
+        launchSafe {
+            try {
+                if (use) lineUpSave(a.tv, a.cur, a.secs, a.late, a.detail + "; asked: used")
+                else { lineUpLog(a.tv, a.cur, "tried", "not used: " + String.format(java.util.Locale.US, "%.2f s; ", a.secs) + a.detail); say("Kept as it was.") }
+            } catch (e: ApiError) { say(e.message ?: "") }
+        }
+    }
+
+    private suspend fun lineUpSave(tv: String, cur: Double, secs: Double, late: Double, detail: String) {
+        val d = Api.post("/api/play/sound_delay", mapOf("tv" to tv, "secs" to String.format(java.util.Locale.US, "%.2f", secs), "how" to "measured", "detail" to detail))
+        val e = d.err()
+        say(if (e.isNotEmpty()) e else String.format(java.util.Locale.US, "%s's sound was %.2f seconds %s. It now plays %.2f seconds ahead.",
+            tv, abs(late), if (late > 0) "late" else "early", secs))
+    }
+
+    /** A measurement that wasn't used, for the PC's log (so a wrong one can be looked into). */
+    private suspend fun lineUpLog(tv: String, cur: Double, how: String, detail: String) {
+        try { Api.post("/api/play/sound_delay", mapOf("tv" to tv, "secs" to String.format(java.util.Locale.US, "%.2f", cur), "how" to how, "detail" to detail)) } catch (e: ApiError) { }
+    }
 
     /** Where the room is (seconds into the video) at a moment of this phone's clock - None when it isn't running. */
     private fun tgRoomAt(t: Tg, monoT: Double): Double? {
@@ -2712,7 +2742,7 @@ object Engine {
         val vol = exo.volume
         launchSafe {
             try {
-                say("Listening to $tv for a few seconds - keep the room quiet…")
+                say("Listening to $tv for 10 seconds - keep the room quiet…")
                 exo.volume = 0f
                 kotlinx.coroutines.delay(400)
                 val seq = t.last.i("seq"); val iseq = t.last.i("iseq")
@@ -2729,17 +2759,26 @@ object Engine {
                     "&len=" + String.format(java.util.Locale.US, "%.3f", len) + ((t.aidx ?: vd?.aidx)?.let { "&aidx=$it" } ?: "")
                 val bytes = Api.getBytes("/api/play/together/ref?$q")
                 if (bytes == null || bytes.size < LineUp.RATE) { say("Couldn't get the sound from the PC - try again."); return@launchSafe }
-                val found = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
-                    LineUp.find(LineUp.rises(heard.pcm), LineUp.rises(LineUp.bytesToPcm(bytes)), p0, refStart)
+                val res = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
+                    LineUp.measure(heard.pcm, LineUp.bytesToPcm(bytes), p0, refStart)
                 }
-                if (found == null) { say("Couldn't hear $tv clearly enough - turn it up a little, or bring the phone closer, and try again."); return@launchSafe }
-                val late = found.lateS
-                if (abs(late) < 0.03) { say("$tv is already in step with this phone."); return@launchSafe }
-                val secs = (cur + late).coerceIn(0.0, 1.5)
-                val d = Api.post("/api/play/sound_delay", mapOf("tv" to tv, "secs" to String.format(java.util.Locale.US, "%.2f", secs), "how" to "measured"))
-                val e = d.err()
-                say(if (e.isNotEmpty()) e else String.format(java.util.Locale.US, "%s's sound was %.2f seconds %s. It now plays %.2f seconds ahead - it'll be in step in a few seconds.",
-                    tv, abs(late), if (late > 0) "late" else "early", secs))
+                val detail = "at " + String.format(java.util.Locale.US, "%.1f", p0) + " s; " + heard.how + "; " + res.detail
+                val late = res.lateS
+                if (late == null) {
+                    lineUpLog(tv, cur, "tried", detail)
+                    say(if (res.why == "halves") "The TV's sound didn't match the same way all through (music with a steady beat can do that) - nothing changed. Try again during talking."
+                        else "Couldn't hear $tv clearly enough - nothing changed. Turn it up a little, or bring the phone closer, and try again during talking.")
+                    return@launchSafe
+                }
+                if (abs(late) < 0.03) { lineUpLog(tv, cur, "tried", "already in step; $detail"); say("$tv is already in step with this phone."); return@launchSafe }
+                val secs = Math.round((cur + late).coerceIn(0.0, 1.5) * 100) / 100.0
+                if (abs(secs - cur) > 0.4) {
+                    // a big change: asked first (a wrong one makes an echo that grows as the TV moves to it)
+                    lineUpAsk = LineUpAsk(tv, cur, secs, late, detail)
+                    say(String.format(java.util.Locale.US, "%s's sound sounded %.2f seconds %s. Use a sound delay of %.2f seconds?", tv, abs(late), if (late > 0) "late" else "early", secs))
+                    return@launchSafe
+                }
+                lineUpSave(tv, cur, secs, late, detail)
             } catch (e: ApiError) {
                 say(e.message ?: "")
             } finally {

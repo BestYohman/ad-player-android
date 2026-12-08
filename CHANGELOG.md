@@ -2,6 +2,12 @@
 
 Each version below is a release on GitHub (Releases, "v1.8.0" and so on). The newest is also "AD Player (latest)".
 
+## 1.27.1 - 2026-12-08
+- **Line up with the TV is more careful.** It listens for 10 seconds, and only uses what it heard when the first and second half agree (music with a steady beat can match the wrong moment). It checks the microphone's own timing against a second clock, because some phones count it from somewhere else. A change of more than 0.4 seconds is asked first ("Use 1.18 seconds?"). What it heard goes to the PC's log, used or not.
+- When a TV's sound delay changes by more than a quarter of a second, the TV goes straight to its new place. It no longer spends most of a minute getting there, which was heard as a growing echo.
+- Playing together keeps everyone closer: a gap of 0.05 seconds is now evened out, where it used to be 0.1 seconds, which can be heard as an echo in the same room.
+- Needs the PC's 2.62.1 for the log.
+
 ## 1.27.0 - 2026-12-08
 - **Playing together with a TV whose sound comes late.** A TV whose sound goes through a surround system (or passes 5.1 straight through) is heard a little after the phones. Each TV now has a sound delay and plays that much ahead, so everyone hears the same word at the same time.
 - **Line up with the TV.** On the phone, while playing together with a TV, the player's settings have "Line up with the TV": the phone turns its own sound off, listens to the TV for about 6 seconds, works out how late the TV's sound is and sets it. The first time, it asks to use the microphone. Keep the room quiet while it listens.
