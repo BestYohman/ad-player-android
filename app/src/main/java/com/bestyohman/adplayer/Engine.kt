@@ -2440,6 +2440,14 @@ object Engine {
                 + (if (t.samples.isNotEmpty()) mapOf("rtt" to String.format(java.util.Locale.US, "%.3f", t.rtt)) else emptyMap()))
             if (tg !== t) return
             tgClock(t, t0, mono(), d.d("srv"))
+            if (isTv && d.has("sound_delay")) {
+                val sd = d.d("sound_delay").coerceIn(0.0, 1.5)
+                if (abs(sd - tvSoundDelay) > 0.005) {
+                    // changed (set here, on the web page or by a phone listening): it evens out to it from now on
+                    tvSoundDelay = sd; t.fix = true
+                    Prefs.put("tv_delay", String.format(java.util.Locale.US, "%.2f", sd))
+                }
+            }
             tgApply(d, readyBeat = rd)
         } catch (e: ApiError) {
             if (e.login) signedOut(e.message ?: "")
@@ -2624,8 +2632,10 @@ object Engine {
         say("Headphone delay: " + (delays.firstOrNull { it.first == v }?.second ?: v) + ".")
     }
 
-    /** Seconds this phone's sound is late (Bluetooth headphones are about 0.2 s behind). */
+    /** Seconds this phone's sound is late (Bluetooth headphones are about 0.2 s behind) - on a TV, its sound delay
+     *  as the PC keeps it (a surround system, or 5.1 passed straight through, is heard later than the player says). */
     fun outputDelay(): Double {
+        if (isTv) return tvSoundDelay
         headphoneDelay.toDoubleOrNull()?.let { return it }
         val now = SystemClock.elapsedRealtime()
         if (now - btAt > 5000) {
@@ -2640,6 +2650,103 @@ object Engine {
             } catch (e: Exception) { false }
         }
         return if (btOn) 0.2 else 0.0
+    }
+
+    // ---------------------------------------------------------------- a TV's sound delay
+    /** This TV's sound delay (playing together), as the PC keeps it. */
+    var tvSoundDelay by mutableStateOf(Prefs.str("tv_delay", "0").toDoubleOrNull() ?: 0.0)
+    val tvDelays: List<Pair<String, String>> get() {
+        val l = (0..16).map { val v = it * 0.05; String.format(java.util.Locale.US, "%.2f", v) to (if (it == 0) "None" else String.format(java.util.Locale.US, "%.2f seconds", v)) }.toMutableList()
+        val cur = String.format(java.util.Locale.US, "%.2f", tvSoundDelay)
+        if (l.none { it.first == cur }) l.add(cur to "$cur seconds (measured)")
+        return l
+    }
+    val tvDelayNow: String get() = String.format(java.util.Locale.US, "%.2f", tvSoundDelay)
+    fun tvDelayLabel(): String = if (tvSoundDelay <= 0.0) "None" else String.format(java.util.Locale.US, "%.2f seconds", tvSoundDelay)
+
+    /** On a TV: its sound delay, set here (kept on the PC by this TV's name). */
+    fun chooseTvDelay(v: String) {
+        val secs = v.toDoubleOrNull() ?: return
+        tvSoundDelay = secs; Prefs.put("tv_delay", v)
+        launchSafe {
+            try {
+                val d = Api.post("/api/play/sound_delay", mapOf("tv" to TvLink.name(PlayerHolder.app), "secs" to v))
+                say(d.err().ifEmpty { "Sound delay: " + tvDelayLabel() + "." })
+            } catch (e: ApiError) { say(e.message ?: "") }
+        }
+    }
+
+    /** The TV playing together with this phone (its name and sound delay), if one is. */
+    fun tgTv(): Pair<String, Double>? {
+        tick
+        val ms = tg?.last?.optJSONArray("members") ?: return null
+        for (i in 0 until ms.length()) {
+            val m = ms.optJSONObject(i) ?: continue
+            if (m.s("tv").isNotEmpty()) return m.s("tv") to m.d("sound_delay")
+        }
+        return null
+    }
+    var lineUpBusy by mutableStateOf(false)
+
+    /** Where the room is (seconds into the video) at a moment of this phone's clock - None when it isn't running. */
+    private fun tgRoomAt(t: Tg, monoT: Double): Double? {
+        val d = t.last
+        if (!tgHasClock(t, d) || d.d("go_at") <= 0) return null
+        val rate = d.d("rate").let { if (it > 0) it else 1.0 }
+        return d.d("pos0") + max(0.0, monoT + t.off - d.d("go_at")) * rate
+    }
+
+    /** "Line up with the TV": the phone listens to the TV (its own sound off) and sets how late the TV's sound is. */
+    fun lineUp(act: android.app.Activity?) {
+        val t = tg ?: return
+        val (tv, cur) = tgTv() ?: run { say("There's no TV playing together with this phone."); return }
+        if (lineUpBusy) return
+        val c = act ?: PlayerHolder.app
+        if (androidx.core.content.ContextCompat.checkSelfPermission(c, android.Manifest.permission.RECORD_AUDIO) != android.content.pm.PackageManager.PERMISSION_GRANTED) {
+            if (act != null) androidx.core.app.ActivityCompat.requestPermissions(act, arrayOf(android.Manifest.permission.RECORD_AUDIO), 7)
+            say("The phone needs the microphone to listen to the TV - allow it, then choose Line up with the TV again.")
+            return
+        }
+        if (!tgGoing(t, t.last)) { say("Start playing first - the phone listens to the TV while it plays."); return }
+        lineUpBusy = true
+        val vol = exo.volume
+        launchSafe {
+            try {
+                say("Listening to $tv for a few seconds - keep the room quiet…")
+                exo.volume = 0f
+                kotlinx.coroutines.delay(400)
+                val seq = t.last.i("seq"); val iseq = t.last.i("iseq")
+                val heard = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { LineUp.listen { mono() } }
+                exo.volume = vol
+                if (heard == null) { say("Couldn't use the microphone - try again."); return@launchSafe }
+                if (tg !== t || t.last.i("seq") != seq || t.last.i("iseq") != iseq || !tgGoing(t, t.last)) {
+                    say("It paused or moved while listening - try again while it plays."); return@launchSafe
+                }
+                val p0 = tgRoomAt(t, heard.monoAt0) ?: run { say("Try again while it plays."); return@launchSafe }
+                val refStart = max(0.0, p0 - LineUp.SPAN_S)
+                val len = heard.pcm.size.toDouble() / LineUp.RATE + 2 * LineUp.SPAN_S
+                val q = "room=${enc(t.room)}&cid=${enc(Prefs.cid)}&from=" + String.format(java.util.Locale.US, "%.3f", refStart) +
+                    "&len=" + String.format(java.util.Locale.US, "%.3f", len) + ((t.aidx ?: vd?.aidx)?.let { "&aidx=$it" } ?: "")
+                val bytes = Api.getBytes("/api/play/together/ref?$q")
+                if (bytes == null || bytes.size < LineUp.RATE) { say("Couldn't get the sound from the PC - try again."); return@launchSafe }
+                val found = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
+                    LineUp.find(LineUp.rises(heard.pcm), LineUp.rises(LineUp.bytesToPcm(bytes)), p0, refStart)
+                }
+                if (found == null) { say("Couldn't hear $tv clearly enough - turn it up a little, or bring the phone closer, and try again."); return@launchSafe }
+                val late = found.lateS
+                if (abs(late) < 0.03) { say("$tv is already in step with this phone."); return@launchSafe }
+                val secs = (cur + late).coerceIn(0.0, 1.5)
+                val d = Api.post("/api/play/sound_delay", mapOf("tv" to tv, "secs" to String.format(java.util.Locale.US, "%.2f", secs), "how" to "measured"))
+                val e = d.err()
+                say(if (e.isNotEmpty()) e else String.format(java.util.Locale.US, "%s's sound was %.2f seconds %s. It now plays %.2f seconds ahead - it'll be in step in a few seconds.",
+                    tv, abs(late), if (late > 0) "late" else "early", secs))
+            } catch (e: ApiError) {
+                say(e.message ?: "")
+            } finally {
+                exo.volume = vol
+                lineUpBusy = false
+            }
+        }
     }
 
     /** The headphones came out (or the sound was taken) while playing together: a pause for everyone. */

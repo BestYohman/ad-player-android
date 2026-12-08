@@ -211,6 +211,16 @@ object Api {
         exec(Request.Builder().url(url(path)).post(body.toString().toRequestBody("application/json; charset=utf-8".toMediaType())).build())
     }
 
+    /** Raw bytes (the sound for lining up a TV) - null when the PC answered with an error instead. */
+    suspend fun getBytes(path: String): ByteArray? = withContext(Dispatchers.IO) {
+        try {
+            http.newCall(Request.Builder().url(url(path)).build()).execute().use { r ->
+                val ct = r.header("Content-Type") ?: ""
+                if (!r.isSuccessful || ct.startsWith("application/json")) null else r.body?.bytes()
+            }
+        } catch (e: IOException) { null }
+    }
+
     /** Just checks an address answers like the AD Player. */
     suspend fun probe(addr: String): JSONObject = withContext(Dispatchers.IO) {
         exec(Request.Builder().url(normalize(addr) + "/api/play/me").build())

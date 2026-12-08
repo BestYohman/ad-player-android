@@ -2082,6 +2082,7 @@ private fun SettingsPage(p: Page, openDrawer: () -> Unit) {
     var castOpen by remember { mutableStateOf(false) }
     var qOpen by remember { mutableStateOf(false) }
     var dOpen by remember { mutableStateOf(false) }
+    var tvdOpen by remember { mutableStateOf(false) }
     val name = Engine.me?.s("name") ?: ""
     val dev = Engine.devices.firstOrNull { it.id == Engine.dev }?.name ?: "Choose"
     @Composable fun card(title: String, sub: String, icon: ImageVector, onClick: () -> Unit) {
@@ -2178,7 +2179,8 @@ private fun SettingsPage(p: Page, openDrawer: () -> Unit) {
                     item { Box(Modifier.padding(16.dp)) { WebBtn("Sign out") { Engine.signOut() } } }
                 }
                 "playback" -> {
-                    item { row("Headphone delay (playing together)", Engine.delays.firstOrNull { it.first == Engine.headphoneDelay }?.second ?: Engine.headphoneDelay) { dOpen = true } }
+                    if (Engine.isTv) item { row("Sound delay (playing together)", Engine.tvDelayLabel() + " - for a surround system that's heard late") { tvdOpen = true } }
+                    else item { row("Headphone delay (playing together)", Engine.delays.firstOrNull { it.first == Engine.headphoneDelay }?.second ?: Engine.headphoneDelay) { dOpen = true } }
                     item { row("Video quality", Engine.qualityLabel()) { qOpen = true } }
                 }
                 "downloads" -> {
@@ -2235,6 +2237,7 @@ private fun SettingsPage(p: Page, openDrawer: () -> Unit) {
     if (castOpen) PlayOnDialog { castOpen = false }
     if (qOpen) ChoiceDialog("Video quality (megabits a second)", Engine.qualities, Engine.quality, { Engine.chooseQuality(it) }, { qOpen = false })
     if (dOpen) ChoiceDialog("Headphone delay (playing together)", Engine.delays, Engine.headphoneDelay, { Engine.chooseDelay(it) }, { dOpen = false })
+    if (tvdOpen) ChoiceDialog("This TV's sound delay (playing together)", Engine.tvDelays, Engine.tvDelayNow, { Engine.chooseTvDelay(it) }, { tvdOpen = false })
 }
 
 /** On a TV: whether a phone can send things to it and it opens by itself ("Display over other apps"). */

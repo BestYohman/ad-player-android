@@ -99,6 +99,7 @@ fun PlayerScreen(act: MainActivity) {
     var poke by remember { mutableLongStateOf(0L) }
     var sheet by remember { mutableStateOf("") }
     var dialog by remember { mutableStateOf("") }
+    val ctxAct = androidx.compose.ui.platform.LocalContext.current as? android.app.Activity
     @Suppress("UNUSED_VARIABLE") val t = Engine.tick
     val exo = PlayerHolder.exo
     var stats by remember { mutableStateOf(false) }
@@ -193,19 +194,24 @@ fun PlayerScreen(act: MainActivity) {
             { PlayerHolder.exo.setPlaybackSpeed(it.toFloat()) }, { dialog = "" })
         "settings" -> ChoiceDialog("Settings", buildList {
             add("quality" to "Video quality: " + Engine.qualityLabel())
-            if (Engine.tg != null) add("delay" to "Headphone delay: " + (Engine.delays.firstOrNull { it.first == Engine.headphoneDelay }?.second ?: Engine.headphoneDelay))
+            if (Engine.tg != null && !Engine.isTv) add("delay" to "Headphone delay: " + (Engine.delays.firstOrNull { it.first == Engine.headphoneDelay }?.second ?: Engine.headphoneDelay))
+            if (Engine.tg != null && !Engine.isTv) Engine.tgTv()?.let { add("lineup" to (if (Engine.lineUpBusy) "Listening to " + it.first + "…" else "Line up with the TV (" + it.first + ")")) }
+            if (Engine.isTv) add("tvdelay" to "Sound delay (playing together): " + Engine.tvDelayLabel())
             add("stop" to if (Engine.tgShared) "Stop for everyone" else "Stop playing")
             if (Engine.tgShared) add("leave" to "Leave - the others carry on")
         }, "", {
             when (it) {
                 "quality" -> dialog = "quality"
                 "delay" -> dialog = "delay"
+                "lineup" -> Engine.lineUp(ctxAct)
+                "tvdelay" -> dialog = "tvdelay"
                 "stop" -> Engine.stopPressed { W.player = false }
                 "leave" -> { Engine.tgLeave(false); W.player = false }
             }
         }, { if (dialog == "settings") dialog = "" })
         "quality" -> ChoiceDialog("Video quality (megabits a second)", Engine.qualities, Engine.quality, { Engine.chooseQuality(it) }, { dialog = "" })
         "delay" -> ChoiceDialog("Headphone delay (playing together)", Engine.delays, Engine.headphoneDelay, { Engine.chooseDelay(it) }, { dialog = "" })
+        "tvdelay" -> ChoiceDialog("This TV's sound delay (playing together)", Engine.tvDelays, Engine.tvDelayNow, { Engine.chooseTvDelay(it) }, { dialog = "" })
     }
 }
 

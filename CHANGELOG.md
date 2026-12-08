@@ -2,6 +2,12 @@
 
 Each version below is a release on GitHub (Releases, "v1.8.0" and so on). The newest is also "AD Player (latest)".
 
+## 1.27.0 - 2026-12-08
+- **Playing together with a TV whose sound comes late.** A TV whose sound goes through a surround system (or passes 5.1 straight through) is heard a little after the phones. Each TV now has a sound delay and plays that much ahead, so everyone hears the same word at the same time.
+- **Line up with the TV.** On the phone, while playing together with a TV, the player's settings have "Line up with the TV": the phone turns its own sound off, listens to the TV for about 6 seconds, works out how late the TV's sound is and sets it. The first time, it asks to use the microphone. Keep the room quiet while it listens.
+- On the TV: Settings → Playback (and the player's settings) has "Sound delay (playing together)" to set it by hand. It's kept on the PC by the TV's name, and can be set on the web page too.
+- Needs the PC's 2.62.0.
+
 ## 1.26.0 - 2026-12-07
 - No vision: laid out like the iPhone. Each show, season, episode, movie and book is one TalkBack stop that plays it (or opens its seasons or episodes). Its other choices - Play together, Start over, Mark as watched, favorites, Ask for audio description, Chapters, Bookmarks, Download - are TalkBack actions on it (swipe up or down, or the actions menu). The buttons stay on the screen for anyone looking.
 - No vision: a list you open is a screen of its own, with Back first (Back on the phone too); Home is Play on, what to play, search and the lists, what's in progress, then You.
