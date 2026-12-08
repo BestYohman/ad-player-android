@@ -2422,6 +2422,10 @@ object Engine {
         return d.d("pos") + (if (d.b("run")) (t.rtt / 2 + (mono() - t.lastAt)) * base else 0.0) + od
     }
 
+    /** A TV whose sound goes straight to the soundbar: it can't play a touch faster or slower, so the room follows it
+     *  (the PC moves the room to where it is) and the phones even out to it. */
+    private fun tgLead() = isTv && mode == Mode.VIDEO && NetStats.passthrough
+
     private suspend fun tgBeat(t: Tg) {
         val rd = mReady()
         val t0 = mono()
@@ -2434,7 +2438,7 @@ object Engine {
                 "buf" to if (mBuf()) "1" else "0", "iseq" to t.iseqLoaded.toString(),
                 // which skip this phone has got to, and whether it is still loading there (everyone waits for it)
                 "jseq" to t.jseq.toString(), "ld" to if (!rd || exo.playbackState == Player.STATE_BUFFERING) "1" else "0",
-                "sk" to skips.toString(), "stl" to stalls.toString())
+                "sk" to skips.toString(), "stl" to stalls.toString(), "lead" to if (tgLead()) "1" else "0")
                 // how long a beat takes there and back here (the PC allows for it when it works out who is behind) -
                 // only once it's been measured
                 + (if (t.samples.isNotEmpty()) mapOf("rtt" to String.format(java.util.Locale.US, "%.3f", t.rtt)) else emptyMap()))
@@ -2594,7 +2598,9 @@ object Engine {
         // Nobody is ever skipped ahead to catch up (nothing should be missed): a phone that is behind evens it out by
         // playing a touch faster, or - more than a second behind - the PC moves everyone back to it; a phone more than a
         // second ahead waits until the others reach it, and goes again right when they do.
-        if (diff > 1.0 || (t.waitingAhead && diff > 0.05)) {
+        // (a TV leading isn't held back: the room comes to it - unless it is far ahead, or went ahead on purpose to load)
+        val lead = tgLead()
+        if ((diff > 1.0 && (!lead || diff > 5.0)) || (t.waitingAhead && diff > 0.05)) {
             if (!t.waitingAhead) { t.waitingAhead = true; skips++ }
             if (exo.playWhenReady) exo.pause()
             mRate(base)
@@ -2611,7 +2617,7 @@ object Engine {
         // 0.02 s (in the same room, on speakers, 0.1 s apart is heard as an echo)
         val ad = abs(diff)
         if (ad > 0.05) t.fix = true else if (ad < 0.02) t.fix = false
-        if (!t.fix) { mRate(base); return }
+        if (!t.fix || lead) { mRate(base); return }
         var c = (diff * 0.2).coerceIn(-0.03, 0.03)
         if (abs(c) < 0.01) c = if (c < 0) -0.01 else 0.01
         mRate(base * (1 - Math.round(c * 200) / 200.0))

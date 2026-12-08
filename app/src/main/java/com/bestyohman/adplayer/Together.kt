@@ -208,6 +208,11 @@ object NetStats : AnalyticsListener {
         lastLoadMs = loadEventInfo.loadDurationMs
     }
     override fun onDroppedVideoFrames(eventTime: AnalyticsListener.EventTime, droppedFrames: Int, elapsedMs: Long) { dropped += droppedFrames }
+    /** The sound goes straight on to the soundbar (Dolby, on a TV): it can't be played a touch faster or slower. */
+    @Volatile var passthrough = false
+    override fun onAudioTrackInitialized(eventTime: AnalyticsListener.EventTime, audioTrackConfig: androidx.media3.exoplayer.audio.AudioSink.AudioTrackConfig) {
+        passthrough = !androidx.media3.common.util.Util.isEncodingLinearPcm(audioTrackConfig.encoding)
+    }
     fun bytesPerSec(windowMs: Long = 5000): Long {
         val now = System.currentTimeMillis()
         val sum = synchronized(loads) { loads.filter { now - it.first < windowMs }.sumOf { it.second } }

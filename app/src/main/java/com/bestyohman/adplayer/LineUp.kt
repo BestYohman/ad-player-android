@@ -25,7 +25,7 @@ object LineUp {
     const val RATE = 16000
     private const val LISTEN_S = 10
     private const val FRAME = RATE / 100          // 10 ms
-    const val SPAN_S = 1.5                        // how far either way it looks (seconds)
+    const val SPAN_S = 4.0                        // how far either way it looks (seconds)
 
     /** What was heard, when its first sample was heard (the phone's clock), and how that was known (for the PC's log). */
     class Heard(val pcm: ShortArray, val monoAt0: Double, val how: String)

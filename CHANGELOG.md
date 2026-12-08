@@ -2,6 +2,11 @@
 
 Each version below is a release on GitHub (Releases, "v1.8.0" and so on). The newest is also "AD Player (latest)".
 
+## 1.28.0 - 2026-12-08
+- **Playing together with a TV that sends Dolby to the soundbar.** That sound can't be played a touch faster or slower, so the TV couldn't keep in step and could stay up to a second off. Now everyone follows the TV: the phones even out to it, and a phone more than a second behind goes to where the TV is. The TV keeps its Dolby 5.1.
+- Line up with the TV looks up to 4 seconds either way (it used to be 1.5).
+- Needs the PC's 2.63.0, on the TV and the phones.
+
 ## 1.27.1 - 2026-12-08
 - **Line up with the TV is more careful.** It listens for 10 seconds, and only uses what it heard when the first and second half agree (music with a steady beat can match the wrong moment). It checks the microphone's own timing against a second clock, because some phones count it from somewhere else. A change of more than 0.4 seconds is asked first ("Use 1.18 seconds?"). What it heard goes to the PC's log, used or not.
 - When a TV's sound delay changes by more than a quarter of a second, the TV goes straight to its new place. It no longer spends most of a minute getting there, which was heard as a growing echo.
