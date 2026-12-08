@@ -2357,18 +2357,25 @@ object Engine {
     /** On the TV, while it plays: playing together starts without stopping (everyone watching carries on), and the
      *  phone of whoever steps away - or anyone else - is invited to join it in step. */
     fun tgTakeAlong() {
-        val v = vd ?: return
         if (tg != null) { inviteOpen(); return }
-        if (!isPhone || mode != Mode.VIDEO) { say("This works for what plays on this TV."); return }
-        // it pauses here while she chooses who to invite; when they join it starts again by itself, in step
+        val v = vd; val b = bk
+        val book = mode == Mode.BOOK && b != null && b.ready
+        if (!isPhone || !(mode == Mode.VIDEO && v != null || book)) { say(if (isTv) "This works for what plays on this TV." else "This works for what plays on this phone."); return }
+        // it pauses here while she chooses who to invite; when they join it starts again by itself, in step - what plays
+        // here carries on from where it is (nothing loads again)
+        val pos = if (book) bookPos() else exo.currentPosition / 1000.0
+        val speed = exo.playbackParameters.speed
         exo.pause()
         launchSafe {
-            val d = Api.post("/api/play/together/start", mapOf("cid" to Prefs.cid, "kind" to "video", "item" to v.item,
-                "pos" to (exo.currentPosition / 1000.0).toString(), "mode" to "video", "title" to v.title, "invite" to "",
-                "dev" to devName))
+            val d = Api.post("/api/play/together/start", mapOf("cid" to Prefs.cid, "kind" to if (book) "book" else "video",
+                "item" to if (book) b!!.id else v!!.item, "pos" to pos.toString(), "mode" to if (book) "audio" else "video",
+                "title" to if (book) b!!.title else v!!.title, "invite" to "", "dev" to devName))
             if (d.err().isNotEmpty()) { say(d.err()); return@launchSafe }
             tgBegin(d, adopt = true)
-            say("Paused to play together. Choose who to invite - when they join it starts again by itself, or press Play to start now.")
+            // a book listened to faster: everyone together at that speed
+            if (book && abs(speed - 1f) > 0.01f) tgControl("rate", mapOf("rate" to speed.toString()))
+            say("Paused to " + (if (book) "listen" else "play") + " together. Choose who to invite - when they join it starts again by itself, or press Play to start now." +
+                (if (isTv) " To take it with you, invite yourself on your phone, then choose Leave here." else ""))
             inviteOpen(first = true)
         }
     }

@@ -2,6 +2,10 @@
 
 Each version below is a release on GitHub (Releases, "v1.8.0" and so on). The newest is also "AD Player (latest)".
 
+## 1.30.0 - 2026-12-08
+- **Listen together while a book plays.** "Play together" on the book's playing screen, on the TV and on the phone: it pauses where you are and asks who to invite, and when they join it starts again by itself, in step, from that place (at the speed you were listening at). While listening together, the same button is "Invite people".
+- **Take a book with you from the TV.** On the TV, the invite list has "You - on your phone": your phone joins at the same place, then choose Leave on the TV and the phone carries on with the book - as with a movie or show.
+
 ## 1.29.0 - 2026-12-08
 - **Line up with the TV moves the phone, not the TV.** The phone listens to the TV for 10 seconds (its own sound off), then to itself for 6 seconds, and moves itself earlier or later so the two are heard together. Both are heard through the same microphone, so the phone's own timing doesn't get in the way. A move of more than 0.4 seconds is asked first. The TV isn't changed.
 - **This phone's timing with the TV**, in the player's settings while playing together: earlier or later by 0.1 or half a second, or back to as it was. It's kept on the phone for that TV.

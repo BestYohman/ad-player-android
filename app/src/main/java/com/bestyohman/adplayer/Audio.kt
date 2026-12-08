@@ -181,6 +181,7 @@ fun AudioScreen(act: MainActivity) {
                     TvBtn(Ic.Speed, "Speed") { dialog = "speed" }
                     if (book) TvBtn(Ic.Bedtime, "Sleep timer", tint = if (b?.sleep != null && b.sleep != "off") EGreen else EFg) { dialog = "sleep" }
                     if (book) TvBtn(Ic.Restart, "From the beginning") { Engine.seekTo(0.0) }
+                    if (book) TvBtn(Ic.Group, if (Engine.tg != null) "Invite people" else "Play together") { Engine.tgTakeAlong() }
                     if (Engine.tg != null) TvBtn(Ic.Logout, "Leave") { Engine.tgLeave(false); W.player = false }
                     TvBtn(Ic.ChevronDown, "Close the player") { W.player = false }
                 }
@@ -286,6 +287,7 @@ fun AudioScreen(act: MainActivity) {
                 if (book) Small(Ic.Bookmark, "Bookmarks") { bmSheet = true }
                 Small(Ic.Speed, "Speed") { dialog = "speed" }
                 Small(Ic.Bedtime, "Sleep timer", tint = if (b?.sleep != null && b.sleep != "off") EGreen else EFg, enabled = book) { dialog = "sleep" }
+                if (book && Engine.isPhone) Small(Ic.Group, if (Engine.tg != null) "Invite people" else "Play together") { Engine.tgTakeAlong() }
                 Small(Ic.Settings, "Settings") { dialog = "settings" }
             }
         }
