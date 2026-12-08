@@ -2644,8 +2644,9 @@ object Engine {
 
     /** Seconds this phone's sound is late (Bluetooth headphones are about 0.2 s behind) - on a TV, its sound delay
      *  as the PC keeps it (a surround system, or 5.1 passed straight through, is heard later than the player says). */
-    fun outputDelay(): Double {
-        if (isTv) return tvSoundDelay
+    fun outputDelay(): Double = if (isTv) tvSoundDelay else phoneOutputDelay() + (if (tg != null) tgTv()?.let { phoneOff(it.first) } ?: 0.0 else 0.0)
+
+    private fun phoneOutputDelay(): Double {
         headphoneDelay.toDoubleOrNull()?.let { return it }
         val now = SystemClock.elapsedRealtime()
         if (now - btAt > 5000) {
@@ -2696,8 +2697,37 @@ object Engine {
         }
         return null
     }
+    // ---------------------------------------------------------------- the phone's timing with a TV
+    /** How much earlier (+) or later (-) this phone plays than the room, when playing together with this TV - set by
+     *  Line up with the TV or by hand, and kept on the phone for that TV. */
+    var phoneOffs by mutableStateOf(0)       // (bumped when one changes, for the screens)
+    private fun phoneOffKey(tv: String) = "phone_off:" + tv.trim().lowercase()
+    fun phoneOff(tv: String): Double { phoneOffs; return Prefs.str(phoneOffKey(tv), "0").toDoubleOrNull() ?: 0.0 }
+    private fun setPhoneOff(tv: String, v: Double) {
+        Prefs.put(phoneOffKey(tv), String.format(java.util.Locale.US, "%.2f", v.coerceIn(-3.0, 3.0)))
+        phoneOffs++
+        tg?.fix = true                                   // it evens out to it from now on
+    }
+    fun phoneOffLabel(v: Double): String = when {
+        abs(v) < 0.005 -> "as it is"
+        v > 0 -> String.format(java.util.Locale.US, "%.2f s earlier", v)
+        else -> String.format(java.util.Locale.US, "%.2f s later", -v)
+    }
+    val phoneOffChoices = listOf("-0.5" to "Earlier by half a second", "-0.1" to "Earlier by 0.1 s", "+0.1" to "Later by 0.1 s",
+        "+0.5" to "Later by half a second", "0" to "Back to as it was (no change)")
+
+    /** By hand: the phone's timing with the TV playing together, a step earlier or later (or back to none). */
+    fun nudgePhone(step: String) {
+        val (tv, _) = tgTv() ?: return
+        val cur = phoneOff(tv)
+        val v = when (step) { "0" -> 0.0; else -> cur - (step.toDoubleOrNull() ?: return) }   // (earlier = plays further ahead)
+        setPhoneOff(tv, v)
+        say("This phone with $tv: " + phoneOffLabel(phoneOff(tv)) + ".")
+        launchSafe { lineUpLog(tv, "set by hand: " + phoneOffLabel(phoneOff(tv))) }
+    }
+
     var lineUpBusy by mutableStateOf(false)
-    class LineUpAsk(val tv: String, val cur: Double, val secs: Double, val late: Double, val detail: String)
+    class LineUpAsk(val tv: String, val cur: Double, val secs: Double, val behind: Double, val detail: String)
     /** A big change measured: waiting for "use it" (or not). */
     var lineUpAsk by mutableStateOf<LineUpAsk?>(null)
 
@@ -2705,37 +2735,62 @@ object Engine {
         val a = lineUpAsk ?: return
         lineUpAsk = null
         launchSafe {
-            try {
-                if (use) lineUpSave(a.tv, a.cur, a.secs, a.late, a.detail + "; asked: used")
-                else { lineUpLog(a.tv, a.cur, "tried", "not used: " + String.format(java.util.Locale.US, "%.2f s; ", a.secs) + a.detail); say("Kept as it was.") }
-            } catch (e: ApiError) { say(e.message ?: "") }
+            if (use) lineUpSave(a.tv, a.secs, a.behind, a.detail + "; asked: used")
+            else { lineUpLog(a.tv, "not used (" + phoneOffLabel(a.secs) + "); " + a.detail); say("Kept as it was.") }
         }
     }
 
-    private suspend fun lineUpSave(tv: String, cur: Double, secs: Double, late: Double, detail: String) {
-        val d = Api.post("/api/play/sound_delay", mapOf("tv" to tv, "secs" to String.format(java.util.Locale.US, "%.2f", secs), "how" to "measured", "detail" to detail))
-        val e = d.err()
-        say(if (e.isNotEmpty()) e else String.format(java.util.Locale.US, "%s's sound was %.2f seconds %s. It now plays %.2f seconds ahead.",
-            tv, abs(late), if (late > 0) "late" else "early", secs))
+    private suspend fun lineUpSave(tv: String, secs: Double, behind: Double, detail: String) {
+        setPhoneOff(tv, secs)
+        say(String.format(java.util.Locale.US, "This phone was %.2f seconds %s %s. It now plays %s.", abs(behind), if (behind > 0) "behind" else "ahead of", tv, phoneOffLabel(secs)))
+        lineUpLog(tv, "used: " + phoneOffLabel(secs) + "; " + detail)
     }
 
-    /** A measurement that wasn't used, for the PC's log (so a wrong one can be looked into). */
-    private suspend fun lineUpLog(tv: String, cur: Double, how: String, detail: String) {
-        try { Api.post("/api/play/sound_delay", mapOf("tv" to tv, "secs" to String.format(java.util.Locale.US, "%.2f", cur), "how" to how, "detail" to detail)) } catch (e: ApiError) { }
+    /** What the phone heard and did, for the PC's log (so a wrong one can be looked into). */
+    private suspend fun lineUpLog(tv: String, detail: String) {
+        try { Api.post("/api/play/sound_delay", mapOf("tv" to tv, "secs" to "0", "how" to "phone", "detail" to detail)) } catch (e: ApiError) { }
     }
 
-    /** Where the room is (seconds into the video) at a moment of this phone's clock - None when it isn't running. */
-    private fun tgRoomAt(t: Tg, monoT: Double): Double? {
+    /** The room's clock at one moment: where it is at a moment of this phone's clock. */
+    private class RoomSnap(val pos0: Double, val goAt: Double, val rate: Double, val off: Double, val seq: Int) {
+        fun at(monoT: Double) = pos0 + max(0.0, monoT + off - goAt) * rate
+    }
+    private fun roomSnap(t: Tg): RoomSnap? {
         val d = t.last
         if (!tgHasClock(t, d) || d.d("go_at") <= 0) return null
-        val rate = d.d("rate").let { if (it > 0) it else 1.0 }
-        return d.d("pos0") + max(0.0, monoT + t.off - d.d("go_at")) * rate
+        return RoomSnap(d.d("pos0"), d.d("go_at"), d.d("rate").let { if (it > 0) it else 1.0 }, t.off, d.i("seq"))
     }
 
-    /** "Line up with the TV": the phone listens to the TV (its own sound off) and sets how late the TV's sound is. */
+    /** One listen: the sound heard, and where in the video it was against the PC's sound (seconds behind the room). */
+    // (the TV keeps its own time whatever the room does, so while listening to it only a skip or a pause matters; this
+    //  phone follows the room, so while listening to it the room mustn't move at all)
+    private suspend fun lineUpListen(t: Tg, secs: Int, strict: Boolean): Triple<LineUp.Result, RoomSnap, LineUp.Heard>? {
+        val r = roomSnap(t) ?: return null
+        val js = t.last.i("jseq")
+        val heard = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { LineUp.listen(secs) { mono() } } ?: return null
+        val r2 = roomSnap(t) ?: return null
+        if (tg !== t || (strict && r2.seq != r.seq) || t.last.i("jseq") != js || !tgGoing(t, t.last) || t.last.i("iseq") != t.iseqLoaded) return null
+        val p0 = r.at(heard.monoAt0)
+        val refStart = max(0.0, p0 - LineUp.SPAN_S)
+        val len = heard.pcm.size.toDouble() / LineUp.RATE + 2 * LineUp.SPAN_S
+        val q = "room=${enc(t.room)}&cid=${enc(Prefs.cid)}&from=" + String.format(java.util.Locale.US, "%.3f", refStart) +
+            "&len=" + String.format(java.util.Locale.US, "%.3f", len) + ((t.aidx ?: vd?.aidx)?.let { "&aidx=$it" } ?: "")
+        val bytes = Api.getBytes("/api/play/together/ref?$q")
+        if (bytes == null || bytes.size < LineUp.RATE) return null
+        val res = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
+            LineUp.measure(heard.pcm, LineUp.bytesToPcm(bytes), p0, refStart)
+        }
+        return Triple(res, r, heard)
+    }
+
+    /**
+     * "Line up with the TV": the phone listens to the TV (its own sound off), then to itself, and moves itself - earlier
+     * or later - so the two are heard together. Both are heard the same way, through the same microphone, so the only
+     * difference left is how far apart the TV and the phone are. The TV isn't changed.
+     */
     fun lineUp(act: android.app.Activity?) {
         val t = tg ?: return
-        val (tv, cur) = tgTv() ?: run { say("There's no TV playing together with this phone."); return }
+        val (tv, _) = tgTv() ?: run { say("There's no TV playing together with this phone."); return }
         if (lineUpBusy) return
         val c = act ?: PlayerHolder.app
         if (androidx.core.content.ContextCompat.checkSelfPermission(c, android.Manifest.permission.RECORD_AUDIO) != android.content.pm.PackageManager.PERMISSION_GRANTED) {
@@ -2746,45 +2801,55 @@ object Engine {
         if (!tgGoing(t, t.last)) { say("Start playing first - the phone listens to the TV while it plays."); return }
         lineUpBusy = true
         val vol = exo.volume
+        val cur = phoneOff(tv)
         launchSafe {
             try {
+                // 1. the TV, with this phone's sound off
                 say("Listening to $tv for 10 seconds - keep the room quiet…")
                 exo.volume = 0f
                 kotlinx.coroutines.delay(400)
-                val seq = t.last.i("seq"); val iseq = t.last.i("iseq")
-                val heard = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { LineUp.listen { mono() } }
+                val a = lineUpListen(t, 10, strict = false)
                 exo.volume = vol
-                if (heard == null) { say("Couldn't use the microphone - try again."); return@launchSafe }
-                if (tg !== t || t.last.i("seq") != seq || t.last.i("iseq") != iseq || !tgGoing(t, t.last)) {
-                    say("It paused or moved while listening - try again while it plays."); return@launchSafe
-                }
-                val p0 = tgRoomAt(t, heard.monoAt0) ?: run { say("Try again while it plays."); return@launchSafe }
-                val refStart = max(0.0, p0 - LineUp.SPAN_S)
-                val len = heard.pcm.size.toDouble() / LineUp.RATE + 2 * LineUp.SPAN_S
-                val q = "room=${enc(t.room)}&cid=${enc(Prefs.cid)}&from=" + String.format(java.util.Locale.US, "%.3f", refStart) +
-                    "&len=" + String.format(java.util.Locale.US, "%.3f", len) + ((t.aidx ?: vd?.aidx)?.let { "&aidx=$it" } ?: "")
-                val bytes = Api.getBytes("/api/play/together/ref?$q")
-                if (bytes == null || bytes.size < LineUp.RATE) { say("Couldn't get the sound from the PC - try again."); return@launchSafe }
-                val res = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
-                    LineUp.measure(heard.pcm, LineUp.bytesToPcm(bytes), p0, refStart)
-                }
-                val detail = "at " + String.format(java.util.Locale.US, "%.1f", p0) + " s; " + heard.how + "; " + res.detail
-                val late = res.lateS
-                if (late == null) {
-                    lineUpLog(tv, cur, "tried", detail)
-                    say(if (res.why == "halves") "The TV's sound didn't match the same way all through (music with a steady beat can do that) - nothing changed. Try again during talking."
-                        else "Couldn't hear $tv clearly enough - nothing changed. Turn it up a little, or bring the phone closer, and try again during talking.")
+                if (a == null) { say("It paused or moved while listening, or the microphone couldn't be used - try again while it plays."); return@launchSafe }
+                val (tvRes, r1, _) = a
+                val tvDetail = "the TV: " + tvRes.detail
+                if (tvRes.lateS == null) {
+                    lineUpLog(tv, "not used (couldn't hear the TV clearly); $tvDetail")
+                    say("Couldn't hear $tv clearly enough - nothing changed. Try again during talking, with the TV a little louder or the phone closer to it.")
                     return@launchSafe
                 }
-                if (abs(late) < 0.03) { lineUpLog(tv, cur, "tried", "already in step; $detail"); say("$tv is already in step with this phone."); return@launchSafe }
-                val secs = Math.round((cur + late).coerceIn(0.0, 1.5) * 100) / 100.0
-                if (abs(secs - cur) > 0.4) {
-                    // a big change: asked first (a wrong one makes an echo that grows as the TV moves to it)
-                    lineUpAsk = LineUpAsk(tv, cur, secs, late, detail)
-                    say(String.format(java.util.Locale.US, "%s's sound sounded %.2f seconds %s. Use a sound delay of %.2f seconds?", tv, abs(late), if (late > 0) "late" else "early", secs))
+                // 2. this phone itself (once it has settled after its sound came back)
+                for (i in 0 until 30) { if (!t.fix) break; kotlinx.coroutines.delay(100) }
+                kotlinx.coroutines.delay(500)
+                say("Now listening to this phone for 6 seconds…")
+                kotlinx.coroutines.delay(1500)
+                // (the room may move to the TV meanwhile - then this phone settles and it listens again, up to 3 times)
+                var b: Triple<LineUp.Result, RoomSnap, LineUp.Heard>? = null
+                for (n in 0 until 3) {
+                    if (n > 0) { for (i in 0 until 30) { if (!t.fix) break; kotlinx.coroutines.delay(100) }; kotlinx.coroutines.delay(500) }
+                    b = lineUpListen(t, 6, strict = true)
+                    if (b != null || tg !== t || !tgGoing(t, t.last)) break
+                }
+                if (b == null) { say("It paused or moved while listening, or the microphone couldn't be used - try again while it plays."); return@launchSafe }
+                val (phRes, r2, h2) = b
+                val detail = "$tvDetail; this phone: " + phRes.detail
+                if (phRes.lateS == null) {
+                    lineUpLog(tv, "not used (couldn't hear the phone clearly); $detail")
+                    say("Couldn't hear this phone clearly enough - nothing changed. Turn the phone up a little and try again.")
                     return@launchSafe
                 }
-                lineUpSave(tv, cur, secs, late, detail)
+                // how far behind the TV this phone is, at one moment (allowing for the room having moved in between)
+                val w = h2.monoAt0
+                val behind = (r1.at(w) - tvRes.lateS) - (r2.at(w) - phRes.lateS)
+                val full = String.format(java.util.Locale.US, "the TV %.2f s and the phone %.2f s behind the room; ", tvRes.lateS, phRes.lateS) + detail
+                if (abs(behind) < 0.04) { lineUpLog(tv, "already in step; $full"); say("This phone is already in step with $tv."); return@launchSafe }
+                val secs = Math.round((cur + behind).coerceIn(-3.0, 3.0) * 100) / 100.0
+                if (abs(behind) > 0.4) {
+                    lineUpAsk = LineUpAsk(tv, cur, secs, behind, full)
+                    say(String.format(java.util.Locale.US, "This phone sounded %.2f seconds %s %s. Move it %s?", abs(behind), if (behind > 0) "behind" else "ahead of", tv, if (behind > 0) "earlier" else "later"))
+                    return@launchSafe
+                }
+                lineUpSave(tv, secs, behind, full)
             } catch (e: ApiError) {
                 say(e.message ?: "")
             } finally {

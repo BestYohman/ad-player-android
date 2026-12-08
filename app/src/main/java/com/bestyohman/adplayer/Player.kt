@@ -100,6 +100,7 @@ fun PlayerScreen(act: MainActivity) {
     var sheet by remember { mutableStateOf("") }
     var dialog by remember { mutableStateOf("") }
     val ctxAct = androidx.compose.ui.platform.LocalContext.current as? android.app.Activity
+    var nudged by remember { mutableStateOf(false) }
     @Suppress("UNUSED_VARIABLE") val t = Engine.tick
     val exo = PlayerHolder.exo
     var stats by remember { mutableStateOf(false) }
@@ -195,7 +196,10 @@ fun PlayerScreen(act: MainActivity) {
         "settings" -> ChoiceDialog("Settings", buildList {
             add("quality" to "Video quality: " + Engine.qualityLabel())
             if (Engine.tg != null && !Engine.isTv) add("delay" to "Headphone delay: " + (Engine.delays.firstOrNull { it.first == Engine.headphoneDelay }?.second ?: Engine.headphoneDelay))
-            if (Engine.tg != null && !Engine.isTv) Engine.tgTv()?.let { add("lineup" to (if (Engine.lineUpBusy) "Listening to " + it.first + "…" else "Line up with the TV (" + it.first + ")")) }
+            if (Engine.tg != null && !Engine.isTv) Engine.tgTv()?.let {
+                add("lineup" to (if (Engine.lineUpBusy) "Listening…" else "Line up with the TV (" + it.first + ")"))
+                add("ptime" to "This phone's timing with " + it.first + ": " + Engine.phoneOffLabel(Engine.phoneOff(it.first)))
+            }
             if (Engine.isTv) add("tvdelay" to "Sound delay (playing together): " + Engine.tvDelayLabel())
             add("stop" to if (Engine.tgShared) "Stop for everyone" else "Stop playing")
             if (Engine.tgShared) add("leave" to "Leave - the others carry on")
@@ -204,6 +208,7 @@ fun PlayerScreen(act: MainActivity) {
                 "quality" -> dialog = "quality"
                 "delay" -> dialog = "delay"
                 "lineup" -> Engine.lineUp(ctxAct)
+                "ptime" -> dialog = "ptime"
                 "tvdelay" -> dialog = "tvdelay"
                 "stop" -> Engine.stopPressed { W.player = false }
                 "leave" -> { Engine.tgLeave(false); W.player = false }
@@ -214,11 +219,15 @@ fun PlayerScreen(act: MainActivity) {
         else -> {}
     }
     Engine.lineUpAsk?.let { a ->
-        ChoiceDialog(String.format(java.util.Locale.US, "%s's sound sounded %.2f seconds %s", a.tv, kotlin.math.abs(a.late), if (a.late > 0) "late" else "early"),
-            listOf("use" to String.format(java.util.Locale.US, "Use %.2f seconds", a.secs), "keep" to String.format(java.util.Locale.US, "Keep %.2f seconds", a.cur)), "",
+        ChoiceDialog(String.format(java.util.Locale.US, "This phone sounded %.2f seconds %s %s", kotlin.math.abs(a.behind), if (a.behind > 0) "behind" else "ahead of", a.tv),
+            listOf("use" to "Move it: " + Engine.phoneOffLabel(a.secs), "keep" to "Keep it: " + Engine.phoneOffLabel(a.cur)), "",
             { Engine.lineUpAnswer(it == "use") }, { if (Engine.lineUpAsk === a) Engine.lineUpAnswer(false) })
     }
     when (dialog) {
+        "ptime" -> Engine.tgTv()?.let { tv ->
+            ChoiceDialog("This phone with " + tv.first + ": " + Engine.phoneOffLabel(Engine.phoneOff(tv.first)), Engine.phoneOffChoices, "",
+                { Engine.nudgePhone(it); nudged = it != "0" }, { if (!nudged) dialog = ""; nudged = false })
+        }
         "tvdelay" -> ChoiceDialog("This TV's sound delay (playing together)", Engine.tvDelays, Engine.tvDelayNow, { Engine.chooseTvDelay(it) }, { dialog = "" })
     }
 }

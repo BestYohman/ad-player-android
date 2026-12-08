@@ -2,6 +2,11 @@
 
 Each version below is a release on GitHub (Releases, "v1.8.0" and so on). The newest is also "AD Player (latest)".
 
+## 1.29.0 - 2026-12-08
+- **Line up with the TV moves the phone, not the TV.** The phone listens to the TV for 10 seconds (its own sound off), then to itself for 6 seconds, and moves itself earlier or later so the two are heard together. Both are heard through the same microphone, so the phone's own timing doesn't get in the way. A move of more than 0.4 seconds is asked first. The TV isn't changed.
+- **This phone's timing with the TV**, in the player's settings while playing together: earlier or later by 0.1 or half a second, or back to as it was. It's kept on the phone for that TV.
+- Needs the PC's 2.63.1 for the log.
+
 ## 1.28.0 - 2026-12-08
 - **Playing together with a TV that sends Dolby to the soundbar.** That sound can't be played a touch faster or slower, so the TV couldn't keep in step and could stay up to a second off. Now everyone follows the TV: the phones even out to it, and a phone more than a second behind goes to where the TV is. The TV keeps its Dolby 5.1.
 - Line up with the TV looks up to 4 seconds either way (it used to be 1.5).

@@ -23,7 +23,6 @@ import kotlin.math.sqrt
  */
 object LineUp {
     const val RATE = 16000
-    private const val LISTEN_S = 10
     private const val FRAME = RATE / 100          // 10 ms
     const val SPAN_S = 4.0                        // how far either way it looks (seconds)
 
@@ -32,7 +31,7 @@ object LineUp {
 
     /** Records the microphone: the sound, and when (on the phone's monotonic clock, seconds) its first sample was heard. */
     @SuppressLint("MissingPermission")
-    fun listen(mono: () -> Double): Heard? {
+    fun listen(secs: Int, mono: () -> Double): Heard? {
         val src = if (Build.VERSION.SDK_INT >= 24) MediaRecorder.AudioSource.UNPROCESSED else MediaRecorder.AudioSource.VOICE_RECOGNITION
         val minBuf = AudioRecord.getMinBufferSize(RATE, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT)
         val rec = try {
@@ -40,7 +39,7 @@ object LineUp {
                 .let { if (it.state != AudioRecord.STATE_INITIALIZED) { it.release(); AudioRecord(MediaRecorder.AudioSource.VOICE_RECOGNITION, RATE, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT, max(minBuf, RATE / 2)) } else it }
         } catch (e: Exception) { return null }
         if (rec.state != AudioRecord.STATE_INITIALIZED) { rec.release(); return null }
-        val total = RATE * LISTEN_S
+        val total = RATE * secs
         val buf = ShortArray(total)
         var n = 0
         var stamp: Pair<Long, Long>? = null
