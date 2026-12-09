@@ -417,7 +417,7 @@ object Engine {
         items = null
         listError = ""
         if (v.kind == "detail") { items = emptyList(); loadSeasons(v, gen); return }
-        if (v.kind == "downloads") { items = emptyList(); return }
+        if (v.kind == "downloads" || v.kind == "about" || v.kind == "lists_prefs") { items = emptyList(); return }
         scope.launch {
             try {
                 val url = if (v.kind.startsWith("books_"))
@@ -2682,6 +2682,35 @@ object Engine {
             } catch (e: Exception) { false }
         }
         return if (btOn) 0.2 else 0.0
+    }
+
+    // ---------------------------------------------------------------- titles in lists (no vision)
+    // What a book, show or movie in a list has (TalkBack actions, and the buttons under it), and whether choosing it
+    // starts it or opens its About page - chosen in Settings, kept on the PC for each person (every app has the same).
+    private val actsBooks = listOf("about", "together", "over", "chapters", "bookmarks", "download")
+    private val actsVideo = listOf("about", "together", "over", "watched", "download", "fav", "ask_ad")
+    fun listActs(kind: String): List<String> {
+        val a = me?.optJSONObject("list_prefs")?.optJSONArray(kind) ?: return if (kind == "books") actsBooks else actsVideo
+        return (0 until a.length()).map { a.optString(it) }
+    }
+    fun opensAbout(kind: String) = me?.optJSONObject("list_prefs")?.optString(kind + "_open") == "about"
+    fun setListPrefs(form: Map<String, String>, said: String) = launchSafe {
+        val d = Api.post("/api/play/list_prefs", form)
+        if (d.err().isNotEmpty()) { say(d.err()); return@launchSafe }
+        me = me?.let { JSONObject(it.toString()).put("list_prefs", d.optJSONObject("list_prefs")) }
+        say(said)
+    }
+    /** A title's About page: what it is and what it's about, then every button for it. */
+    fun openAbout(item: Item) = push(View("about", item.id, item.label.ifEmpty { item.name }, item = item))
+
+    /** A book marked as finished, or not finished (it starts again from the beginning). */
+    fun bookFinished(item: Item, fin: Boolean) = launchSafe {
+        val d = Api.post("/api/play/books/save", mapOf("item" to item.id, "pos" to "0", "duration" to item.j.optDouble("duration", 0.0).toString(),
+            "finished" to if (fin) "1" else "0", "at" to (System.currentTimeMillis() / 1000.0).toString()))
+        if (d.err().isNotEmpty()) { say(d.err()); return@launchSafe }
+        item.j.put("finished", fin); item.j.put("resume", ""); item.j.put("pct", 0)
+        say(if (fin) "Marked as finished." else "Marked as not finished - it starts from the beginning.")
+        if (stack.lastOrNull()?.kind != "about") load(false)
     }
 
     // ---------------------------------------------------------------- deleting (for those allowed to)

@@ -1,5 +1,6 @@
 package com.bestyohman.adplayer
 
+import org.json.JSONObject
 import androidx.compose.runtime.SideEffect
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.layout.heightIn
@@ -459,6 +460,7 @@ private fun AccountSection() {
         )
         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             OutlinedButton(onClick = { Engine.signOut() }) { Text("Sign out") }
+            OutlinedButton(onClick = { Engine.push(Engine.View("lists_prefs", title = "Titles in lists")) }) { Text("Titles in lists") }
             OutlinedButton(onClick = { Engine.screen = "server" }) { Text("Change the PC address") }
             if (ServerSettings.allowed) OutlinedButton(onClick = { ServerSettings.open = true }) { Text("Server settings") }
             if (Admin.allowed) OutlinedButton(onClick = { Admin.show() }) { Text("Admin") }
@@ -629,6 +631,134 @@ fun NowPlaying() {
     }
 }
 
+// ------------------------------------------------------------------------------------ a title's About page
+/** What it is and what it's about (read top to bottom), then every button for it. */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun AboutView(item: Item) {
+    val book = item.type == "Book"
+    var info by remember(item.id) { mutableStateOf<JSONObject?>(null) }
+    var dlAsk by remember { mutableStateOf(false) }
+    LaunchedEffect(item.id) {
+        info = try { Api.get(if (book) "/api/play/books/book?id=${enc(item.id)}" else "/api/play/info?id=${enc(item.id)}") } catch (e: Exception) { JSONObject() }
+    }
+    val d = info
+    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        val lines = mutableListOf<String>()
+        if (book) {
+            if (item.author.isNotEmpty()) lines.add("By ${item.author}.")
+            if (item.narrator.isNotEmpty()) lines.add("Read by ${item.narrator}.")
+            if (item.j.s("series").isNotEmpty()) lines.add("Series: ${item.j.s("series")}.")
+            if (item.length.isNotEmpty()) lines.add("Length: ${item.length}.")
+            if (item.finished) lines.add("Finished.") else if (item.resume.isNotEmpty()) lines.add((if (item.pct > 0) "${item.pct} percent done. " else "") + "Resumes at ${item.resume}.")
+            d?.s("description")?.takeIf { it.isNotEmpty() }?.let { lines.add(it) }
+            d?.s("genres")?.takeIf { it.isNotEmpty() }?.let { lines.add("Kind: $it.") }
+            d?.s("publisher")?.takeIf { it.isNotEmpty() }?.let { lines.add("Publisher: $it.") }
+            d?.s("year")?.takeIf { it.isNotEmpty() }?.let { lines.add("Published $it.") }
+        } else {
+            val x = d ?: item.j
+            if (item.type == "Episode") {
+                val show = x.s("series_name").ifEmpty { item.seriesName }
+                val se = x.optInt("se", -1); val ep = x.optInt("ep", -1)
+                lines.add(listOf(show, if (se >= 0 && ep >= 0) "season $se, episode $ep" else "").filter { it.isNotEmpty() }.joinToString(", ") + ".")
+            }
+            val seasons = x.optJSONArray("seasons")
+            val eps = (0 until (seasons?.length() ?: 0)).sumOf { seasons!!.optJSONObject(it)?.optInt("count", 0) ?: 0 }
+            val meta = listOf(
+                x.s("year"),
+                if (item.type == "Series") listOf(if ((seasons?.length() ?: 0) > 0) "${seasons!!.length()} season" + (if (seasons.length() == 1) "" else "s") else "", if (eps > 0) "$eps episodes" else "").filter { it.isNotEmpty() }.joinToString(", ") else x.s("length").ifEmpty { item.length },
+                x.s("rating").let { if (it.isNotEmpty()) "rated $it" else "" },
+                x.s("genres")
+            ).filter { it.isNotEmpty() }
+            if (meta.isNotEmpty()) lines.add(meta.joinToString(". ") + ".")
+            lines.add(if (item.hasAd == false) "No audio description." else "With audio description.")
+            if (item.played) lines.add("Watched.") else if (item.resume.isNotEmpty()) lines.add("Resumes at ${item.resume}.")
+            x.s("tagline").takeIf { it.isNotEmpty() }?.let { lines.add(it) }
+            x.s("overview").ifEmpty { item.overview }.takeIf { it.isNotEmpty() }?.let { lines.add(it) }
+            val people = x.optJSONArray("people")
+            val cast = (0 until minOf(8, people?.length() ?: 0)).mapNotNull { people!!.optJSONObject(it)?.s("name")?.takeIf { n -> n.isNotEmpty() } }
+            if (cast.isNotEmpty()) lines.add("Starring " + cast.joinToString(", ") + ".")
+            x.s("directors").takeIf { it.isNotEmpty() }?.let { lines.add("Directed by $it.") }
+        }
+        if (d == null) lines.add("Loading the rest…")
+        lines.forEach { Text(it) }
+        // every button for it
+        val pl = W.isPlayed(item)
+        val vid = item.type == "Movie" || item.type == "Episode"
+        val bs = mutableListOf<Pair<String, () -> Unit>>()
+        if (book) {
+            bs.add((if (item.resume.isNotEmpty()) "Resume" else "Play") to { Engine.bookPlay(item, true, null) })
+            bs.add("Play together" to { Engine.bookPlay(item, true, null, together = true) })
+            if (item.resume.isNotEmpty() || item.finished) bs.add("Start over" to { Engine.bookPlay(item, false, 0.0) })
+            if (item.chapters > 1) bs.add("Chapters" to { Engine.push(Engine.View("books_chapters", item.id, "${item.label} chapters")) })
+            bs.add("Bookmarks" to { Engine.push(Engine.View("books_bookmarks", item.id, "${item.label} bookmarks")) })
+            bs.add(dlLabel(item) to { dlDo(item) { dlAsk = true } })
+            bs.add((if (item.finished) "Mark as not finished" else "Mark as finished") to { Engine.bookFinished(item, !item.finished) })
+        } else {
+            if (vid) {
+                bs.add((if (item.resume.isNotEmpty()) "Resume from ${item.resume}" else "Play") to { Engine.start(item, item.resume.isNotEmpty()) })
+                bs.add("Play together" to { Engine.start(item, item.resume.isNotEmpty(), together = true) })
+                if (item.resume.isNotEmpty()) bs.add("Start over" to { Engine.start(item, false) })
+                bs.add((if (pl) "Mark as not watched" else "Mark as watched") to { W.markPlayed(item, !pl) })
+                bs.add(dlLabel(item) to { dlDo(item) { dlAsk = true } })
+            }
+            if (item.type == "Series") bs.add("Seasons" to { Engine.push(Engine.View("seasons", item.id, "${item.label} seasons")) })
+            val sid = d?.s("series_id") ?: ""
+            if (item.type == "Episode" && sid.isNotEmpty()) bs.add("Go to ${d?.s("series_name")?.ifEmpty { "the show" } ?: "the show"}" to { Engine.push(Engine.View("seasons", sid, "${d?.s("series_name") ?: ""} seasons")) })
+            if (item.type == "Movie" || item.type == "Series") bs.add((if (item.favorite) "Remove from favorites" else "Add to favorites") to { Engine.toggleFavorite(item) })
+            if (item.hasAd == false) bs.add((if (item.requested) "Asked for audio description" else "Ask for audio description") to { Engine.askForAd(item) })
+        }
+        if (Engine.canDelete(item)) bs.add("Delete…" to { Engine.deleteStart(item) })
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            bs.forEachIndexed { i, (l, f) -> if (i == 0) Button(onClick = f) { Text(l) } else OutlinedButton(onClick = f) { Text(l) } }
+        }
+    }
+    if (dlAsk) DownloadChoices(item) { dlAsk = false }
+}
+
+/** Settings: what a title in a list has, and what choosing one does - books, and shows and movies. */
+@Composable
+private fun ListsPrefs() {
+    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        Text("What a book, show or movie in a list has - its TalkBack actions, and the buttons under it - and what choosing it does.")
+        listOf(
+            Triple("books", "Books", listOf("about" to "About it", "together" to "Play together", "over" to "Start over", "chapters" to "Chapters",
+                "bookmarks" to "Bookmarks", "download" to "Download", "finished" to "Mark as finished", "delete" to "Delete (for those allowed to)")),
+            Triple("video", "Shows and movies", listOf("about" to "About it", "together" to "Play together", "over" to "Start over", "watched" to "Mark as watched",
+                "download" to "Download", "fav" to "Favorite", "ask_ad" to "Ask for audio description", "delete" to "Delete (for those allowed to)"))
+        ).forEach { (k, name, all) ->
+            Heading("$name: on each title in a list")
+            val on = Engine.listActs(k)
+            all.forEach { (a, l) ->
+                val checked = a in on
+                Row(
+                    Modifier.fillMaxWidth().toggleable(value = checked, role = Role.Checkbox) { now ->
+                        val next = all.map { it.first }.filter { x -> if (x == a) now else x in on }
+                        Engine.setListPrefs(mapOf(k to next.joinToString(",").ifEmpty { "-" }), "$l: " + if (now) "on." else "off.")
+                    }.padding(vertical = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Checkbox(checked = checked, onCheckedChange = null)
+                    Text(l, Modifier.padding(start = 8.dp))
+                }
+            }
+            Heading("$name: choosing a title")
+            val about = Engine.opensAbout(k)
+            listOf(false to (if (k == "books") "Starts the book" else "Starts it (a show opens its seasons)"), true to "Opens its About page first").forEach { (ab, l) ->
+                Row(
+                    Modifier.fillMaxWidth().selectable(selected = about == ab, role = Role.RadioButton) {
+                        Engine.setListPrefs(mapOf(k + "_open" to if (ab) "about" else "start"), "$name: " + l.replaceFirstChar { it.lowercase() } + ".")
+                    }.padding(vertical = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    RadioButton(selected = about == ab, onClick = null)
+                    Text(l, Modifier.padding(start = 8.dp))
+                }
+            }
+        }
+    }
+}
+
 // ------------------------------------------------------------------------------------ the lists
 private fun noneText(kind: String): String = when {
     kind.startsWith("continue") || kind == "books_continue" -> "Nothing in progress."
@@ -668,6 +798,8 @@ private fun LazyGridScope.listSection(landSpan: Int) {
     }
     if (v.kind == "detail") { detail(v); return }
     if (v.kind == "downloads") { downloads(); return }
+    if (v.kind == "about") { v.item?.let { full { AboutView(it) } }; return }
+    if (v.kind == "lists_prefs") { full { ListsPrefs() }; return }
     if (list == null) { full { Text("Loading…") }; return }
     if (Engine.listError.isNotEmpty()) { full { Text(Engine.listError) }; return }
     if (list.isEmpty()) { full { Text(noneText(v.kind)) }; return }
@@ -1014,43 +1146,60 @@ private fun SimpleRow(item: Item, v: Engine.View) {
                 val chapters: () -> Unit = { Engine.push(Engine.View("books_chapters", item.id, "${item.label} chapters")) }
                 val marks: () -> Unit = { Engine.push(Engine.View("books_bookmarks", item.id, "${item.label} bookmarks")) }
                 val canOver = item.resume.isNotEmpty() || item.finished
-                RowButton(p.joinToString(", "), acts(
-                    act("Play together", together),
-                    if (canOver) act("Start over", over) else null,
-                    if (item.chapters > 1) act("Chapters", chapters) else null,
-                    act("Bookmarks", marks),
-                    act(dlLabel(item)) { dlDo(item) { dlAsk = true } }
-                )) { Engine.bookPlay(item, true, null) }
-                FlowRow(actionsOnly, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    OutlinedButton(onClick = together) { Text("Play together") }
-                    if (canOver) OutlinedButton(onClick = over) { Text("Start over") }
-                    if (item.chapters > 1) OutlinedButton(onClick = chapters) { Text("Chapters") }
-                    OutlinedButton(onClick = marks) { Text("Bookmarks") }
-                    DownloadButton(item)
+                // (only the actions chosen in Settings, Titles in lists - in that order)
+                val ch = Engine.listActs("books").mapNotNull { a ->
+                    when (a) {
+                        "about" -> "About it" to { Engine.openAbout(item) }
+                        "together" -> "Play together" to together
+                        "over" -> if (canOver) "Start over" to over else null
+                        "chapters" -> if (item.chapters > 1) "Chapters" to chapters else null
+                        "bookmarks" -> "Bookmarks" to marks
+                        "download" -> dlLabel(item) to { dlDo(item) { dlAsk = true } }
+                        "finished" -> (if (item.finished) "Mark as not finished" else "Mark as finished") to { Engine.bookFinished(item, !item.finished) }
+                        "delete" -> if (Engine.canDelete(item)) "Delete…" to { Engine.deleteStart(item) } else null
+                        else -> null
+                    }
+                }
+                RowButton(p.joinToString(", "), acts(*ch.map { act(it.first, it.second) }.toTypedArray())) {
+                    if (Engine.opensAbout("books")) Engine.openAbout(item) else Engine.bookPlay(item, true, null)
+                }
+                if (ch.isNotEmpty()) FlowRow(actionsOnly, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    ch.forEach { (l, f) -> OutlinedButton(onClick = f) { Text(l) } }
                 }
             }
             "Series" -> {
-                RowButton(item.label + (if (item.count > 0) ", ${item.count} season" + (if (item.count == 1) "" else "s") else "") + (if (item.hasAd == false) ", no audio description" else ""),
-                    acts(
-                        act(if (item.favorite) "Remove from favorites" else "Add to favorites") { Engine.toggleFavorite(item) },
-                        if (item.hasAd == false) act(if (item.requested) "Asked for audio description" else "Ask for audio description") { Engine.askForAd(item) } else null
-                    )) {
-                    Engine.push(Engine.View("seasons", item.id, "${item.label} seasons"))
+                val ch = Engine.listActs("video").mapNotNull { a ->
+                    when (a) {
+                        "about" -> "About it" to { Engine.openAbout(item) }
+                        "fav" -> (if (item.favorite) "Remove from favorites" else "Add to favorites") to { Engine.toggleFavorite(item) }
+                        "ask_ad" -> if (item.hasAd == false) (if (item.requested) "Asked for audio description" else "Ask for audio description") to { Engine.askForAd(item) } else null
+                        "delete" -> if (Engine.canDelete(item)) "Delete…" to { Engine.deleteStart(item) } else null
+                        else -> null
+                    }
                 }
-                FlowRow(actionsOnly, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    FavButton(item)
-                    if (item.hasAd == false) RequestButton(item)
+                RowButton(item.label + (if (item.count > 0) ", ${item.count} season" + (if (item.count == 1) "" else "s") else "") + (if (item.hasAd == false) ", no audio description" else ""),
+                    acts(*ch.map { act(it.first, it.second) }.toTypedArray())) {
+                    if (Engine.opensAbout("video")) Engine.openAbout(item) else Engine.push(Engine.View("seasons", item.id, "${item.label} seasons"))
+                }
+                if (ch.isNotEmpty()) FlowRow(actionsOnly, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    ch.forEach { (l, f) -> OutlinedButton(onClick = f) { Text(l) } }
                 }
             }
             "Season" -> {
                 val pl = W.isPlayed(item)
+                val ch = Engine.listActs("video").mapNotNull { a ->
+                    when (a) {
+                        "watched" -> (if (pl) "Mark as not watched, every episode" else "Mark as watched, every episode") to { W.markPlayed(item, !pl) }
+                        "delete" -> if (Engine.canDelete(item)) "Delete…" to { Engine.deleteStart(item) } else null
+                        else -> null
+                    }
+                }
                 RowButton(item.label + (if (item.count > 0) ", ${item.count} episode" + (if (item.count == 1) "" else "s") else "") + (if (pl) ", watched" else ""),
-                    acts(act(if (pl) "Mark as not watched, every episode" else "Mark as watched, every episode") { W.markPlayed(item, !pl) }
-                        )) {
+                    acts(*ch.map { act(it.first, it.second) }.toTypedArray())) {
                     Engine.push(Engine.View("episodes", item.id, v.title.removeSuffix(" seasons") + ", " + item.label))
                 }
-                FlowRow(actionsOnly, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    WatchButton(item, season = true)
+                if (ch.isNotEmpty()) FlowRow(actionsOnly, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    ch.forEach { (l, f) -> OutlinedButton(onClick = f) { Text(l) } }
                 }
             }
             else -> {
@@ -1063,21 +1212,24 @@ private fun SimpleRow(item: Item, v: Engine.View) {
                 val want = Engine.focusId == item.id
                 LaunchedEffect(want) { if (want) { kotlinx.coroutines.delay(400); runCatching { fr.requestFocus() }; Engine.focusId = "" } }
                 val vid = item.type == "Movie" || item.type == "Episode"
-                RowButton(p.joinToString(", "), Modifier.focusRequester(fr).then(acts(
-                    act("Play together") { Engine.start(item, item.resume.isNotEmpty(), together = true) },
-                    if (item.resume.isNotEmpty()) act("Start over") { Engine.start(item, false) } else null,
-                    if (vid) act(if (pl) "Mark as not watched" else "Mark as watched") { W.markPlayed(item, !pl) } else null,
-                    if (item.type == "Movie") act(if (item.favorite) "Remove from favorites" else "Add to favorites") { Engine.toggleFavorite(item) } else null,
-                    if (item.hasAd == false) act(if (item.requested) "Asked for audio description" else "Ask for audio description") { Engine.askForAd(item) } else null,
-                    if (vid) act(dlLabel(item)) { dlDo(item) { dlAsk = true } } else null
-                ))) { Engine.start(item, item.resume.isNotEmpty()) }
-                FlowRow(actionsOnly, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    OutlinedButton(onClick = { Engine.start(item, item.resume.isNotEmpty(), together = true) }) { Text("Play together") }
-                    if (item.resume.isNotEmpty()) OutlinedButton(onClick = { Engine.start(item, false) }) { Text("Start over") }
-                    if (vid) WatchButton(item)
-                    if (item.type == "Movie") FavButton(item)
-                    if (item.hasAd == false) RequestButton(item)
-                    if (vid) DownloadButton(item)
+                val ch = Engine.listActs("video").mapNotNull { a ->
+                    when (a) {
+                        "about" -> if (vid) "About it" to { Engine.openAbout(item) } else null
+                        "together" -> "Play together" to { Engine.start(item, item.resume.isNotEmpty(), together = true) }
+                        "over" -> if (item.resume.isNotEmpty()) "Start over" to { Engine.start(item, false) } else null
+                        "watched" -> if (vid) (if (pl) "Mark as not watched" else "Mark as watched") to { W.markPlayed(item, !pl) } else null
+                        "download" -> if (vid) dlLabel(item) to { dlDo(item) { dlAsk = true } } else null
+                        "fav" -> if (item.type == "Movie") (if (item.favorite) "Remove from favorites" else "Add to favorites") to { Engine.toggleFavorite(item) } else null
+                        "ask_ad" -> if (item.hasAd == false) (if (item.requested) "Asked for audio description" else "Ask for audio description") to { Engine.askForAd(item) } else null
+                        "delete" -> if (Engine.canDelete(item)) "Delete…" to { Engine.deleteStart(item) } else null
+                        else -> null
+                    }
+                }
+                RowButton(p.joinToString(", "), Modifier.focusRequester(fr).then(acts(*ch.map { act(it.first, it.second) }.toTypedArray()))) {
+                    if (vid && Engine.opensAbout("video")) Engine.openAbout(item) else Engine.start(item, item.resume.isNotEmpty())
+                }
+                if (ch.isNotEmpty()) FlowRow(actionsOnly, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    ch.forEach { (l, f) -> OutlinedButton(onClick = f) { Text(l) } }
                 }
             }
         }

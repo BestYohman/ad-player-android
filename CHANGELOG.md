@@ -2,6 +2,13 @@
 
 Each version below is a release on GitHub (Releases, "v1.8.0" and so on). The newest is also "AD Player (latest)".
 
+## 1.34.0 - 2026-12-09
+- **Titles in lists** (no vision; on the home screen under You): choose what a book, show or movie in a list has - its TalkBack actions and the buttons under it. Books: About it, Play together, Start over, Chapters, Bookmarks, Download, Mark as finished, Delete. Shows and movies: About it, Play together, Start over, Mark as watched, Download, Favorite, Ask for audio description, Delete. It's kept on the PC for each person, so the web page and the iPhone have the same. Until it's changed, a title has what it had (plus About it).
+- **Choosing a title starts it, or opens its About page** - chosen separately for books and for shows and movies.
+- **About page** for a movie, show, episode or book: what it is, read top to bottom - a show's seasons and episodes, rating, kind, whether it has audio description, the synopsis, who's in it and who directed it; a book's author, narrator, series, length, how far she's got, its description, kind and publisher - then every button for it, Delete included for those allowed to.
+- Books can be marked as finished (or not finished - it starts again from the beginning).
+- Needs the PC's 2.67.0.
+
 ## 1.33.2 - 2026-12-09
 - **Delete only where something is opened**, never on the lists: on a book's page (and in the open book's Settings), at the top of an author's or a series' page, on a show's or movie's page, and at the top of a season. Lists of books, authors, series, shows and episodes no longer have it.
 
