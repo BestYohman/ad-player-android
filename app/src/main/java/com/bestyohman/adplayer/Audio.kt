@@ -326,14 +326,25 @@ fun AudioScreen(act: MainActivity) {
             add("cast" to "Play on: " + (Engine.devices.firstOrNull { it.id == Engine.dev }?.name ?: "choose"))
             add("delay" to "Headphone delay (playing together): " +
                 (Engine.delays.firstOrNull { it.first == Engine.headphoneDelay }?.second ?: Engine.headphoneDelay))
+            // the book that's open here: Delete (this book, its series or everything by its author)
+            delBook()?.let { add("delete" to "Delete…") }
         }, "", {
             when (it) {
                 "cast" -> dialog = "cast"
                 "delay" -> dialog = "delay"
+                "delete" -> delBook()?.let { b -> Engine.deleteStart(b) }
             }
         }, { if (dialog == "settings") dialog = "" })
         "delay" -> ChoiceDialog("Headphone delay (playing together)", Engine.delays, Engine.headphoneDelay, { Engine.chooseDelay(it) }, { dialog = "" })
     }
+}
+
+/** The book playing here, when this person may delete books. */
+private fun delBook(): Item? {
+    val b = Engine.bk ?: return null
+    if (Engine.mode != Engine.Mode.BOOK || b.id.isEmpty()) return null
+    val it = Item(org.json.JSONObject().put("type", "Book").put("id", b.id).put("name", b.title))
+    return it.takeIf { Engine.canDelete(it) }
 }
 
 /** A TV button: its name under it, and a clear outline where the remote is. */

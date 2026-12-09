@@ -1892,6 +1892,11 @@ private fun BooksPage(p: Page, openDrawer: () -> Unit) {
         Text((if (sub) p.title else "Audiobooks") + (if (list != null) " (${list.size})" else ""), color = EFg, fontSize = 28.sp,
             fontWeight = FontWeight.ExtraBold, lineHeight = 33.sp,
             modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 14.dp, bottom = 12.dp).semantics { heading() })
+        // an opened series or author: Delete (the whole of it) is here, not on the lists
+        if (sub && (p.extra == "books_inseries" || p.extra == "books_byauthor")) {
+            val g = remember(p) { Item(JSONObject().put("type", if (p.extra == "books_inseries") "BookSeries" else "BookAuthor").put("id", p.id).put("name", p.title)) }
+            if (Engine.canDelete(g)) Row(Modifier.padding(start = 16.dp, bottom = 10.dp)) { WebBtn("Delete…", label = "Delete ${p.title}…") { Engine.deleteStart(g) } }
+        }
         if (!sub) LazyRow(contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(bottom = 10.dp)) {
             listOf("books_all" to "All books", "books_continue" to "Continue listening", "books_series" to "Series", "books_authors" to "Authors").forEach { (k, l) ->
                 item { Chip(l, kind == k) { kind = k; Prefs.put("books_chip", k) } }
@@ -1906,20 +1911,13 @@ private fun BooksPage(p: Page, openDrawer: () -> Unit) {
                 list == null -> item(span = { GridItemSpan(maxLineSpan) }) { Loading(err) }
                 list.isEmpty() -> item(span = { GridItemSpan(maxLineSpan) }) { Text("Nothing here.", color = ESub) }
                 else -> items(list) { b ->
-                    if (b.type == "BookSeries" || b.type == "BookAuthor") Column {
-                      val del = Engine.canDelete(b)
-                      Column(
+                    if (b.type == "BookSeries" || b.type == "BookAuthor") Column(
                         Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(ECard).border(1.dp, ELine, RoundedCornerShape(16.dp))
                             .clickable { W.go(Page("books", b.id, b.label, if (b.type == "BookSeries") "books_inseries" else "books_byauthor")) }
-                            .semantics(mergeDescendants = true) {
-                                role = Role.Button
-                                if (del) customActions = listOf(CustomAccessibilityAction("Delete…") { Engine.deleteStart(b); true })
-                            }.padding(16.dp)
-                      ) {
+                            .semantics(mergeDescendants = true) { role = Role.Button }.padding(16.dp)
+                    ) {
                         Text(b.label, color = EFg, fontSize = 17.sp, fontWeight = FontWeight.Bold)
                         if (b.count > 0) Text("${b.count} " + if (b.count == 1) "book" else "books", color = ESub, fontSize = 14.sp)
-                      }
-                      if (del) TextButton(onClick = { Engine.deleteStart(b) }) { Text("Delete…", color = ESub) }
                     } else PosterCard(b, Dp.Unspecified, square = true, sub = if (b.pct > 0) "${b.pct}% done" else b.author)
                 }
             }

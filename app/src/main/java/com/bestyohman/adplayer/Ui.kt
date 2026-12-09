@@ -654,6 +654,15 @@ private fun LazyGridScope.listSection(landSpan: Int) {
                 Text(if (Engine.stack.size > 1) "Back to ${Engine.stack[Engine.stack.size - 2].title}" else "Back to Home")
             }
             Heading(v.title + if (v.kind != "detail" && list != null && list.isNotEmpty()) " (${list.size})" else "")
+            // Delete is only on something once it's opened: a show's or movie's page, a season, a series, an author
+            val delItem = when (v.kind) {
+                "detail" -> v.item
+                "episodes" -> Item(org.json.JSONObject().put("type", "Season").put("id", v.id).put("name", v.title))
+                "books_inseries" -> Item(org.json.JSONObject().put("type", "BookSeries").put("id", v.id).put("name", v.title))
+                "books_byauthor" -> Item(org.json.JSONObject().put("type", "BookAuthor").put("id", v.id).put("name", v.title))
+                else -> null
+            }
+            if (delItem != null && Engine.canDelete(delItem)) OutlinedButton(onClick = { Engine.deleteStart(delItem) }) { Text("Delete…") }
             if (!own && Engine.stack.size > 1) OutlinedButton(onClick = { Engine.back() }) { Text("Back to ${Engine.stack[Engine.stack.size - 2].title}") }
         }
     }
@@ -975,12 +984,7 @@ private fun SimpleRow(item: Item, v: Engine.View) {
     Column(Modifier.fillMaxWidth().padding(vertical = 2.dp)) {
         when (item.type) {
             "Request" -> Text("${item.label}: ${item.text}. Asked for on ${item.date}.", Modifier.padding(vertical = 6.dp))
-            "BookSeries", "BookAuthor" -> {
-                val del = Engine.canDelete(item)
-                RowButton(item.label + if (item.count > 0) ", ${item.count} book" + (if (item.count == 1) "" else "s") else "",
-                    if (del) acts(act("Delete…") { Engine.deleteStart(item) }) else Modifier) { Engine.openItem(item) }
-                if (del) OutlinedButton(onClick = { Engine.deleteStart(item) }, modifier = actionsOnly) { Text("Delete…") }
-            }
+            "BookSeries", "BookAuthor" -> RowButton(item.label + if (item.count > 0) ", ${item.count} book" + (if (item.count == 1) "" else "s") else "") { Engine.openItem(item) }
             "Bookmark" -> {
                 val lab = "Bookmark: ${item.label}, at ${item.at}" + if (item.j.s("chapter").isNotEmpty() && !item.label.contains(item.j.s("chapter"))) ", in ${item.j.s("chapter")}" else ""
                 val remove: () -> Unit = { Engine.removeBookmark(item.book, item.start); Engine.load(false) }
@@ -1015,8 +1019,7 @@ private fun SimpleRow(item: Item, v: Engine.View) {
                     if (canOver) act("Start over", over) else null,
                     if (item.chapters > 1) act("Chapters", chapters) else null,
                     act("Bookmarks", marks),
-                    act(dlLabel(item)) { dlDo(item) { dlAsk = true } },
-                    if (Engine.canDelete(item)) act("Delete…") { Engine.deleteStart(item) } else null
+                    act(dlLabel(item)) { dlDo(item) { dlAsk = true } }
                 )) { Engine.bookPlay(item, true, null) }
                 FlowRow(actionsOnly, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     OutlinedButton(onClick = together) { Text("Play together") }
@@ -1024,34 +1027,30 @@ private fun SimpleRow(item: Item, v: Engine.View) {
                     if (item.chapters > 1) OutlinedButton(onClick = chapters) { Text("Chapters") }
                     OutlinedButton(onClick = marks) { Text("Bookmarks") }
                     DownloadButton(item)
-                    if (Engine.canDelete(item)) OutlinedButton(onClick = { Engine.deleteStart(item) }) { Text("Delete…") }
                 }
             }
             "Series" -> {
                 RowButton(item.label + (if (item.count > 0) ", ${item.count} season" + (if (item.count == 1) "" else "s") else "") + (if (item.hasAd == false) ", no audio description" else ""),
                     acts(
                         act(if (item.favorite) "Remove from favorites" else "Add to favorites") { Engine.toggleFavorite(item) },
-                        if (item.hasAd == false) act(if (item.requested) "Asked for audio description" else "Ask for audio description") { Engine.askForAd(item) } else null,
-                        if (Engine.canDelete(item)) act("Delete…") { Engine.deleteStart(item) } else null
+                        if (item.hasAd == false) act(if (item.requested) "Asked for audio description" else "Ask for audio description") { Engine.askForAd(item) } else null
                     )) {
                     Engine.push(Engine.View("seasons", item.id, "${item.label} seasons"))
                 }
                 FlowRow(actionsOnly, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     FavButton(item)
                     if (item.hasAd == false) RequestButton(item)
-                    if (Engine.canDelete(item)) OutlinedButton(onClick = { Engine.deleteStart(item) }) { Text("Delete…") }
                 }
             }
             "Season" -> {
                 val pl = W.isPlayed(item)
                 RowButton(item.label + (if (item.count > 0) ", ${item.count} episode" + (if (item.count == 1) "" else "s") else "") + (if (pl) ", watched" else ""),
-                    acts(act(if (pl) "Mark as not watched, every episode" else "Mark as watched, every episode") { W.markPlayed(item, !pl) },
-                        if (Engine.canDelete(item)) act("Delete…") { Engine.deleteStart(item) } else null)) {
+                    acts(act(if (pl) "Mark as not watched, every episode" else "Mark as watched, every episode") { W.markPlayed(item, !pl) }
+                        )) {
                     Engine.push(Engine.View("episodes", item.id, v.title.removeSuffix(" seasons") + ", " + item.label))
                 }
                 FlowRow(actionsOnly, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     WatchButton(item, season = true)
-                    if (Engine.canDelete(item)) OutlinedButton(onClick = { Engine.deleteStart(item) }) { Text("Delete…") }
                 }
             }
             else -> {
@@ -1070,8 +1069,7 @@ private fun SimpleRow(item: Item, v: Engine.View) {
                     if (vid) act(if (pl) "Mark as not watched" else "Mark as watched") { W.markPlayed(item, !pl) } else null,
                     if (item.type == "Movie") act(if (item.favorite) "Remove from favorites" else "Add to favorites") { Engine.toggleFavorite(item) } else null,
                     if (item.hasAd == false) act(if (item.requested) "Asked for audio description" else "Ask for audio description") { Engine.askForAd(item) } else null,
-                    if (vid) act(dlLabel(item)) { dlDo(item) { dlAsk = true } } else null,
-                    if (Engine.canDelete(item)) act("Delete…") { Engine.deleteStart(item) } else null
+                    if (vid) act(dlLabel(item)) { dlDo(item) { dlAsk = true } } else null
                 ))) { Engine.start(item, item.resume.isNotEmpty()) }
                 FlowRow(actionsOnly, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     OutlinedButton(onClick = { Engine.start(item, item.resume.isNotEmpty(), together = true) }) { Text("Play together") }
@@ -1080,7 +1078,6 @@ private fun SimpleRow(item: Item, v: Engine.View) {
                     if (item.type == "Movie") FavButton(item)
                     if (item.hasAd == false) RequestButton(item)
                     if (vid) DownloadButton(item)
-                    if (Engine.canDelete(item)) OutlinedButton(onClick = { Engine.deleteStart(item) }) { Text("Delete…") }
                 }
             }
         }

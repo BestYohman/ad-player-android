@@ -2,6 +2,9 @@
 
 Each version below is a release on GitHub (Releases, "v1.8.0" and so on). The newest is also "AD Player (latest)".
 
+## 1.33.2 - 2026-12-09
+- **Delete only where something is opened**, never on the lists: on a book's page (and in the open book's Settings), at the top of an author's or a series' page, on a show's or movie's page, and at the top of a season. Lists of books, authors, series, shows and episodes no longer have it.
+
 ## 1.33.1 - 2026-12-09
 - Delete… is also on an author's and a series' own row (and card): it deletes the whole series, or everything by that author, after the same confirm. Before, it was only on a book's own page. Needs the PC's 2.66.1.
 
