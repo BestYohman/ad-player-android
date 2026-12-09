@@ -2,6 +2,14 @@
 
 Each version below is a release on GitHub (Releases, "v1.8.0" and so on). The newest is also "AD Player (latest)".
 
+## 1.31.0 - 2026-12-08
+- **Playing together stays in step after a jump or a join.** Video for playing together is now made by the PC from exactly the place asked for, so a player can't end up a second or two off while thinking it's in step. On a TV, "Play together" while a video plays loads it again this way (the others wait a moment). Needs the PC's 2.64.0.
+- **This phone's timing with the TV takes effect at once** - the phone goes straight to its new place instead of easing there over about 20 seconds.
+- Line up with the TV only says what it heard (and notes it in the PC's log); it doesn't change anything for now.
+- A TV's sound delay is at most 0.3 seconds, and changing it no longer makes the TV jump.
+- A TV that sends Dolby to the soundbar leads for books too, not only video.
+- The 0.2-second Bluetooth headphone allowance only counts when the sound is actually going to Bluetooth (Android 13 and later), not just when something Bluetooth is connected.
+
 ## 1.30.0 - 2026-12-08
 - **Listen together while a book plays.** "Play together" on the book's playing screen, on the TV and on the phone: it pauses where you are and asks who to invite, and when they join it starts again by itself, in step, from that place (at the speed you were listening at). While listening together, the same button is "Invite people".
 - **Take a book with you from the TV.** On the TV, the invite list has "You - on your phone": your phone joins at the same place, then choose Leave on the TV and the phone carries on with the book - as with a movie or show.

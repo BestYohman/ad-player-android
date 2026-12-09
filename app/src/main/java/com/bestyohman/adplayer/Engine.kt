@@ -794,7 +794,7 @@ object Engine {
         stallTimes.clear()
         launchSafe {
             flushPlaces()
-            val d = videoPrepare(id, videoMbps(), if (me.tg) (tg?.aidx to tg?.sidx) else trk ?: trkGet(id))
+            val d = videoPrepare(id, videoMbps(), if (me.tg) (tg?.aidx to tg?.sidx) else trk ?: trkGet(id), together = me.tg)
             if (vd !== me) return@launchSafe
             if (d.err().isNotEmpty()) { say(d.err()); vd = null; mode = Mode.NONE; return@launchSafe }
             me.tok = d.s("tok"); me.title = d.s("title").ifEmpty { label }; me.hasNext = d.b("has_next")
@@ -864,8 +864,11 @@ object Engine {
     fun videoMbps(): Double =
         if (quality != "auto") quality.toDoubleOrNull() ?: 0.0 else Prefs.str(autoKey()).toDoubleOrNull() ?: 0.0
 
-    private suspend fun videoPrepare(id: String, mbps: Double, trk: Pair<Int?, Int?> = null to null): JSONObject {
+    private suspend fun videoPrepare(id: String, mbps: Double, trk: Pair<Int?, Int?> = null to null, together: Boolean = false): JSONObject {
         val f = mutableMapOf("item" to id)
+        // playing together: the PC asks Emby to make the video and sound from exactly the place asked for (nothing copied
+        // from the file as it is - that can only start at the file's keyframe before it, and is then heard early or late)
+        if (together) f["tg"] = "1"
         if (mbps > 0) f["mbps"] = mbps.toString()
         trk.first?.let { f["aidx"] = it.toString() }
         trk.second?.let { f["sidx"] = it.toString() }
@@ -894,7 +897,7 @@ object Engine {
         val pos = exo.currentPosition / 1000.0
         val play = exo.playWhenReady
         launchSafe {
-            val d = videoPrepare(v.item, mbps, if (v.tg) (null to null) else (v.aidx to v.sidx))
+            val d = videoPrepare(v.item, mbps, if (v.tg) (null to null) else (v.aidx to v.sidx), together = v.tg)
             if (vd !== v) return@launchSafe
             if (d.err().isNotEmpty()) { say(d.err()); return@launchSafe }
             v.tok = d.s("tok"); v.mbps = d.d("mbps")
@@ -2372,6 +2375,14 @@ object Engine {
                 "title" to if (book) b!!.title else v!!.title, "invite" to "", "dev" to devName))
             if (d.err().isNotEmpty()) { say(d.err()); return@launchSafe }
             tgBegin(d, adopt = true)
+            // a video loads again, made for playing together (the same sound track and subtitles; the others wait for it)
+            if (!book && v != null && tg != null) {
+                val t = tg!!
+                t.aidx = v.aidx; t.sidx = v.sidx
+                tgControl("reload")
+                tgStopTimers(t); t.readyIseq = -1
+                videoStart(v.item, v.title, false, tgPos = pos)
+            }
             // a book listened to faster: everyone together at that speed
             if (book && abs(speed - 1f) > 0.01f) tgControl("rate", mapOf("rate" to speed.toString()))
             say("Paused to " + (if (book) "listen" else "play") + " together. Choose who to invite - when they join it starts again by itself, or press Play to start now." +
@@ -2431,7 +2442,7 @@ object Engine {
 
     /** A TV whose sound goes straight to the soundbar: it can't play a touch faster or slower, so the room follows it
      *  (the PC moves the room to where it is) and the phones even out to it. */
-    private fun tgLead() = isTv && mode == Mode.VIDEO && NetStats.passthrough
+    private fun tgLead() = isTv && mode != Mode.NONE && NetStats.passthrough
 
     private suspend fun tgBeat(t: Tg) {
         val rd = mReady()
@@ -2452,13 +2463,10 @@ object Engine {
             if (tg !== t) return
             tgClock(t, t0, mono(), d.d("srv"))
             if (isTv && d.has("sound_delay")) {
-                val sd = d.d("sound_delay").coerceIn(0.0, 1.5)
+                val sd = d.d("sound_delay").coerceIn(0.0, 0.3)
                 if (abs(sd - tvSoundDelay) > 0.005) {
                     // changed (set here, on the web page or by a phone listening): it evens out to it from now on
-                    val jump = abs(sd - tvSoundDelay) > 0.25
                     tvSoundDelay = sd; t.fix = true
-                    // a big change: straight to it (evening out 1 s takes the best part of a minute, heard as an echo)
-                    if (jump && mReady() && tgGoing(t, d)) tgSeekTo(t, tgTarget(t, d))
                     Prefs.put("tv_delay", String.format(java.util.Locale.US, "%.2f", sd))
                 }
             }
@@ -2660,7 +2668,11 @@ object Engine {
             btAt = now
             btOn = try {
                 val am = PlayerHolder.app.getSystemService(android.media.AudioManager::class.java)
-                am.getDevices(android.media.AudioManager.GET_DEVICES_OUTPUTS).any {
+                // where the sound actually goes now (Android 13 on) - a watch or car that is only connected doesn't count
+                val outs = if (android.os.Build.VERSION.SDK_INT >= 33)
+                    am.getAudioDevicesForAttributes(android.media.AudioAttributes.Builder().setUsage(android.media.AudioAttributes.USAGE_MEDIA).build()).toList()
+                else am.getDevices(android.media.AudioManager.GET_DEVICES_OUTPUTS).toList()
+                outs.any {
                     it.type == android.media.AudioDeviceInfo.TYPE_BLUETOOTH_A2DP ||
                         (android.os.Build.VERSION.SDK_INT >= 31 && (it.type == android.media.AudioDeviceInfo.TYPE_BLE_HEADSET ||
                             it.type == android.media.AudioDeviceInfo.TYPE_BLE_SPEAKER))
@@ -2672,9 +2684,9 @@ object Engine {
 
     // ---------------------------------------------------------------- a TV's sound delay
     /** This TV's sound delay (playing together), as the PC keeps it. */
-    var tvSoundDelay by mutableStateOf(Prefs.str("tv_delay", "0").toDoubleOrNull() ?: 0.0)
+    var tvSoundDelay by mutableStateOf((Prefs.str("tv_delay", "0").toDoubleOrNull() ?: 0.0).coerceIn(0.0, 0.3))
     val tvDelays: List<Pair<String, String>> get() {
-        val l = (0..16).map { val v = it * 0.05; String.format(java.util.Locale.US, "%.2f", v) to (if (it == 0) "None" else String.format(java.util.Locale.US, "%.2f seconds", v)) }.toMutableList()
+        val l = (0..6).map { val v = it * 0.05; String.format(java.util.Locale.US, "%.2f", v) to (if (it == 0) "None" else String.format(java.util.Locale.US, "%.2f seconds", v)) }.toMutableList()
         val cur = String.format(java.util.Locale.US, "%.2f", tvSoundDelay)
         if (l.none { it.first == cur }) l.add(cur to "$cur seconds (measured)")
         return l
@@ -2713,7 +2725,11 @@ object Engine {
     private fun setPhoneOff(tv: String, v: Double) {
         Prefs.put(phoneOffKey(tv), String.format(java.util.Locale.US, "%.2f", v.coerceIn(-3.0, 3.0)))
         phoneOffs++
-        tg?.fix = true                                   // it evens out to it from now on
+        // heard at once: it goes straight to its new place (evening out half a second would take about 20 seconds)
+        val t = tg ?: return
+        if (mReady() && tgGoing(t, t.last) && t.iseqLoaded == t.last.i("iseq")) {
+            t.lastSeek = SystemClock.elapsedRealtime(); t.seekAt = mono(); mSeek(tgTarget(t, t.last))
+        } else t.fix = true
     }
     fun phoneOffLabel(v: Double): String = when {
         abs(v) < 0.005 -> "as it is"
@@ -2851,12 +2867,10 @@ object Engine {
                 val full = String.format(java.util.Locale.US, "the TV %.2f s and the phone %.2f s behind the room; ", tvRes.lateS, phRes.lateS) + detail
                 if (abs(behind) < 0.04) { lineUpLog(tv, "already in step; $full"); say("This phone is already in step with $tv."); return@launchSafe }
                 val secs = Math.round((cur + behind).coerceIn(-3.0, 3.0) * 100) / 100.0
-                if (abs(behind) > 0.4) {
-                    lineUpAsk = LineUpAsk(tv, cur, secs, behind, full)
-                    say(String.format(java.util.Locale.US, "This phone sounded %.2f seconds %s %s. Move it %s?", abs(behind), if (behind > 0) "behind" else "ahead of", tv, if (behind > 0) "earlier" else "later"))
-                    return@launchSafe
-                }
-                lineUpSave(tv, secs, behind, full)
+                // (only noted for now: what it hears can't be trusted to set the timing yet - see the PC's log)
+                lineUpLog(tv, "measured, not used: would be " + phoneOffLabel(secs) + "; " + full)
+                say(String.format(java.util.Locale.US, "This phone sounded %.2f seconds %s %s. Nothing was changed - to try it, use This phone's timing, %s.",
+                    abs(behind), if (behind > 0) "behind" else "ahead of", tv, phoneOffLabel(secs)))
             } catch (e: ApiError) {
                 say(e.message ?: "")
             } finally {
