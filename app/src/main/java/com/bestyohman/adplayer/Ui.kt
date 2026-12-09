@@ -657,9 +657,9 @@ private fun LazyGridScope.listSection(landSpan: Int) {
             // Delete is only on something once it's opened: a show's or movie's page, a season, a series, an author
             val delItem = when (v.kind) {
                 "detail" -> v.item
-                "episodes" -> Item(org.json.JSONObject().put("type", "Season").put("id", v.id).put("name", v.title))
-                "books_inseries" -> Item(org.json.JSONObject().put("type", "BookSeries").put("id", v.id).put("name", v.title))
-                "books_byauthor" -> Item(org.json.JSONObject().put("type", "BookAuthor").put("id", v.id).put("name", v.title))
+                "episodes" -> Item(org.json.JSONObject().put("type", "Season").put("id", v.parent).put("name", v.title))
+                "books_inseries" -> Item(org.json.JSONObject().put("type", "BookSeries").put("id", v.parent).put("name", v.title))
+                "books_byauthor" -> Item(org.json.JSONObject().put("type", "BookAuthor").put("id", v.parent).put("name", v.title))
                 else -> null
             }
             if (delItem != null && Engine.canDelete(delItem)) OutlinedButton(onClick = { Engine.deleteStart(delItem) }) { Text("Delete…") }
