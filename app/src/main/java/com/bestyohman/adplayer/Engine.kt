@@ -869,6 +869,8 @@ object Engine {
         // playing together: the PC asks Emby to make the video and sound from exactly the place asked for (nothing copied
         // from the file as it is - that can only start at the file's keyframe before it, and is then heard early or late)
         if (together) f["tg"] = "1"
+        // (which app this is, for the PC's log of how each player's video is timed)
+        try { f["app"] = PlayerHolder.app.packageManager.getPackageInfo(PlayerHolder.app.packageName, 0).versionName ?: "" } catch (e: Exception) { }
         if (mbps > 0) f["mbps"] = mbps.toString()
         trk.first?.let { f["aidx"] = it.toString() }
         trk.second?.let { f["sidx"] = it.toString() }

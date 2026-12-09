@@ -2,6 +2,9 @@
 
 Each version below is a release on GitHub (Releases, "v1.8.0" and so on). The newest is also "AD Player (latest)".
 
+## 1.33.0 - 2026-12-08
+- Video says which version of the app is playing it, so the PC's log of how each player's video is timed can tell an up-to-date TV or phone from an older one (playing together needs 1.31.0 or later on every player).
+
 ## 1.32.0 - 2026-12-08
 - **Delete, for those allowed to.** Shows and movies for someone Emby lets delete (a movie, an episode, a whole season or a whole show); books for someone Audiobookshelf lets delete (a book, a whole series, or everything by an author). "Delete…" is on the item's page and among a row's choices (a TalkBack action with no vision). It first asks what to delete, with how many episodes or books each choice is, then asks once more, naming it, before anything goes. The files are removed from the drive. Needs the PC's 2.65.0.
 
