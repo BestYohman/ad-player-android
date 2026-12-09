@@ -1,0 +1,6 @@
+e: file://app/src/main/java/com/bestyohman/adplayer/Ui.kt:1163:78 Argument type mismatch: actual type is 'Function0<Any>', but 'Function0<Unit>' was expected.
+e: file://app/src/main/java/com/bestyohman/adplayer/Ui.kt:1167:69 Argument type mismatch: actual type is 'Function0<Any>', but 'Function0<Unit>' was expected.
+e: file://app/src/main/java/com/bestyohman/adplayer/Ui.kt:1181:50 Argument type mismatch: actual type is 'Function0<Any>', but 'Function0<Unit>' was expected.
+e: file://app/src/main/java/com/bestyohman/adplayer/Ui.kt:1185:69 Argument type mismatch: actual type is 'Function0<Any>', but 'Function0<Unit>' was expected.
+e: file://app/src/main/java/com/bestyohman/adplayer/Ui.kt:1228:111 Argument type mismatch: actual type is 'Function0<Any>', but 'Function0<Unit>' was expected.
+e: file://app/src/main/java/com/bestyohman/adplayer/Ui.kt:1232:69 Argument type mismatch: actual type is 'Function0<Any>', but 'Function0<Unit>' was expected.
