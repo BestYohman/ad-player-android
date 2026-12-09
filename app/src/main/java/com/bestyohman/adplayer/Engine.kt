@@ -2682,6 +2682,52 @@ object Engine {
         return if (btOn) 0.2 else 0.0
     }
 
+    // ---------------------------------------------------------------- deleting (for those allowed to)
+    // Shows and movies: by Emby's own right; books: by Audiobookshelf's. Two steps, so it can't happen by accident: what
+    // to delete (this one / the season / the show, or the book / the series / everything by the author), then a confirm
+    // that names it.
+    class DelChoice(val scope: String, val id: String, val label: String, val detail: String, val count: Int)
+    class DelAsk(val kind: String, val item: Item, val choices: List<DelChoice>)
+    var delAsk by mutableStateOf<DelAsk?>(null)
+    var delPick by mutableStateOf<DelChoice?>(null)
+
+    fun canDelete(item: Item): Boolean {
+        val cd = me?.optJSONObject("can_delete") ?: return false
+        return when (item.type) {
+            "Book" -> cd.optBoolean("books")
+            "Movie", "Episode", "Season", "Series" -> cd.optBoolean("video")
+            else -> false
+        }
+    }
+
+    fun deleteStart(item: Item) {
+        val kind = if (item.type == "Book") "book" else "video"
+        launchSafe {
+            val d = Api.get("/api/play/delete/what?kind=$kind&id=${enc(item.id)}")
+            if (d.err().isNotEmpty()) { say(d.err()); return@launchSafe }
+            val cs = d.optJSONArray("choices").objs().map { DelChoice(it.s("scope"), it.s("id"), it.s("label"), it.s("detail"), it.i("count")) }
+            if (cs.isEmpty()) { say("Nothing here can be deleted."); return@launchSafe }
+            delPick = null; delAsk = DelAsk(kind, item, cs)
+        }
+    }
+
+    fun deleteCancel() { delAsk = null; delPick = null }
+
+    fun deleteDo() {
+        val a = delAsk ?: return; val c = delPick ?: return
+        delAsk = null; delPick = null
+        say("Deleting…")
+        launchSafe {
+            val d = Api.post("/api/play/delete", mapOf("kind" to a.kind, "id" to a.item.id, "scope" to c.scope, "target" to c.id, "count" to c.count.toString()))
+            if (d.err().isNotEmpty()) { say(d.err()); return@launchSafe }
+            say(d.s("message"))
+            // off its page if that's where it was, and the lists again
+            if (W.stack.size > 1 && (W.stack.last().id == a.item.id || W.stack.last().id == c.id)) W.back()
+            W.refresh++
+            if (stack.isNotEmpty()) load(false)
+        }
+    }
+
     // ---------------------------------------------------------------- a TV's sound delay
     /** This TV's sound delay (playing together), as the PC keeps it. */
     var tvSoundDelay by mutableStateOf((Prefs.str("tv_delay", "0").toDoubleOrNull() ?: 0.0).coerceIn(0.0, 0.3))

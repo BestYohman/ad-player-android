@@ -315,7 +315,7 @@ fun WatchApp(act: MainActivity) {
         androidx.compose.runtime.CompositionLocalProvider(
             androidx.compose.ui.platform.LocalDensity provides androidx.compose.ui.unit.Density(dn.density * Look.zoom * Look.tv, dn.fontScale * Look.textScale / Look.zoom)
         ) {
-        InviteDialog(); PairDialog()
+        InviteDialog(); PairDialog(); DeleteDialog()
         if (showPlayer && video) {
             val z = minOf(Look.zoom, 1.08f); val t = minOf(Look.textScale, 1.4f)
             androidx.compose.runtime.CompositionLocalProvider(
@@ -1565,6 +1565,7 @@ private fun DetailPage(p: Page, openDrawer: () -> Unit) {
                     WebBtn(if (pl) "Mark as not watched" else "Mark as watched", modifier = bm) { W.markPlayed(info, !pl) }
                     if (info.hasAd == false) WebBtn(if (info.requested) "Asked for audio description" else "Ask for audio description", modifier = bm) { Engine.askForAd(info) }
                     if (!Engine.isTv) WebBtn("Play on…", modifier = bm) { castOpen = true }
+                    if (Engine.canDelete(info)) WebBtn("Delete…", label = "Delete ${info.label}…", modifier = bm) { Engine.deleteStart(info) }
                 }
             }
             // (a TV: the tagline and what it's about are one stop for the remote, so it can scroll down to them)
@@ -1977,6 +1978,7 @@ private fun BookPage(p: Page, openDrawer: () -> Unit) {
                     }
                     WebBtn("Bookmarks") { bmOpen = true }
                     if (!Engine.isTv) WebBtn("Play on…") { castOpen = true }
+                    if (Engine.canDelete(item)) WebBtn("Delete…", label = "Delete $title…") { Engine.deleteStart(item) }
                 }
             }
             item { Box(Modifier.padding(top = 8.dp)) { Overview(bd?.s("description") ?: "") } }

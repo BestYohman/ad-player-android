@@ -140,6 +140,32 @@ fun TogetherBox(fg: Color, sub: Color, line: Color, modifier: Modifier = Modifie
     }
 }
 
+/** Delete: what to delete, then a confirm that names it (it can't be undone). */
+@Composable
+fun DeleteDialog() {
+    val a = Engine.delAsk ?: return
+    val c = Engine.delPick
+    if (c == null) {
+        ChoiceDialog("Delete - what?", a.choices.mapIndexed { i, x -> i.toString() to "${x.label} - ${x.detail}" }, "",
+            { Engine.delPick = a.choices.getOrNull(it.toIntOrNull() ?: -1) }, { if (Engine.delPick == null) Engine.deleteCancel() })
+        return
+    }
+    val what = c.label.replaceFirstChar { it.lowercase() }
+    androidx.compose.material3.AlertDialog(
+        onDismissRequest = { Engine.deleteCancel() },
+        title = { Text("Delete?") },
+        text = { Text("Delete $what: ${c.detail}? It's deleted from " + (if (a.kind == "book") "Audiobookshelf" else "Emby") +
+            " and the files are removed from the drive. This can't be undone.") },
+        confirmButton = {
+            androidx.compose.material3.Button(onClick = { Engine.deleteDo() },
+                colors = androidx.compose.material3.ButtonDefaults.buttonColors(containerColor = androidx.compose.ui.graphics.Color(0xFFC0392B), contentColor = androidx.compose.ui.graphics.Color.White)) {
+                Text(if (c.count > 1) "Delete all ${c.count}" else "Delete it")
+            }
+        },
+        dismissButton = { TextButton(onClick = { Engine.deleteCancel() }) { Text("Cancel") } }
+    )
+}
+
 /** Who to invite: only people who can sign in to the player. */
 @Composable
 fun InviteDialog() {

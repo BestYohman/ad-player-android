@@ -2,6 +2,9 @@
 
 Each version below is a release on GitHub (Releases, "v1.8.0" and so on). The newest is also "AD Player (latest)".
 
+## 1.32.0 - 2026-12-08
+- **Delete, for those allowed to.** Shows and movies for someone Emby lets delete (a movie, an episode, a whole season or a whole show); books for someone Audiobookshelf lets delete (a book, a whole series, or everything by an author). "Delete…" is on the item's page and among a row's choices (a TalkBack action with no vision). It first asks what to delete, with how many episodes or books each choice is, then asks once more, naming it, before anything goes. The files are removed from the drive. Needs the PC's 2.65.0.
+
 ## 1.31.0 - 2026-12-08
 - **Playing together stays in step after a jump or a join.** Video for playing together is now made by the PC from exactly the place asked for, so a player can't end up a second or two off while thinking it's in step. On a TV, "Play together" while a video plays loads it again this way (the others wait a moment). Needs the PC's 2.64.0.
 - **This phone's timing with the TV takes effect at once** - the phone goes straight to its new place instead of easing there over about 20 seconds.
