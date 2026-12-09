@@ -1147,7 +1147,7 @@ private fun SimpleRow(item: Item, v: Engine.View) {
                 val marks: () -> Unit = { Engine.push(Engine.View("books_bookmarks", item.id, "${item.label} bookmarks")) }
                 val canOver = item.resume.isNotEmpty() || item.finished
                 // (only the actions chosen in Settings, Titles in lists - in that order)
-                val ch = Engine.listActs("books").mapNotNull { a ->
+                val ch = Engine.listActs("books").mapNotNull<String, Pair<String, () -> Unit>> { a ->
                     when (a) {
                         "about" -> "About it" to { Engine.openAbout(item) }
                         "together" -> "Play together" to together
@@ -1168,7 +1168,7 @@ private fun SimpleRow(item: Item, v: Engine.View) {
                 }
             }
             "Series" -> {
-                val ch = Engine.listActs("video").mapNotNull { a ->
+                val ch = Engine.listActs("video").mapNotNull<String, Pair<String, () -> Unit>> { a ->
                     when (a) {
                         "about" -> "About it" to { Engine.openAbout(item) }
                         "fav" -> (if (item.favorite) "Remove from favorites" else "Add to favorites") to { Engine.toggleFavorite(item) }
@@ -1187,7 +1187,7 @@ private fun SimpleRow(item: Item, v: Engine.View) {
             }
             "Season" -> {
                 val pl = W.isPlayed(item)
-                val ch = Engine.listActs("video").mapNotNull { a ->
+                val ch = Engine.listActs("video").mapNotNull<String, Pair<String, () -> Unit>> { a ->
                     when (a) {
                         "watched" -> (if (pl) "Mark as not watched, every episode" else "Mark as watched, every episode") to { W.markPlayed(item, !pl) }
                         "delete" -> if (Engine.canDelete(item)) "Delete…" to { Engine.deleteStart(item) } else null
@@ -1212,7 +1212,7 @@ private fun SimpleRow(item: Item, v: Engine.View) {
                 val want = Engine.focusId == item.id
                 LaunchedEffect(want) { if (want) { kotlinx.coroutines.delay(400); runCatching { fr.requestFocus() }; Engine.focusId = "" } }
                 val vid = item.type == "Movie" || item.type == "Episode"
-                val ch = Engine.listActs("video").mapNotNull { a ->
+                val ch = Engine.listActs("video").mapNotNull<String, Pair<String, () -> Unit>> { a ->
                     when (a) {
                         "about" -> if (vid) "About it" to { Engine.openAbout(item) } else null
                         "together" -> "Play together" to { Engine.start(item, item.resume.isNotEmpty(), together = true) }
