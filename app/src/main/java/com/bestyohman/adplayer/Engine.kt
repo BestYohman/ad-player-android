@@ -2696,14 +2696,14 @@ object Engine {
     fun canDelete(item: Item): Boolean {
         val cd = me?.optJSONObject("can_delete") ?: return false
         return when (item.type) {
-            "Book" -> cd.optBoolean("books")
+            "Book", "BookSeries", "BookAuthor" -> cd.optBoolean("books")
             "Movie", "Episode", "Season", "Series" -> cd.optBoolean("video")
             else -> false
         }
     }
 
     fun deleteStart(item: Item) {
-        val kind = if (item.type == "Book") "book" else "video"
+        val kind = when (item.type) { "Book" -> "book"; "BookSeries" -> "book_series"; "BookAuthor" -> "book_author"; else -> "video" }
         launchSafe {
             val d = Api.get("/api/play/delete/what?kind=$kind&id=${enc(item.id)}")
             if (d.err().isNotEmpty()) { say(d.err()); return@launchSafe }

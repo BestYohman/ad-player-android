@@ -2,6 +2,9 @@
 
 Each version below is a release on GitHub (Releases, "v1.8.0" and so on). The newest is also "AD Player (latest)".
 
+## 1.33.1 - 2026-12-09
+- Delete… is also on an author's and a series' own row (and card): it deletes the whole series, or everything by that author, after the same confirm. Before, it was only on a book's own page. Needs the PC's 2.66.1.
+
 ## 1.33.0 - 2026-12-08
 - Video says which version of the app is playing it, so the PC's log of how each player's video is timed can tell an up-to-date TV or phone from an older one (playing together needs 1.31.0 or later on every player).
 

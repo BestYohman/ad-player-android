@@ -61,6 +61,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.DrawerValue
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -111,6 +112,8 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.CustomAccessibilityAction
+import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.disabled
@@ -1903,13 +1906,20 @@ private fun BooksPage(p: Page, openDrawer: () -> Unit) {
                 list == null -> item(span = { GridItemSpan(maxLineSpan) }) { Loading(err) }
                 list.isEmpty() -> item(span = { GridItemSpan(maxLineSpan) }) { Text("Nothing here.", color = ESub) }
                 else -> items(list) { b ->
-                    if (b.type == "BookSeries" || b.type == "BookAuthor") Column(
+                    if (b.type == "BookSeries" || b.type == "BookAuthor") Column {
+                      val del = Engine.canDelete(b)
+                      Column(
                         Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(ECard).border(1.dp, ELine, RoundedCornerShape(16.dp))
                             .clickable { W.go(Page("books", b.id, b.label, if (b.type == "BookSeries") "books_inseries" else "books_byauthor")) }
-                            .semantics(mergeDescendants = true) { role = Role.Button }.padding(16.dp)
-                    ) {
+                            .semantics(mergeDescendants = true) {
+                                role = Role.Button
+                                if (del) customActions = listOf(CustomAccessibilityAction("Delete…") { Engine.deleteStart(b); true })
+                            }.padding(16.dp)
+                      ) {
                         Text(b.label, color = EFg, fontSize = 17.sp, fontWeight = FontWeight.Bold)
                         if (b.count > 0) Text("${b.count} " + if (b.count == 1) "book" else "books", color = ESub, fontSize = 14.sp)
+                      }
+                      if (del) TextButton(onClick = { Engine.deleteStart(b) }) { Text("Delete…", color = ESub) }
                     } else PosterCard(b, Dp.Unspecified, square = true, sub = if (b.pct > 0) "${b.pct}% done" else b.author)
                 }
             }

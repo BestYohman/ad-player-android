@@ -975,7 +975,12 @@ private fun SimpleRow(item: Item, v: Engine.View) {
     Column(Modifier.fillMaxWidth().padding(vertical = 2.dp)) {
         when (item.type) {
             "Request" -> Text("${item.label}: ${item.text}. Asked for on ${item.date}.", Modifier.padding(vertical = 6.dp))
-            "BookSeries", "BookAuthor" -> RowButton(item.label + if (item.count > 0) ", ${item.count} book" + (if (item.count == 1) "" else "s") else "") { Engine.openItem(item) }
+            "BookSeries", "BookAuthor" -> {
+                val del = Engine.canDelete(item)
+                RowButton(item.label + if (item.count > 0) ", ${item.count} book" + (if (item.count == 1) "" else "s") else "",
+                    if (del) acts(act("Delete…") { Engine.deleteStart(item) }) else Modifier) { Engine.openItem(item) }
+                if (del) OutlinedButton(onClick = { Engine.deleteStart(item) }, modifier = actionsOnly) { Text("Delete…") }
+            }
             "Bookmark" -> {
                 val lab = "Bookmark: ${item.label}, at ${item.at}" + if (item.j.s("chapter").isNotEmpty() && !item.label.contains(item.j.s("chapter"))) ", in ${item.j.s("chapter")}" else ""
                 val remove: () -> Unit = { Engine.removeBookmark(item.book, item.start); Engine.load(false) }

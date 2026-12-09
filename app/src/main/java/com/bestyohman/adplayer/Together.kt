@@ -154,7 +154,7 @@ fun DeleteDialog() {
     androidx.compose.material3.AlertDialog(
         onDismissRequest = { Engine.deleteCancel() },
         title = { Text("Delete?") },
-        text = { Text("Delete $what: ${c.detail}? It's deleted from " + (if (a.kind == "book") "Audiobookshelf" else "Emby") +
+        text = { Text("Delete $what: ${c.detail}? It's deleted from " + (if (a.kind == "video") "Emby" else "Audiobookshelf") +
             " and the files are removed from the drive. This can't be undone.") },
         confirmButton = {
             androidx.compose.material3.Button(onClick = { Engine.deleteDo() },
