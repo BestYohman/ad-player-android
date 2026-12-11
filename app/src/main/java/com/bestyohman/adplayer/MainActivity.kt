@@ -157,6 +157,7 @@ class MainActivity : ComponentActivity() {
         fun mobile(n: Network?): Boolean =
             cm.getNetworkCapabilities(n)?.hasTransport(NetworkCapabilities.TRANSPORT_CELLULAR) == true
         Engine.onMobileData = mobile(cm.activeNetwork)
+        Engine.watchHome()
         try {
             cm.registerDefaultNetworkCallback(object : ConnectivityManager.NetworkCallback() {
                 override fun onAvailable(network: Network) {
@@ -164,7 +165,15 @@ class MainActivity : ComponentActivity() {
                     Engine.scope.launch { Engine.networkBack(m) }
                 }
                 override fun onCapabilitiesChanged(network: Network, caps: NetworkCapabilities) {
-                    Engine.onMobileData = caps.hasTransport(NetworkCapabilities.TRANSPORT_CELLULAR)
+                    val m = caps.hasTransport(NetworkCapabilities.TRANSPORT_CELLULAR)
+                    val was = Engine.onMobileData
+                    Engine.onMobileData = m
+                    // Wi-Fi to mobile data (or back) on the same default network: which address, again
+                    if (m != was) Engine.scope.launch { Engine.recheckAddress() }
+                }
+                override fun onLost(network: Network) {
+                    // the Wi-Fi went (out of the house): which address, again, once Android has the next network
+                    Engine.scope.launch { kotlinx.coroutines.delay(1500); Engine.onMobileData = mobile(cm.activeNetwork); Engine.recheckAddress() }
                 }
             })
         } catch (e: Exception) { }

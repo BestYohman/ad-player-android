@@ -2,6 +2,9 @@
 
 Each version below is a release on GitHub (Releases, "v1.8.0" and so on). The newest is also "AD Player (latest)".
 
+## 1.34.1 - 2026-12-11
+- **Leaving home with the app open now moves to the away address by itself.** Before, the app kept using the home address until it was closed and opened again (Android can keep a fading Wi-Fi for a while without saying the network changed). Now: if the home address doesn't answer within a few seconds, the app moves to the address typed in at once and tries again there; it also checks again when the Wi-Fi is lost, and every 30 seconds while at home. Playing carries on at the new address.
+
 ## 1.34.0 - 2026-12-09
 - **Titles in lists** (no vision; on the home screen under You): choose what a book, show or movie in a list has - its TalkBack actions and the buttons under it. Books: About it, Play together, Start over, Chapters, Bookmarks, Download, Mark as finished, Delete. Shows and movies: About it, Play together, Start over, Mark as watched, Download, Favorite, Ask for audio description, Delete. It's kept on the PC for each person, so the web page and the iPhone have the same. Until it's changed, a title has what it had (plus About it).
 - **Choosing a title starts it, or opens its About page** - chosen separately for books and for shows and movies.

@@ -973,20 +973,36 @@ object Engine {
 
     private var addrJob: Job? = null
 
-    /** On the home Wi-Fi: straight to the PC; elsewhere: the web address. Playing carries on at the new address. */
-    fun recheckAddress() {
+    /** On the home Wi-Fi: straight to the PC; elsewhere: the web address. Playing carries on at the new address.
+     *  `from`: the address in use before (when a request there has just failed and the player has already moved). */
+    fun recheckAddress(from: String? = null) {
         if (Api.base().isEmpty()) return
         addrJob?.cancel()
         addrJob = scope.launch {
-            val old = Api.base()
+            val old = from ?: Api.base()
             val pick = Api.chooseAddress(!onMobileData)
-            if (pick != old) {
+            if (pick != old || from != null) {
                 Api.active = pick
                 Fetch.networkChanged()                    // downloads carry on at the new address straight away
                 moveMedia(old, pick)
                 if (screen == "server" && bootError.isNotEmpty()) boot()
             }
             if (mode != Mode.NONE && exo.playerError != null && !recovering) exo.prepare()
+        }
+    }
+
+    private var homeWatch: Job? = null
+
+    /** While at home with the app open: every 30 seconds, is the home address still there? (Android can keep a
+     *  fading Wi-Fi for a while after leaving the house, without saying the network changed.) */
+    fun watchHome() {
+        if (homeWatch?.isActive == true) return
+        Api.onHomeFailed = { home -> scope.launch { recheckAddress(from = home) } }
+        homeWatch = scope.launch {
+            while (true) {
+                delay(30_000)
+                if (foreground && Api.atHome && screen == "main") recheckAddress()
+            }
         }
     }
 

@@ -226,10 +226,31 @@ object Api {
         exec(Request.Builder().url(normalize(addr) + "/api/play/me").build())
     }
 
+    /** For the home address: on the home network it answers at once, so a few seconds without an answer means the
+     *  phone has left it (out of the house, the Wi-Fi fading) - not 15 seconds of waiting on each request. */
+    private val homeHttp: OkHttpClient by lazy { http.newBuilder().connectTimeout(3, TimeUnit.SECONDS).build() }
+
+    /** Called (with the home address that stopped answering) when a request there fails: the player moves to the
+     *  address typed in and checks again which to use. */
+    @Volatile var onHomeFailed: ((String) -> Unit)? = null
+
     private fun exec(req: Request): JSONObject {
+        val home = active
+        val onHome = home.isNotEmpty() && home != normalize(Prefs.server) && req.url.toString().startsWith(home)
         val resp = try {
-            http.newCall(req).execute()
+            (if (onHome) homeHttp else http).newCall(req).execute()
         } catch (e: IOException) {
+            if (onHome) {
+                // the home address didn't answer: the phone has left home (or its Wi-Fi is fading) - the address
+                // typed in from now on, and this request again there (a GET, or one that never reached the PC)
+                val away = normalize(Prefs.server)
+                if (active == home) active = ""
+                onHomeFailed?.invoke(home)
+                val unsent = e is java.net.ConnectException || e is java.net.NoRouteToHostException ||
+                    (e is java.net.SocketTimeoutException && (e.message ?: "").contains("connect", true))
+                if (away.isNotEmpty() && (req.method == "GET" || unsent))
+                    return exec(req.newBuilder().url(away + req.url.toString().removePrefix(home)).build())
+            }
             throw ApiError("Couldn't reach the PC. Check the address, and that the phone is online.")
         } catch (e: IllegalArgumentException) {
             throw ApiError("That address isn't right.")
