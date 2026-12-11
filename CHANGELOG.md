@@ -2,6 +2,12 @@
 
 Each version below is a release on GitHub (Releases, "v1.8.0" and so on). The newest is also "AD Player (latest)".
 
+## 1.35.0 - 2026-12-11
+- **Shows and movies start with: audio description (when they have it) or the usual sound track** - in Settings, Audio description (no vision: Sound, under You). Before, the phone always started with audio description. A sound track chosen for a title in Audio and subtitles still comes first.
+- **Sound language**: play in a chosen language when the show or movie has it (English, Spanish, French and others), even when it isn't the one it starts with. With audio description chosen: audio description in that language, then the usual sound track in that language, then audio description in any language. "As the movie or show has it" is as before.
+- Both are kept on the PC for each person, so the web page and the iPhone have the same. Casting, sending to a TV and playing together follow them too (playing together: everyone starts with the sound track of the one who started it).
+- Needs the PC's 2.68.0.
+
 ## 1.34.1 - 2026-12-11
 - **Leaving home with the app open now moves to the away address by itself.** Before, the app kept using the home address until it was closed and opened again (Android can keep a fading Wi-Fi for a while without saying the network changed). Now: if the home address doesn't answer within a few seconds, the app moves to the address typed in at once and tries again there; it also checks again when the Wi-Fi is lost, and every 30 seconds while at home. Playing carries on at the new address.
 

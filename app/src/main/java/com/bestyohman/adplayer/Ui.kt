@@ -461,6 +461,7 @@ private fun AccountSection() {
         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             OutlinedButton(onClick = { Engine.signOut() }) { Text("Sign out") }
             OutlinedButton(onClick = { Engine.push(Engine.View("lists_prefs", title = "Titles in lists")) }) { Text("Titles in lists") }
+            OutlinedButton(onClick = { Engine.push(Engine.View("sound_prefs", title = "Sound")) }) { Text("Sound") }
             OutlinedButton(onClick = { Engine.screen = "server" }) { Text("Change the PC address") }
             if (ServerSettings.allowed) OutlinedButton(onClick = { ServerSettings.open = true }) { Text("Server settings") }
             if (Admin.allowed) OutlinedButton(onClick = { Admin.show() }) { Text("Admin") }
@@ -759,6 +760,40 @@ private fun ListsPrefs() {
     }
 }
 
+/** Settings: what shows and movies start with, and the sound language - kept on the PC, the same in every app. */
+@Composable
+private fun SoundPrefs() {
+    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        Text("A sound track you choose for a title in Audio and subtitles still comes first. The same in every app.")
+        Heading("Shows and movies start with")
+        Column(Modifier.selectableGroup()) {
+            listOf(true to "Audio description, when it has it", false to "The usual sound track").forEach { (on, l) ->
+                Row(
+                    Modifier.fillMaxWidth().selectable(selected = Engine.startAd() == on, role = Role.RadioButton) { Engine.chooseStartAd(on) }.padding(vertical = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    RadioButton(selected = Engine.startAd() == on, onClick = null)
+                    Text(l, Modifier.padding(start = 8.dp))
+                }
+            }
+        }
+        Heading("Sound language")
+        Text("The language to play in when a show or movie has it, even when it isn't the one it starts with.")
+        val cur = Engine.soundLang().ifEmpty { "-" }
+        Column(Modifier.selectableGroup()) {
+            Engine.soundLangs().forEach { (k, l) ->
+                Row(
+                    Modifier.fillMaxWidth().selectable(selected = cur == k, role = Role.RadioButton) { Engine.chooseSoundLang(k) }.padding(vertical = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    RadioButton(selected = cur == k, onClick = null)
+                    Text(l, Modifier.padding(start = 8.dp))
+                }
+            }
+        }
+    }
+}
+
 // ------------------------------------------------------------------------------------ the lists
 private fun noneText(kind: String): String = when {
     kind.startsWith("continue") || kind == "books_continue" -> "Nothing in progress."
@@ -800,6 +835,7 @@ private fun LazyGridScope.listSection(landSpan: Int) {
     if (v.kind == "downloads") { downloads(); return }
     if (v.kind == "about") { v.item?.let { full { AboutView(it) } }; return }
     if (v.kind == "lists_prefs") { full { ListsPrefs() }; return }
+    if (v.kind == "sound_prefs") { full { SoundPrefs() }; return }
     if (list == null) { full { Text("Loading…") }; return }
     if (Engine.listError.isNotEmpty()) { full { Text(Engine.listError) }; return }
     if (list.isEmpty()) { full { Text(noneText(v.kind)) }; return }

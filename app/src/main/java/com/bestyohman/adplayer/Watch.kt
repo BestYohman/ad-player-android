@@ -2093,6 +2093,8 @@ private fun SettingsPage(p: Page, openDrawer: () -> Unit) {
     var qOpen by remember { mutableStateOf(false) }
     var dOpen by remember { mutableStateOf(false) }
     var tvdOpen by remember { mutableStateOf(false) }
+    var adOpen by remember { mutableStateOf(false) }
+    var langOpen by remember { mutableStateOf(false) }
     val name = Engine.me?.s("name") ?: ""
     val dev = Engine.devices.firstOrNull { it.id == Engine.dev }?.name ?: "Choose"
     @Composable fun card(title: String, sub: String, icon: ImageVector, onClick: () -> Unit) {
@@ -2200,6 +2202,8 @@ private fun SettingsPage(p: Page, openDrawer: () -> Unit) {
                     item { switchRow("Download the next episode on Wi-Fi", "When a downloaded episode ends, the next one is downloaded (on Wi-Fi only).", "dl_next_wifi", "", "1") }
                 }
                 "ad" -> {
+                    item { row("Shows and movies start with", Engine.startAdLabel()) { adOpen = true } }
+                    item { row("Sound language", Engine.soundLangLabel() + " - kept for you, the same in every app") { langOpen = true } }
                     item { row("Without audio description", "Shows and movies that have none yet") { W.go(Page("list", "noad", "Without audio description")) } }
                     item { row("Requests for audio description", "What's been asked for") { W.go(Page("list", "requests", "Requests for audio description")) } }
                 }
@@ -2233,7 +2237,8 @@ private fun SettingsPage(p: Page, openDrawer: () -> Unit) {
                     if (Engine.devHelp.isNotEmpty()) item { Text(Engine.devHelp, color = ESub, fontSize = 13.sp, modifier = Modifier.padding(horizontal = 24.dp, vertical = 2.dp)) }
                     item { card("Downloads", "What's on this phone, and how it downloads", Ic.Download) { W.go(Page("settings", "downloads")) } }
                     item { card("Favorites", "Shows and movies you marked", Ic.HeartFull) { W.go(Page("favorites")) } }
-                    item { card("Audio description", "Requests, and what has none yet", Ic.Ear) { W.go(Page("settings", "ad")) } }
+                    item { card("Audio description", (if (Engine.startAd()) "Start with audio description" else "Start with the usual sound track") +
+                        (if (Engine.soundLang().isNotEmpty()) ", in " + Engine.soundLangLabel() else "") + " · requests", Ic.Ear) { W.go(Page("settings", "ad")) } }
                     // whoever runs the server: its own settings page, inside the app
                     if (ServerSettings.allowed) item { card("Server settings", "AD files, the queue, people and the server's settings", Ic.Settings) { ServerSettings.open = true } }
                     // an admin of the PC app: its status and queue, as the app's own screens
@@ -2248,6 +2253,9 @@ private fun SettingsPage(p: Page, openDrawer: () -> Unit) {
     if (qOpen) ChoiceDialog("Video quality (megabits a second)", Engine.qualities, Engine.quality, { Engine.chooseQuality(it) }, { qOpen = false })
     if (dOpen) ChoiceDialog("Headphone delay (playing together)", Engine.delays, Engine.headphoneDelay, { Engine.chooseDelay(it) }, { dOpen = false })
     if (tvdOpen) ChoiceDialog("This TV's sound delay (playing together)", Engine.tvDelays, Engine.tvDelayNow, { Engine.chooseTvDelay(it) }, { tvdOpen = false })
+    if (adOpen) ChoiceDialog("Shows and movies start with", listOf("1" to "Audio description, when it has it", "0" to "The usual sound track"),
+        if (Engine.startAd()) "1" else "0", { Engine.chooseStartAd(it == "1") }, { adOpen = false })
+    if (langOpen) ChoiceDialog("Sound language", Engine.soundLangs(), Engine.soundLang().ifEmpty { "-" }, { Engine.chooseSoundLang(it) }, { langOpen = false })
 }
 
 /** On a TV: whether a phone can send things to it and it opens by itself ("Display over other apps"). */

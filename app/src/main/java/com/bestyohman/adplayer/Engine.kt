@@ -417,7 +417,7 @@ object Engine {
         items = null
         listError = ""
         if (v.kind == "detail") { items = emptyList(); loadSeasons(v, gen); return }
-        if (v.kind == "downloads" || v.kind == "about" || v.kind == "lists_prefs") { items = emptyList(); return }
+        if (v.kind == "downloads" || v.kind == "about" || v.kind == "lists_prefs" || v.kind == "sound_prefs") { items = emptyList(); return }
         scope.launch {
             try {
                 val url = if (v.kind.startsWith("books_"))
@@ -872,7 +872,8 @@ object Engine {
         // (which app this is, for the PC's log of how each player's video is timed)
         try { f["app"] = PlayerHolder.app.packageManager.getPackageInfo(PlayerHolder.app.packageName, 0).versionName ?: "" } catch (e: Exception) { }
         if (mbps > 0) f["mbps"] = mbps.toString()
-        trk.first?.let { f["aidx"] = it.toString() }
+        // (no sound track chosen for it: "-5", the PC starts it by this person's settings - audio description or not, their language)
+        f["aidx"] = (trk.first ?: -5).toString()
         trk.second?.let { f["sidx"] = it.toString() }
         if (isTv) f["ch"] = "6"                 // a TV: the sound track in 5.1 (passed on to the soundbar, or played here)
         return Api.post("/api/play/video/prepare", f)
@@ -1678,7 +1679,7 @@ object Engine {
         say("Getting ${it.label} ready to cast…")
         val f = mutableMapOf("item" to it.id)
         val trk = trkGet(it.id)
-        f["aidx"] = (trk.first ?: -3).toString()            // with audio description when there is one
+        f["aidx"] = (trk.first ?: -5).toString()            // by this person's settings (Settings: Sound)
         trk.second?.let { s -> f["sidx"] = s.toString() }
         val q = videoMbps(); if (q > 0) f["mbps"] = q.toString()
         val d = Api.post("/api/play/cast/video", f)
@@ -2716,6 +2717,29 @@ object Engine {
         me = me?.let { JSONObject(it.toString()).put("list_prefs", d.optJSONObject("list_prefs")) }
         say(said)
     }
+    // ---------------------------------------------------------------- sound (kept on the PC for each person)
+    // Shows and movies start with audio description (when they have it) or the usual sound track, in a chosen language
+    // when they have it. A sound track chosen for a title still comes first.
+    fun startAd(): Boolean = me?.optJSONObject("play_prefs")?.optBoolean("start_ad", true) ?: true
+    fun soundLang(): String = me?.optJSONObject("play_prefs")?.optString("lang") ?: ""
+    fun soundLangs(): List<Pair<String, String>> {
+        val a = me?.optJSONObject("play_prefs")?.optJSONArray("langs")
+        val l = if (a == null) emptyList() else (0 until a.length()).mapNotNull { i -> a.optJSONArray(i)?.let { it.optString(0) to it.optString(1) } }
+        return listOf("-" to "As the movie or show has it") + l
+    }
+    fun soundLangLabel(): String = soundLangs().firstOrNull { it.first == soundLang().ifEmpty { "-" } }?.second ?: "As the movie or show has it"
+    fun startAdLabel(): String = if (startAd()) "Audio description, when it has it" else "The usual sound track"
+    fun setPlayPrefs(form: Map<String, String>, said: String) = launchSafe {
+        val d = Api.post("/api/play/play_prefs", form)
+        if (d.err().isNotEmpty()) { say(d.err()); return@launchSafe }
+        me = me?.let { JSONObject(it.toString()).put("play_prefs", d.optJSONObject("play_prefs")) }
+        say(said)
+    }
+    fun chooseStartAd(on: Boolean) = setPlayPrefs(mapOf("start_ad" to if (on) "1" else "0"),
+        if (on) "Shows and movies start with audio description when they have it." else "Shows and movies start with the usual sound track. Audio description is in Audio and subtitles.")
+    fun chooseSoundLang(k: String) = setPlayPrefs(mapOf("lang" to k),
+        if (k == "-") "Sound language: as the movie or show has it." else "Sound language: ${soundLangs().firstOrNull { it.first == k }?.second ?: k}, when a show or movie has it.")
+
     /** A title's About page: what it is and what it's about, then every button for it. */
     fun openAbout(item: Item) = push(View("about", item.id, item.label.ifEmpty { item.name }, item = item))
 
