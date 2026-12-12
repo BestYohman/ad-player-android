@@ -26,6 +26,7 @@ import org.json.JSONObject
 import kotlin.math.abs
 import kotlin.math.max
 import kotlin.math.min
+import kotlin.math.roundToInt
 
 /** Everything the app does: who you are, where it plays, the lists, playing, and playing together. */
 object Engine {
@@ -850,9 +851,26 @@ object Engine {
         exo.playWhenReady = play
     }
 
-    val qualities = listOf("auto" to "Auto", "8" to "High (8)", "6" to "Good (6)", "4" to "Medium (4)", "2.5" to "Low (2.5)", "1.5" to "Very low (1.5)", "1" to "Lowest (1)")
-    private val autoSteps = listOf(6.0, 4.0, 2.5, 1.5, 1.0)
-    var quality by mutableStateOf(Prefs.str("quality", "auto"))
+    // Video quality (kept on this device): "res-mbps" (res = the picture's height, 2160 = 4K), "auto" or "orig"
+    val qualities: List<Pair<String, String>> = buildList {
+        add("auto" to "Auto"); add("orig" to "Original (the file as it is)")
+        fun addRes(res: String, l: List<Double>) = l.forEach { m ->
+            val n = if (m % 1.0 == 0.0) m.toInt().toString() else m.toString()
+            add("$res-$n" to (if (res == "2160") "4K" else "${res}p") + " - " + (if (m >= 1) "$n Mbps" else "${(m * 1000).roundToInt()} kbps"))
+        }
+        addRes("2160", listOf(200.0, 160.0, 140.0, 120.0, 100.0, 80.0, 60.0, 40.0))
+        addRes("1080", listOf(60.0, 50.0, 40.0, 30.0, 25.0, 20.0, 15.0, 12.0, 10.0, 8.0, 6.0, 5.0, 4.0))
+        addRes("720", listOf(4.0, 3.0, 2.0, 1.5, 1.0)); addRes("480", listOf(1.0, 0.72, 0.42))
+        addRes("360", listOf(0.3)); addRes("240", listOf(0.2)); addRes("144", listOf(0.1))
+    }
+    private val autoSteps = listOf(15.0, 10.0, 8.0, 6.0, 4.0, 2.5, 1.5, 1.0)
+    /** (older choices were a number of megabits - all 1080p or less) */
+    private fun qualityKey(q: String): String {
+        if (q == "auto" || q == "orig" || q.contains('-')) return q
+        val n = q.toDoubleOrNull() ?: return "auto"
+        return (if (n >= 4) "1080-" else if (n >= 1) "720-" else "480-") + q
+    }
+    var quality by mutableStateOf(qualityKey(Prefs.str("quality", "auto")))
     var onMobileData = false
     private val stallTimes = mutableListOf<Long>()
     private var stallSince = 0L
@@ -861,8 +879,11 @@ object Engine {
     private fun autoKey() = if (onMobileData) "auto_mobile" else "auto_wifi"
 
     /** Megabits a second to ask for (0 = the PC's own setting). */
-    fun videoMbps(): Double =
-        if (quality != "auto") quality.toDoubleOrNull() ?: 0.0 else Prefs.str(autoKey()).toDoubleOrNull() ?: 0.0
+    fun videoMbps(): Double = when (quality) {
+        "auto" -> Prefs.str(autoKey()).toDoubleOrNull() ?: 0.0
+        "orig" -> 0.0
+        else -> quality.substringAfter('-').toDoubleOrNull() ?: 0.0
+    }
 
     private suspend fun videoPrepare(id: String, mbps: Double, trk: Pair<Int?, Int?> = null to null, together: Boolean = false): JSONObject {
         val f = mutableMapOf("item" to id)
@@ -872,6 +893,8 @@ object Engine {
         // (which app this is, for the PC's log of how each player's video is timed)
         try { f["app"] = PlayerHolder.app.packageManager.getPackageInfo(PlayerHolder.app.packageName, 0).versionName ?: "" } catch (e: Exception) { }
         if (mbps > 0) f["mbps"] = mbps.toString()
+        // the picture's size (Auto: the PC decides), or the file as it is
+        if (quality == "orig") f["orig"] = "1" else if (quality.contains('-')) f["res"] = quality.substringBefore('-')
         // (no sound track chosen for it: "-5", the PC starts it by this person's settings - audio description or not, their language)
         f["aidx"] = (trk.first ?: -5).toString()
         trk.second?.let { f["sidx"] = it.toString() }
@@ -882,7 +905,7 @@ object Engine {
     fun qualityLabel(): String {
         val q = qualities.firstOrNull { it.first == quality }?.second ?: "Auto"
         val now = vd?.mbps ?: 0.0
-        return if (quality == "auto" && now > 0) "$q (now ${if (now % 1.0 == 0.0) now.toInt().toString() else now.toString()})" else q
+        return if ((quality == "auto" || quality == "orig") && now > 0) "$q (now ${if (now % 1.0 == 0.0) now.toInt().toString() else now.toString()})" else q
     }
 
     fun chooseQuality(q: String) {

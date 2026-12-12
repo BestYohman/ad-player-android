@@ -2250,7 +2250,7 @@ private fun SettingsPage(p: Page, openDrawer: () -> Unit) {
         }
     }
     if (castOpen) PlayOnDialog { castOpen = false }
-    if (qOpen) ChoiceDialog("Video quality (megabits a second)", Engine.qualities, Engine.quality, { Engine.chooseQuality(it) }, { qOpen = false })
+    if (qOpen) ChoiceDialog("Video quality", Engine.qualities, Engine.quality, { Engine.chooseQuality(it) }, { qOpen = false })
     if (dOpen) ChoiceDialog("Headphone delay (playing together)", Engine.delays, Engine.headphoneDelay, { Engine.chooseDelay(it) }, { dOpen = false })
     if (tvdOpen) ChoiceDialog("This TV's sound delay (playing together)", Engine.tvDelays, Engine.tvDelayNow, { Engine.chooseTvDelay(it) }, { tvdOpen = false })
     if (adOpen) ChoiceDialog("Shows and movies start with", listOf("1" to "Audio description, when it has it", "0" to "The usual sound track"),

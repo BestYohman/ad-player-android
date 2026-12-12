@@ -521,7 +521,7 @@ fun DelayButton() {
 fun QualityButton() {
     var open by remember { mutableStateOf(false) }
     OutlinedButton(onClick = { open = true }, modifier = Modifier.fillMaxWidth()) { Text("Video quality: " + Engine.qualityLabel()) }
-    if (open) ChoiceDialog("Video quality (megabits a second)", Engine.qualities, Engine.quality, { Engine.chooseQuality(it) }, { open = false })
+    if (open) ChoiceDialog("Video quality", Engine.qualities, Engine.quality, { Engine.chooseQuality(it) }, { open = false })
 }
 
 /** "Playing" / "Paused": TalkBack says it when it changes (a polite live region). */

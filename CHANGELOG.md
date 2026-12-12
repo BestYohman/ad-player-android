@@ -2,6 +2,13 @@
 
 Each version below is a release on GitHub (Releases, "v1.8.0" and so on). The newest is also "AD Player (latest)".
 
+## 1.36.0 - 2026-12-11
+- **Video quality: many more choices**, by picture size and bitrate - 4K (200 down to 40 Mbps), 1080p (60 down to 4 Mbps), 720p, 480p, 360p, 240p and 144p (it was 8 Mbps down to 1). Chosen in Settings, Playback, or while playing; kept on this phone or TV.
+- **Original**: the file as it is, when this phone or TV can play it; otherwise made at the file's own size and bitrate.
+- **Auto at home starts at 1080p, 20 Mbps** (it was 6), and steps down by itself if the video stalls; away from home it starts at the PC's setting, as before.
+- A 4K choice on a film that isn't 4K plays it at its own size. A choice made before this update carries over (High 8 is now 1080p - 8 Mbps).
+- Needs the PC's 2.69.0.
+
 ## 1.35.0 - 2026-12-11
 - **Shows and movies start with: audio description (when they have it) or the usual sound track** - in Settings, Audio description (no vision: Sound, under You). Before, the phone always started with audio description. A sound track chosen for a title in Audio and subtitles still comes first.
 - **Sound language**: play in a chosen language when the show or movie has it (English, Spanish, French and others), even when it isn't the one it starts with. With audio description chosen: audio description in that language, then the usual sound track in that language, then audio description in any language. "As the movie or show has it" is as before.

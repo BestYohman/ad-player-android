@@ -214,7 +214,7 @@ fun PlayerScreen(act: MainActivity) {
                 "leave" -> { Engine.tgLeave(false); W.player = false }
             }
         }, { if (dialog == "settings") dialog = "" })
-        "quality" -> ChoiceDialog("Video quality (megabits a second)", Engine.qualities, Engine.quality, { Engine.chooseQuality(it) }, { dialog = "" })
+        "quality" -> ChoiceDialog("Video quality", Engine.qualities, Engine.quality, { Engine.chooseQuality(it) }, { dialog = "" })
         "delay" -> ChoiceDialog("Headphone delay (playing together)", Engine.delays, Engine.headphoneDelay, { Engine.chooseDelay(it) }, { dialog = "" })
         else -> {}
     }
