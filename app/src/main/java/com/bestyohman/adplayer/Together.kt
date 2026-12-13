@@ -121,23 +121,65 @@ fun TogetherBox(fg: Color, sub: Color, line: Color, modifier: Modifier = Modifie
         if (ppl.isNotEmpty()) FlowRow(Modifier.padding(top = 6.dp), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             ppl.forEach { p ->
                 val ok = p.s("state") == "playing" || p.s("state") == "ready"
-                Text((if (p.b("me")) "You" else p.s("name")) + ": " + p.s("state_text").ifEmpty { p.s("state") }, color = fg, fontSize = 14.sp,
+                val ctl = if (p.b("owner")) " (controls it)" else if (p.b("control")) " (can control it)" else ""
+                Text((if (p.b("me")) "You" else p.s("name")) + ctl + ": " + p.s("state_text").ifEmpty { p.s("state") }, color = fg, fontSize = 14.sp,
                     modifier = Modifier.clip(RoundedCornerShape(999.dp)).border(if (Look.low) Look.line else 1.dp, if (ok) EGreen else line, RoundedCornerShape(999.dp))
                         .padding(horizontal = 12.dp, vertical = 5.dp))
             }
         }
+        var ctlOpen by remember { mutableStateOf(false) }
+        // the others, once each (a person on two devices is one)
+        val others = ppl.filter { !it.b("me") && !it.b("owner") && it.s("who").isNotEmpty() }.distinctBy { it.s("who") }
+        if (!d.optBoolean("can_control", true) && d.s("owner").isNotEmpty())
+            Text("${d.s("owner")} controls it - your Pause pauses just you.", color = sub, fontSize = 14.sp, modifier = Modifier.padding(top = 4.dp))
         Row(Modifier.padding(top = 6.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             TextButton(onClick = { Engine.inviteOpen() }, modifier = Modifier.heightIn(min = 48.dp)) { Text("Invite people", color = fg, fontWeight = FontWeight.Bold) }
+            if (d.b("is_owner") && others.isNotEmpty()) TextButton(onClick = { ctlOpen = true }, modifier = Modifier.heightIn(min = 48.dp)) { Text("Who can control it", color = fg) }
             val ev = d.optJSONArray("events").objs()
             if (ev.isNotEmpty()) TextButton(onClick = { showEv = !showEv }, modifier = Modifier.heightIn(min = 48.dp)) {
                 Text(if (showEv) "Hide what happened" else "What happened", color = sub)
             }
         }
+        if (ctlOpen) ChoiceDialog("Who can control it", others.flatMap { p ->
+            val n = p.s("name"); val w = p.s("who")
+            if (p.b("control")) listOf("$w|0|0" to "Stop letting $n control it")
+            else listOf("$w|1|0" to "Let $n control it", "$w|1|1" to "Always let $n control it")
+        }, "", { k -> val x = k.split("|"); Engine.tgAllow(x[0], x[1] == "1", x[2] == "1") }, { ctlOpen = false })
         if (showEv) d.optJSONArray("events").objs().reversed().forEach { e ->
             val ago = e.i("ago").let { if (it < 45) "just now" else if (it < 3600) "${it / 60} min ago" else "${it / 3600} h ago" }
             Text("${e.s("text")} ($ago)", color = sub, fontSize = 14.sp, modifier = Modifier.padding(vertical = 2.dp))
         }
     }
+}
+
+/** Settings: the people always let control playing together that she starts (ticked: always). */
+@Composable
+fun TgAllowDialog(onClose: () -> Unit) {
+    var names by remember { mutableStateOf<List<String>?>(null) }
+    LaunchedEffect(Unit) { names = try { Engine.peopleNames() } catch (e: Exception) { emptyList() } }
+    @Suppress("UNUSED_VARIABLE") val t = Engine.tick
+    val on = Engine.tgAllowList
+    androidx.compose.material3.AlertDialog(
+        onDismissRequest = onClose,
+        title = { Text("Who can control playing together", modifier = Modifier.semantics { heading() }) },
+        text = {
+            Column(Modifier.verticalScroll(rememberScrollState())) {
+                Text("When you start playing together, only you (on any of your devices) can play, pause, skip or stop it for everyone. Tick the people who can always do it too.")
+                val l = names
+                if (l == null) Text("Getting the people…", modifier = Modifier.padding(top = 8.dp))
+                else if (l.isEmpty()) Text("Nobody else can sign in to the player.", modifier = Modifier.padding(top = 8.dp))
+                else l.forEach { n ->
+                    val ticked = on.contains(n.trim().lowercase())
+                    Row(Modifier.fillMaxWidth().toggleable(value = ticked, role = Role.Checkbox) { Engine.setTgAllow(n, it) }.padding(vertical = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically) {
+                        androidx.compose.material3.Checkbox(checked = ticked, onCheckedChange = null)
+                        Text(n, modifier = Modifier.padding(start = 10.dp))
+                    }
+                }
+            }
+        },
+        confirmButton = { TextButton(onClick = onClose) { Text("Done") } }
+    )
 }
 
 /** Delete: what to delete, then a confirm that names it (it can't be undone). */

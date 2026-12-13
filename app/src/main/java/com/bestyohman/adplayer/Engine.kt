@@ -491,7 +491,7 @@ object Engine {
         val v = vd; val l = loc; val b = bk
         fun cur(id: String, label: String) = Item(JSONObject().put("id", id).put("label", label).put("resume_ticks", (pos * 1e7).toLong()))
         when {
-            v != null -> tgStartVideo(cur(v.item, v.title), true)
+            v != null || (b != null && b.ready && mode == Mode.BOOK) -> tgTakeAlong()      // carries on here, no pause
             l != null -> tgStartVideo(cur(l.item, l.title), true)
             b != null -> tgStartBook(b.id, b.title, false, bookPos())
             else -> say("Nothing is playing on this phone.")
@@ -2292,6 +2292,9 @@ object Engine {
         var readyIseq = -1          // the item the PC has heard this phone is ready with (it then says where to go)
         var held = false            // paused here (headphones out): not started again until the room has paused
         var heldAsk = 0L
+        var localHold = false       // paused here only (someone else controls it): Play catches up with the others
+        var overAt = 0L; var fixAt = 0L; var fixBlock = 0L      // away from home: the calmer evening out
+        var playCall = 0L; var playFrom = 0.0                    // timing a start (how long this player takes to get going)
         var rejoining = false
         // the room's clock: how far this phone's clock is from the PC's, from the quickest of the last 30 beats
         val samples = ArrayList<Pair<Double, Double>>(); var off = 0.0; var clock = false; var lastAt = 0.0
@@ -2304,6 +2307,11 @@ object Engine {
     var tg by mutableStateOf<Tg?>(null)
     /** Seconds this phone takes to be ready after a jump (learnt; a slow connection takes longer). */
     private var tgSeekCost = 0.5
+    /** Seconds this player takes from being told to play to really playing (learnt; a TV handing its sound to the
+     *  soundbar takes longer) - it's told that much early, so it's playing at the moment everyone starts. */
+    private var tgPlayLat = Prefs.str("tg_play_lat").toDoubleOrNull() ?: 0.1
+    /** May this phone play, pause, skip or stop for everyone? (the one who started it, or someone they let) */
+    val tgCan: Boolean get() { tick; return tg?.last?.optBoolean("can_control", true) ?: true }
     var invites by mutableStateOf(listOf<JSONObject>())
     private val seenInvites = mutableSetOf<String>()
     private var tgJob: Job? = null
@@ -2476,19 +2484,20 @@ object Engine {
         val v = vd; val b = bk
         val book = mode == Mode.BOOK && b != null && b.ready
         if (!isPhone || !(mode == Mode.VIDEO && v != null || book)) { say(if (isTv) "This works for what plays on this TV." else "This works for what plays on this phone."); return }
-        // it pauses here while she chooses who to invite; when they join it starts again by itself, in step - what plays
-        // here carries on from where it is (nothing loads again)
+        // what plays here carries on - no pause, nothing loaded again; whoever joins loads a little ahead and starts
+        // as it gets there
         val pos = if (book) bookPos() else exo.currentPosition / 1000.0
         val speed = exo.playbackParameters.speed
-        exo.pause()
+        val playing = exo.playWhenReady
         launchSafe {
             val d = Api.post("/api/play/together/start", mapOf("cid" to Prefs.cid, "kind" to if (book) "book" else "video",
                 "item" to if (book) b!!.id else v!!.item, "pos" to pos.toString(), "mode" to if (book) "audio" else "video",
-                "title" to if (book) b!!.title else v!!.title, "invite" to "", "dev" to devName))
+                "title" to if (book) b!!.title else v!!.title, "invite" to "", "dev" to devName, "run" to if (playing) "1" else "0"))
             if (d.err().isNotEmpty()) { say(d.err()); return@launchSafe }
             tgBegin(d, adopt = true)
-            // a video loads again, made for playing together (the same sound track and subtitles; the others wait for it)
-            if (!book && v != null && tg != null) {
+            // Emby's copy (away from home) loads again, made for playing together (the same sound track and subtitles);
+            // the film's own file doesn't need to
+            if (!book && v != null && !v.direct && tg != null) {
                 val t = tg!!
                 t.aidx = v.aidx; t.sidx = v.sidx
                 tgControl("reload")
@@ -2497,7 +2506,7 @@ object Engine {
             }
             // a book listened to faster: everyone together at that speed
             if (book && abs(speed - 1f) > 0.01f) tgControl("rate", mapOf("rate" to speed.toString()))
-            say("Paused to " + (if (book) "listen" else "play") + " together. Choose who to invite - when they join it starts again by itself, or press Play to start now." +
+            say((if (playing) "Playing" else "Paused") + " together - it carries on here. Choose who to invite." +
                 (if (isTv) " To take it with you, invite yourself on your phone, then choose Leave here." else ""))
             inviteOpen(first = true)
         }
@@ -2657,10 +2666,32 @@ object Engine {
         if (mode == Mode.BOOK) bookSeek(t) else exo.seekTo((max(0.0, t) * 1000).toLong())
     }
     private fun mRate(r: Double) { if (abs(exo.playbackParameters.speed - r) > 0.001) exo.setPlaybackSpeed(r.toFloat()) }
+    /** Play, timing how long it takes to really get going (from paused only). */
+    private fun tgPlay(t: Tg) {
+        if (!exo.playWhenReady) { t.playCall = SystemClock.elapsedRealtime(); t.playFrom = mTime() }
+        exo.play()
+    }
+    /** A start being timed: once the place has moved, the time it took less what it has played since is how long it
+     *  took to get going (evened out with the ones before; a stall isn't learnt from). */
+    private fun tgTimeStart(t: Tg) {
+        if (t.playCall == 0L) return
+        val now = SystemClock.elapsedRealtime()
+        if (now - t.playCall > 5000 || exo.playbackState == Player.STATE_BUFFERING && now - t.playCall > 2500) { t.playCall = 0L; return }
+        val played = mTime() - t.playFrom
+        if (played < 0.1) return
+        if (played > 5) { t.playCall = 0L; return }
+        val took = ((now - t.playCall) / 1000.0 - played).coerceIn(0.0, 1.0)
+        tgPlayLat = (tgPlayLat + took) / 2
+        Prefs.put("tg_play_lat", tgPlayLat.toString())
+        t.playCall = 0L
+    }
 
     private fun tgSync(d: JSONObject) {
         val t = tg ?: return
         val base = d.d("rate").let { if (it > 0) it else 1.0 }
+        tgTimeStart(t)
+        // paused here only (someone else controls it): stays paused until she presses Play, then catches up
+        if (t.localHold) { if (exo.playWhenReady) exo.pause(); return }
         // paused here (headphones out): not started again on the loudspeaker until the room has paused too (asked
         // again every few seconds if the pause didn't get through) or she presses Play
         if (t.held) {
@@ -2695,7 +2726,7 @@ object Engine {
             // (the room waits while every phone gets there, then all start at the same moment)
             if (abs(diff) > 0.5) tgSeekTo(t, target)
             mRate(base)
-            if (go) exo.play() else exo.pause()
+            if (go) tgPlay(t) else exo.pause()
             return
         }
         if (!go) {
@@ -2708,11 +2739,12 @@ object Engine {
                 if (abs(diff) > 0.15) tgSeekTo(t, target)
                 if (t.goAt != g) {
                     t.goJob?.cancel(); t.goAt = g
-                    val wait = ((g - (mono() + t.off)) * 1000).toLong()
+                    // (told to play early by how long this player takes to get going)
+                    val wait = ((g - (mono() + t.off) - tgPlayLat) * 1000).toLong()
                     t.goJob = scope.launch {
                         if (wait > 0) delay(wait)
                         t.goJob = null
-                        if (tg === t && t.last.d("go_at") == g && mReady() && !t.held) { mRate(base); exo.play() }
+                        if (tg === t && t.last.d("go_at") == g && mReady() && !t.held && !t.localHold) { mRate(base); tgPlay(t) }
                     }
                 }
             } else {
@@ -2727,24 +2759,36 @@ object Engine {
         // second ahead waits until the others reach it, and goes again right when they do.
         // (a TV leading isn't held back: the room comes to it - unless it is far ahead, or went ahead on purpose to load)
         val lead = tgLead()
-        if ((diff > 1.0 && (!lead || diff > 5.0)) || (t.waitingAhead && diff > 0.05)) {
+        // (a TV never plays faster or slower - its picture runs at the film's own frame rate, and sound passed whole to
+        //  the soundbar can't be: a TV that isn't leading waits when it is a third of a second ahead)
+        val aheadAt = if (isTv && !lead) 0.3 else 1.0
+        if ((diff > aheadAt && (!lead || diff > 5.0)) || (t.waitingAhead && diff > 0.05)) {
             if (!t.waitingAhead) { t.waitingAhead = true; skips++ }
             if (exo.playWhenReady) exo.pause()
             mRate(base)
             if (t.aheadJob?.isActive != true) t.aheadJob = scope.launch {
-                delay(max(0L, (diff / base * 1000).toLong()))
+                delay(max(0L, ((diff / base - tgPlayLat) * 1000).toLong()))
                 t.aheadJob = null
-                if (tg === t && tgGoing(t, t.last) && mTime() - tgTarget(t, t.last) <= 0.1) { t.waitingAhead = false; exo.play() }
+                if (tg === t && tgGoing(t, t.last) && mTime() - tgTarget(t, t.last) <= 0.1 + tgPlayLat) { t.waitingAhead = false; tgPlay(t) }
             }
             return
         }
         t.waitingAhead = false
-        if (!exo.playWhenReady) exo.play()
+        if (!exo.playWhenReady) tgPlay(t)
         // under 0.05 s apart: left alone; more: a touch faster or slower (1% to 3%, the voices sound the same) until within
         // 0.02 s (in the same room, on speakers, 0.1 s apart is heard as an echo)
         val ad = abs(diff)
-        if (ad > 0.05) t.fix = true else if (ad < 0.02) t.fix = false
-        if (!t.fix || lead) { mRate(base); return }
+        val nowMs = SystemClock.elapsedRealtime()
+        if (Api.atHome) { if (ad > 0.05) t.fix = true else if (ad < 0.02) t.fix = false }
+        // away from home: calmer - nothing done under half a second (for half a second in a row), stopped at 0.15 s,
+        // and a nudge that hasn't closed the gap in a minute given up for half a minute (a connection's ups and downs
+        // would otherwise keep the speed changing)
+        else if (t.fix) { if (ad <= 0.15 || nowMs - t.fixAt > 60_000) { if (ad > 0.15) t.fixBlock = nowMs + 30_000; t.fix = false } }
+        else {
+            if (ad > 0.5) { if (t.overAt == 0L) t.overAt = nowMs } else t.overAt = 0L
+            if (t.overAt > 0 && nowMs - t.overAt >= 500 && nowMs >= t.fixBlock) { t.fix = true; t.fixAt = nowMs; t.overAt = 0L }
+        }
+        if (!t.fix || lead || isTv) { mRate(base); return }
         var c = (diff * 0.2).coerceIn(-0.03, 0.03)
         if (abs(c) < 0.01) c = if (c < 0) -0.01 else 0.01
         mRate(base * (1 - Math.round(c * 200) / 200.0))
@@ -3093,6 +3137,7 @@ object Engine {
     /** The headphones came out (or the sound was taken) while playing together: a pause for everyone. */
     private fun tgPauseHere() {
         val t = tg ?: return
+        if (!tgCan) { t.localHold = true; exo.pause(); say("Paused here only - ${t.last.s("owner").ifEmpty { "someone else" }} controls playing together. Press Play to catch up."); return }
         t.held = true; t.heldAsk = SystemClock.elapsedRealtime()
         tgControl("pause", emptyMap(), "Paused for everyone.")
     }
@@ -3132,12 +3177,45 @@ object Engine {
 
     private fun tgEnded() { val t = tg ?: return; tgControl("ended", mapOf("item" to t.last.s("item"))) }
 
+    private fun tgNotYours() = say("Only ${tg?.last?.s("owner")?.ifEmpty { null } ?: "the one who started it"} can do that for everyone - ask them to let you.")
+
+    /** The one who controls it lets someone else control it too (this time, or always), or stops letting them. */
+    fun tgAllow(who: String, allow: Boolean, always: Boolean) {
+        val t = tg ?: return
+        launchSafe {
+            val d = Api.post("/api/play/together/allow", mapOf("cid" to Prefs.cid, "room" to t.room, "who" to who, "allow" to if (allow) "1" else "0", "always" to if (always) "1" else "0"))
+            say(d.err().ifEmpty { d.s("message") })
+            if (tg === t && d.s("id").isNotEmpty()) tgApply(d)
+        }
+    }
+
+    /** Settings: the people always let control playing together that she starts. */
+    val tgAllowList: List<String> get() = me?.optJSONArray("tg_allow").strs()
+    fun setTgAllow(name: String, on: Boolean) = launchSafe {
+        val d = Api.post("/api/play/tg_allow", mapOf("who" to name, "on" to if (on) "1" else "0"))
+        if (d.err().isNotEmpty()) { say(d.err()); return@launchSafe }
+        me = me?.let { JSONObject(it.toString()).put("tg_allow", d.optJSONArray("tg_allow")) }
+        say(if (on) "$name can always control playing together that you start." else "$name can't control playing together that you start, unless you let them.")
+    }
+    suspend fun peopleNames(): List<String> = Api.get("/api/play/people").optJSONArray("people").objs().map { it.s("name") }.filter { it.isNotEmpty() }
+
     fun tgCmd(c0: String) {
         val t = tg ?: return
         val d = t.last
         var c = c0
         if (c == "volup" || c == "voldown") { say("Use the phone's volume buttons."); return }
         if (c == "stop") { if (tgShared) tgStopAll() else { tgLeave(true); say("Stopped.") }; return }
+        // someone else controls it: Pause pauses here only, Play catches up with the others
+        if (!tgCan) {
+            if (c == "playpause") c = if (t.localHold) "play" else "pause"
+            when (c) {
+                "pause" -> { t.localHold = true; exo.pause(); say("Paused here only - ${d.s("owner").ifEmpty { "someone else" }} controls playing together. Press Play to catch up.") }
+                "play", "unpause" -> if (t.localHold) { t.localHold = false; t.jseq = -1; say("Catching up with the others.") } else tgNotYours()
+                else -> tgNotYours()
+            }
+            tick++
+            return
+        }
         if (c == "playpause") c = if (d.b("want") && !d.b("waiting")) "pause" else "play"
         if (c == "unpause") c = "play"
         if (c == "play") t.held = false
@@ -3185,7 +3263,7 @@ object Engine {
     }
 
     /** Playing together with someone else in it now (nobody else yet, or they've all left: Stop just stops). */
-    val tgShared: Boolean get() { tick; return tg?.last?.optJSONArray("others").strs().isNotEmpty() }
+    val tgShared: Boolean get() { tick; return tg?.last?.optJSONArray("others").strs().isNotEmpty() && tgCan }
 
     /** Stop, from the app's own buttons: playing together with others, she's asked first (it stops them too). */
     var askStopAll by mutableStateOf<(() -> Unit)?>(null)

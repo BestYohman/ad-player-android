@@ -2,6 +2,15 @@
 
 Each version below is a release on GitHub (Releases, "v1.8.0" and so on). The newest is also "AD Player (latest)".
 
+## 1.42.0 - 2026-12-13
+Playing together:
+- **Only the one who started it controls it** (on any of their devices): Play, Pause, skips, the next episode, the speed and Stop for everyone. They can let someone else too, from "Who can control it" under the people - this time, or always. Settings, Playback: "Who can control playing together" keeps the people always let. For anyone else, Pause pauses just them and Play catches them up; Stop leaves. If the one who started it leaves, the one who has been in it longest controls it.
+- **Starting it from something already playing doesn't pause it** (or load it again): it carries on, and whoever joins loads a little ahead and starts as it gets there. Also from Play together in the phone's player.
+- **Starts land together**: each phone and TV learns how long it takes to really get going after being told to play, and is told that much early - at the start, after a pause and after a skip.
+- **A TV never plays a touch faster or slower** to keep in step (its picture runs at the film's own frame rate, and sound passed to the soundbar can't be) - it waits or the room follows it.
+- **Away from home: calmer timing** - nothing is done about less than half a second, so a connection's ups and downs don't keep changing the speed. At home it keeps as close as before.
+- Needs the PC's 2.71.0.
+
 ## 1.41.0 - 2026-12-13
 - Phone: a show's, movie's or episode's page has its bar at the top of the page, above the picture - it no longer covers the picture, and it scrolls away with the page (scroll back up to reach it). It has just Back, Search and Play on - no "AD Player".
 

@@ -2109,6 +2109,7 @@ private fun SettingsPage(p: Page, openDrawer: () -> Unit) {
     var dOpen by remember { mutableStateOf(false) }
     var tvdOpen by remember { mutableStateOf(false) }
     var adOpen by remember { mutableStateOf(false) }
+    var tgaOpen by remember { mutableStateOf(false) }
     var langOpen by remember { mutableStateOf(false) }
     val name = Engine.me?.s("name") ?: ""
     val dev = Engine.devices.firstOrNull { it.id == Engine.dev }?.name ?: "Choose"
@@ -2209,6 +2210,7 @@ private fun SettingsPage(p: Page, openDrawer: () -> Unit) {
                     if (Engine.isTv) item { row("Sound delay (playing together)", Engine.tvDelayLabel() + " - for a surround system that's heard late") { tvdOpen = true } }
                     else item { row("Headphone delay (playing together)", Engine.delays.firstOrNull { it.first == Engine.headphoneDelay }?.second ?: Engine.headphoneDelay) { dOpen = true } }
                     item { row("Video quality", Engine.qualityLabel()) { qOpen = true } }
+                    item { row("Who can control playing together", if (Engine.tgAllowList.isEmpty()) "Only you, when you start it" else "You, and always: " + Engine.tgAllowList.joinToString(", ")) { tgaOpen = true } }
                 }
                 "downloads" -> {
                     item { row("What's on this phone", "Downloaded episodes, movies and books") { W.go(Page("downloads")) } }
@@ -2268,6 +2270,7 @@ private fun SettingsPage(p: Page, openDrawer: () -> Unit) {
     if (qOpen) ChoiceDialog("Video quality", Engine.qualities, Engine.quality, { Engine.chooseQuality(it) }, { qOpen = false })
     if (dOpen) ChoiceDialog("Headphone delay (playing together)", Engine.delays, Engine.headphoneDelay, { Engine.chooseDelay(it) }, { dOpen = false })
     if (tvdOpen) ChoiceDialog("This TV's sound delay (playing together)", Engine.tvDelays, Engine.tvDelayNow, { Engine.chooseTvDelay(it) }, { tvdOpen = false })
+    if (tgaOpen) TgAllowDialog { tgaOpen = false }
     if (adOpen) ChoiceDialog("Shows and movies start with", listOf("1" to "Audio description, when it has it", "0" to "The usual sound track"),
         if (Engine.startAd()) "1" else "0", { Engine.chooseStartAd(it == "1") }, { adOpen = false })
     if (langOpen) ChoiceDialog("Sound language", Engine.soundLangs(), Engine.soundLang().ifEmpty { "-" }, { Engine.chooseSoundLang(it) }, { langOpen = false })

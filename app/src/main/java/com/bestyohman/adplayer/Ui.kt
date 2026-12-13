@@ -467,6 +467,9 @@ private fun AccountSection() {
             OutlinedButton(onClick = { Engine.signOut() }) { Text("Sign out") }
             OutlinedButton(onClick = { Engine.push(Engine.View("lists_prefs", title = "Titles in lists")) }) { Text("Titles in lists") }
             OutlinedButton(onClick = { Engine.push(Engine.View("sound_prefs", title = "Sound")) }) { Text("Sound") }
+            var tga by remember { mutableStateOf(false) }
+            OutlinedButton(onClick = { tga = true }) { Text("Who can control playing together") }
+            if (tga) TgAllowDialog { tga = false }
             OutlinedButton(onClick = { Engine.screen = "server" }) { Text("Change the PC address") }
             if (ServerSettings.allowed) OutlinedButton(onClick = { ServerSettings.open = true }) { Text("Server settings") }
             if (Admin.allowed) OutlinedButton(onClick = { Admin.show() }) { Text("Admin") }
