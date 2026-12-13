@@ -38,6 +38,7 @@ import androidx.compose.ui.semantics.heading
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
@@ -86,7 +87,6 @@ object TvFocusIndication : IndicationNodeFactory {
             drawContent()
             if (focused) {
                 val w = 4.dp.toPx(); val r = CornerRadius(14.dp.toPx())
-                drawRoundRect(Color.White.copy(alpha = 0.16f), cornerRadius = r)
                 drawRoundRect(EGreen, cornerRadius = r, style = Stroke(width = w),
                     topLeft = androidx.compose.ui.geometry.Offset(w / 2, w / 2),
                     size = androidx.compose.ui.geometry.Size(size.width - w, size.height - w))
@@ -120,6 +120,16 @@ object TvNav {
     var restoreUntil = 0L                            // a page just opened: its remembered card may take the remote until then
     val last = HashMap<Page, String>()               // page -> the card or button the remote was last on
     var hideControls: (() -> Boolean)? = null        // the video player: hides its buttons (true if they were showing)
+    var backdrop by mutableStateOf("")               // a title's page: its picture, behind the whole screen (menu too)
+}
+
+/** The time, as on a TV's own home screen (it changes on the minute). */
+@Composable
+fun TvClock() {
+    var now by remember { mutableLongStateOf(System.currentTimeMillis()) }
+    LaunchedEffect(Unit) { while (true) { delay(60_000 - System.currentTimeMillis() % 60_000 + 50); now = System.currentTimeMillis() } }
+    val f = if (android.text.format.DateFormat.is24HourFormat(PlayerHolder.app)) "H:mm" else "h:mm a"
+    Text(java.text.SimpleDateFormat(f, java.util.Locale.getDefault()).format(java.util.Date(now)), color = EFg, fontSize = 20.sp, fontWeight = FontWeight.SemiBold)
 }
 
 /** The page being shown (for remembering where the remote was on it). */
@@ -197,13 +207,18 @@ fun TvTopNav() {
         Modifier.fillMaxWidth().onPreviewKeyEvent { e ->
             if (e.type == KeyEventType.KeyDown && e.key == Key.DirectionDown) { runCatching { TvNav.pageFr.requestFocus() }; true } else false
         }.background(if (Look.low) androidx.compose.ui.graphics.SolidColor(EBg)
+            else if (TvNav.backdrop.isNotEmpty()) androidx.compose.ui.graphics.SolidColor(Color.Transparent)
             else androidx.compose.ui.graphics.Brush.verticalGradient(0f to Color(0xF00E1116), 0.7f to Color(0xB30E1116), 1f to Color(0x660E1116)))
             .padding(horizontal = 28.dp, vertical = 12.dp),
-        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)
+        verticalAlignment = Alignment.CenterVertically
     ) {
-        LogoMark(34.dp)
-        Text("AD Player", color = EFg, fontWeight = FontWeight.ExtraBold, fontSize = 18.sp,
-            modifier = Modifier.padding(start = 8.dp, end = 22.dp).semantics { heading() })
+        // the name on the left, the menu in the middle, the time on the right
+        Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically) {
+            LogoMark(34.dp)
+            Text("AD Player", color = EFg, fontWeight = FontWeight.ExtraBold, fontSize = 18.sp,
+                modifier = Modifier.padding(start = 8.dp).semantics { heading() })
+        }
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
         tabs.forEach { (k, l, ic) ->
             val on = k == cur
             Row(
@@ -229,7 +244,8 @@ fun TvTopNav() {
                 Text(l, color = c, fontSize = 16.sp, fontWeight = if (on) FontWeight.Bold else FontWeight.Medium, modifier = Modifier.padding(start = 8.dp))
             }
         }
-        Spacer(Modifier.weight(1f))
+        }
+        Box(Modifier.weight(1f), contentAlignment = Alignment.CenterEnd) { TvClock() }
     }
     if (castOpen) PlayOnDialog { castOpen = false }
 }

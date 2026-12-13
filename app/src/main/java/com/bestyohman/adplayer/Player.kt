@@ -6,6 +6,9 @@ import androidx.compose.ui.input.key.type
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.focusProperties
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.input.key.onKeyEvent
+import androidx.compose.foundation.border
 import androidx.annotation.OptIn
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
@@ -107,18 +110,15 @@ fun PlayerScreen(act: MainActivity) {
     val playing = exo.playWhenReady
     // with TalkBack on, the controls stay (there is nothing to tap to bring them back without seeing them)
     val am = androidx.compose.ui.platform.LocalContext.current.getSystemService(android.view.accessibility.AccessibilityManager::class.java)
-    LaunchedEffect(shown, poke, playing, sheet, dialog) {
-        if (shown && playing && sheet.isEmpty() && dialog.isEmpty() && am?.isTouchExplorationEnabled != true) {
-            delay(4500)
+    // (a TV: they go away when paused too, a little later)
+    LaunchedEffect(shown, poke, playing, sheet, dialog, Engine.mediaReady) {
+        if (shown && (playing || Engine.isTv) && sheet.isEmpty() && dialog.isEmpty() && am?.isTouchExplorationEnabled != true) {
+            delay(if (playing) 4500 else 8000)
             if (am?.isTouchExplorationEnabled != true) shown = false
         }
     }
     val touch = { poke = System.currentTimeMillis() }
-    // a TV: Back first hides the buttons; Back again stops the video (asked by the app's one Back handler)
-    DisposableEffect(Unit) {
-        TvNav.hideControls = { if (shown && !locked && sheet.isEmpty() && dialog.isEmpty()) { shown = false; true } else false }
-        onDispose { TvNav.hideControls = null }
-    }
+    // a TV: Back stops the video (buttons showing or not; a box open over it is closed first)
     val keys = remember { androidx.compose.ui.focus.FocusRequester() }
     LaunchedEffect(shown, locked) { if (!shown || locked) try { keys.requestFocus() } catch (e: Exception) { } }
     LaunchedEffect(shown) { if (Engine.isTv) { delay(150); act.hideKeyboard() } }       // (a TV's keyboard never belongs over the video)
@@ -126,9 +126,8 @@ fun PlayerScreen(act: MainActivity) {
         Modifier.fillMaxSize().background(Color.Black)
             .focusRequester(keys)
             .onPreviewKeyEvent { e ->
-                // a TV: Back with the buttons showing only hides them (taken here, before the app's Back sees it)
-                if (Engine.isTv && e.nativeKeyEvent.keyCode == android.view.KeyEvent.KEYCODE_BACK && shown && !locked && sheet.isEmpty() && dialog.isEmpty()) {
-                    if (e.type == androidx.compose.ui.input.key.KeyEventType.KeyDown) shown = false
+                if (Engine.isTv && e.nativeKeyEvent.keyCode == android.view.KeyEvent.KEYCODE_BACK && sheet.isEmpty() && dialog.isEmpty()) {
+                    if (e.type == androidx.compose.ui.input.key.KeyEventType.KeyUp) Engine.stopPressed { W.player = false }
                     return@onPreviewKeyEvent true
                 }
                 if (e.type != androidx.compose.ui.input.key.KeyEventType.KeyDown) return@onPreviewKeyEvent false
@@ -173,7 +172,8 @@ fun PlayerScreen(act: MainActivity) {
         )
         if (!Engine.mediaReady || exo.playbackState == androidx.media3.common.Player.STATE_BUFFERING)
             CircularProgressIndicator(color = Color.White, modifier = Modifier.align(Alignment.Center).size(56.dp))
-        AnimatedVisibility(shown && !locked, enter = fadeIn(), exit = fadeOut(), modifier = Modifier.fillMaxSize()) {
+        // (a TV: the buttons only once the picture is there - not over a black screen as if it were playing)
+        AnimatedVisibility(shown && !locked && (!Engine.isTv || Engine.mediaReady), enter = fadeIn(), exit = fadeOut(), modifier = Modifier.fillMaxSize()) {
             Controls(v, info, act, touch, { sheet = it }, { dialog = it }, { locked = true; shown = true }, { stats = !stats; Engine.say(if (stats) "Stats for nerds on." else "Stats off.") })
         }
         if (stats) StatsOverlay({ stats = false }, Modifier.align(Alignment.TopStart).statusBarsPadding().padding(start = 8.dp, top = 76.dp, end = 8.dp))
@@ -356,7 +356,9 @@ private fun WebControls(v: Engine.Vid, info: Item?, act: MainActivity, touch: ()
     val shownPos = if (dragging) dragTo.toDouble() else pos
     val ep = info?.type == "Episode"
     val local = Engine.tg == null
-    Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0f to Color(0xE60B0D11), 0.2f to Color(0x000B0D11), 0.62f to Color(0x000B0D11), 0.8f to Color(0xF00B0D11)))) {
+    Box(Modifier.fillMaxSize().background(if (Engine.isTv)
+        Brush.verticalGradient(0f to Color(0xCC0B0D11), 0.18f to Color(0x000B0D11), 0.5f to Color(0x000B0D11), 0.72f to Color(0x990B0D11), 1f to Color(0xF20B0D11))
+        else Brush.verticalGradient(0f to Color(0xE60B0D11), 0.2f to Color(0x000B0D11), 0.62f to Color(0x000B0D11), 0.8f to Color(0xF00B0D11)))) {
         Row(Modifier.fillMaxWidth().statusBarsPadding().padding(start = 6.dp, end = 12.dp, top = 6.dp), verticalAlignment = Alignment.CenterVertically) {
             IconButton(onClick = { W.player = false }, modifier = Modifier.size(48.dp)) {
                 Icon(Ic.Back, "Back - it keeps playing", tint = Color.White, modifier = Modifier.size(26.dp))
@@ -373,7 +375,8 @@ private fun WebControls(v: Engine.Vid, info: Item?, act: MainActivity, touch: ()
             Modifier.fillMaxWidth().padding(top = 96.dp, start = 12.dp, end = 12.dp).statusBarsPadding()
                 .clip(RoundedCornerShape(12.dp)).background(Color(0x99000000)).padding(horizontal = 12.dp, vertical = 8.dp))
         val ppFocus = remember { androidx.compose.ui.focus.FocusRequester() }
-        LaunchedEffect(Unit) { if (Engine.isTv) { delay(80); try { ppFocus.requestFocus() } catch (e: Exception) { } } }   // the remote starts on Play / Pause
+        val barFocus = remember { androidx.compose.ui.focus.FocusRequester() }
+        LaunchedEffect(Unit) { if (Engine.isTv) { delay(80); try { barFocus.requestFocus() } catch (e: Exception) { } } }   // the remote starts on the time bar
         if (!Engine.isTv) Row(Modifier.align(Alignment.Center), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(36.dp)) {
             GlassRound(Ic.Replay, if (local) "Back 10 seconds" else "Back 30 seconds", 60.dp) { Engine.cmd(if (local) "back10" else "back30"); touch() }
             val paused = !exo.playWhenReady
@@ -381,7 +384,23 @@ private fun WebControls(v: Engine.Vid, info: Item?, act: MainActivity, touch: ()
             GlassRound(Ic.Forward, "Forward 30 seconds", 60.dp) { Engine.cmd("fwd30"); touch() }
         }
         Column(Modifier.align(Alignment.BottomStart).fillMaxWidth().navigationBarsPadding().padding(horizontal = 12.dp, vertical = 8.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
+            // a TV: the time bar is where the remote starts - Left and Right skip, OK plays or pauses
+            var barOn by remember { mutableStateOf(false) }
+            Row(verticalAlignment = Alignment.CenterVertically, modifier = if (!Engine.isTv) Modifier else Modifier
+                .focusRequester(barFocus).onFocusChanged { barOn = it.isFocused }
+                .onKeyEvent { e ->
+                    if (e.type != androidx.compose.ui.input.key.KeyEventType.KeyDown) return@onKeyEvent false
+                    when (e.nativeKeyEvent.keyCode) {
+                        android.view.KeyEvent.KEYCODE_DPAD_LEFT -> { Engine.cmd(if (local) "back10" else "back30"); touch(); true }
+                        android.view.KeyEvent.KEYCODE_DPAD_RIGHT -> { Engine.cmd("fwd30"); touch(); true }
+                        android.view.KeyEvent.KEYCODE_DPAD_CENTER, android.view.KeyEvent.KEYCODE_ENTER, android.view.KeyEvent.KEYCODE_NUMPAD_ENTER -> { Engine.cmd("playpause"); touch(); true }
+                        else -> false
+                    }
+                }
+                .semantics { contentDescription = "Position ${clock(shownPos)} of ${clock(dur)}. Left and right to skip, OK to " + (if (exo.playWhenReady) "pause" else "play") }
+                .focusable()
+                .border(if (barOn) 3.dp else 0.dp, if (barOn) EGreen else Color.Transparent, RoundedCornerShape(12.dp))
+                .padding(horizontal = 10.dp, vertical = 4.dp)) {
                 Text(clock(shownPos), color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
                 Slider(
                     value = shownPos.toFloat(), valueRange = 0f..dur.toFloat(),
@@ -400,7 +419,8 @@ private fun WebControls(v: Engine.Vid, info: Item?, act: MainActivity, touch: ()
                 )
                 Text("-" + clock(dur - shownPos), color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
             }
-            Box(Modifier.fillMaxWidth().padding(vertical = 8.dp).height(1.dp).background(ELine))
+            if (!Engine.isTv) Box(Modifier.fillMaxWidth().padding(vertical = 8.dp).height(1.dp).background(ELine))
+            else Spacer(Modifier.height(10.dp))
             // (a TV: one row the remote moves along, Play / Pause first - where it starts)
             val rowMod = if (Engine.isTv) Modifier.fillMaxWidth().horizontalScroll(androidx.compose.foundation.rememberScrollState()) else Modifier.fillMaxWidth()
             androidx.compose.foundation.layout.FlowRow(rowMod, horizontalArrangement = if (Engine.isTv) Arrangement.spacedBy(4.dp) else Arrangement.SpaceEvenly) {

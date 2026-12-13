@@ -338,6 +338,11 @@ fun WatchApp(act: MainActivity) {
         }
         if (Engine.isTv) LaunchedEffect(W.stack.size, W.tab, W.stack.lastOrNull()) { delay(300); if (W.stack.lastOrNull()?.kind != "search") act.hideKeyboard() }
         if (Engine.isTv) Surface(Modifier.fillMaxSize(), color = EBg) {
+            // a title's page: its picture fills the whole screen behind it (evenly darkened, so the words read)
+            if (TvNav.backdrop.isNotEmpty() && W.stack.lastOrNull()?.kind == "item") Box(Modifier.fillMaxSize()) {
+                AsyncImage(picUrl(TvNav.backdrop, 1920), null, Img.loader, Modifier.fillMaxSize(), contentScale = ContentScale.Crop, alignment = Alignment.TopCenter)
+                Box(Modifier.fillMaxSize().background(Color(0x990B0D11)))
+            }
             // a TV: the menu down the side, the page beside it (the remote's arrows move between them)
             androidx.compose.runtime.CompositionLocalProvider(androidx.compose.foundation.LocalIndication provides TvFocusIndication) {
                 Column(Modifier.fillMaxSize()) {
@@ -345,9 +350,10 @@ fun WatchApp(act: MainActivity) {
                     // still just above the page, so Up from the top of the page (or Back) reaches it and it comes back.
                     // Every page starts below it: when the menu comes down, the page moves down with it (it never covers
                     // the top of a picture).
-                    val shown by androidx.compose.animation.core.animateFloatAsState(if (TvNav.navIn) 1f else 0f, label = "menu")
-                    var navH by remember { mutableIntStateOf(0) }
                     val page = W.stack.last()
+                    // (a title's page - the one Play is on - keeps the menu showing)
+                    val shown by androidx.compose.animation.core.animateFloatAsState(if (TvNav.navIn || page.kind == "item") 1f else 0f, label = "menu")
+                    var navH by remember { mutableIntStateOf(0) }
                     Box(Modifier.zIndex(1f).onFocusChanged { TvNav.navIn = it.hasFocus }.clipToBounds().layout { m, c ->
                         val pl = m.measure(c.copy(minHeight = 0, maxHeight = androidx.compose.ui.unit.Constraints.Infinity))
                         if (pl.height != navH) navH = pl.height
@@ -1499,14 +1505,17 @@ private fun DetailPage(p: Page, openDrawer: () -> Unit) {
                     else if (ep) info.thumb.ifEmpty { j.s("series_backdrop") } else info.backdrop.ifEmpty { j.s("series_backdrop") }
                 val big = bd.isNotEmpty() && Look.posters          // the big picture only, no cover on the left
                 val tvBig = big && Engine.isTv
+                // a TV: the picture is the whole screen's background (drawn behind the page and the menu), not faded
+                if (tvBig) DisposableEffect(bd) { TvNav.backdrop = bd; onDispose { if (TvNav.backdrop == bd) TvNav.backdrop = "" } }
                 Box(Modifier.fillMaxWidth()) {
                     // (the picture from its top: the top of it is never cut off)
-                    Box(Modifier.fillMaxWidth().height(if (tvBig) tvPicH else (if (big) 250.dp else 220.dp) + lift).background(ECard)) {
-                        if (bd.isNotEmpty() && Look.posters) AsyncImage(picUrl(bd, 1920), null, Img.loader, Modifier.fillMaxSize(),
-                            contentScale = ContentScale.Crop, alignment = Alignment.TopCenter)
-                        // The bottom of the picture fades gradually to the page's black so the names on it stay readable.
-                        Box(Modifier.fillMaxSize().background(Brush.verticalGradient(
-                            0f to Color(0x000B0D11), 0.35f to Color(0x660B0D11), 0.65f to Color(0xD90B0D11), 1f to EBg)))
+                    Box(Modifier.fillMaxWidth().height(if (tvBig) tvPicH else (if (big) 250.dp else 220.dp) + lift).background(if (tvBig) Color.Transparent else ECard)) {
+                        if (bd.isNotEmpty() && Look.posters && !tvBig) {
+                            AsyncImage(picUrl(bd, 1920), null, Img.loader, Modifier.fillMaxSize(), contentScale = ContentScale.Crop, alignment = Alignment.TopCenter)
+                            // The bottom of the picture fades gradually to the page's black so the names on it stay readable.
+                            Box(Modifier.fillMaxSize().background(Brush.verticalGradient(
+                                0f to Color(0x000B0D11), 0.35f to Color(0x660B0D11), 0.65f to Color(0xD90B0D11), 1f to EBg)))
+                        }
                     }
                     Row((if (tvBig) Modifier.align(Alignment.BottomStart).fillMaxWidth().padding(start = 16.dp, end = 16.dp, bottom = 2.dp)
                         else Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = (if (big) 130.dp else 80.dp) + lift)), verticalAlignment = Alignment.Bottom) {

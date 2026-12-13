@@ -2,6 +2,17 @@
 
 Each version below is a release on GitHub (Releases, "v1.8.0" and so on). The newest is also "AD Player (latest)".
 
+## 1.40.0 - 2026-12-13
+TV:
+- Back while a video plays stops it (it used to hide the buttons first).
+- The player's buttons show only once the picture is there (not over a black screen as if it were playing).
+- The remote starts on the time bar: Left and Right skip, OK plays or pauses; Down reaches the buttons.
+- The buttons at the bottom fade in over the picture - no line across.
+- Paused, the buttons and time bar go away after a few seconds too.
+- The highlight is just its outline, without the haze over what it's on.
+- The menu at the top is in the middle of the screen, with the time on the right; on a title's page (where Play is) it stays showing.
+- A title's page has its picture over the whole screen, not faded away at the bottom.
+
 ## 1.39.0 - 2026-12-13
 - **At home, videos play from the film's own file**, like Emby's and Moonfin's apps: nothing converted on the PC, the full picture and sound, and skipping back or ahead is near instant. The audio description track (or the one chosen in Audio and subtitles) is picked inside the file. With Auto at home, or Original anywhere.
 - Away from home, or a file this phone or TV can't play as it is (its picture, picture subtitles, interlaced TV recordings), Emby converts it as before. If a file doesn't play or keeps stopping, the app switches to a converted copy by itself.
