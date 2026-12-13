@@ -29,7 +29,10 @@ android {
     }
     buildTypes {
         release {
-            isMinifyEnabled = false
+            // R8: the libraries' code (Compose above all) made smaller and faster - the app's own code is kept as it
+            // is (proguard-rules.pro), so nothing of it can go missing
+            isMinifyEnabled = true
+            proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
             signingConfig = signingConfigs.getByName("release")
         }
         debug { signingConfig = signingConfigs.getByName("release") }

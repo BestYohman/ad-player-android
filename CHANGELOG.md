@@ -2,6 +2,9 @@
 
 Each version below is a release on GitHub (Releases, "v1.8.0" and so on). The newest is also "AD Player (latest)".
 
+## 1.38.0 - 2026-12-12
+- Faster: the app is now built with Android's code optimizer, so screens and menus draw quicker, most of all on a TV. Nothing else changes - if anything misbehaves after this update, 1.37.0 is the same app without it.
+
 ## 1.37.0 - 2026-12-12
 - Fixed: Audio and subtitles opened twice while a video played (two boxes on top of each other, on a TV and in the sighted layout).
 - Audio and subtitles opens at once: a title's sound tracks and subtitles are fetched when its video starts.
