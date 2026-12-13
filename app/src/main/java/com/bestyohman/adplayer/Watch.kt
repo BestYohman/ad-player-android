@@ -539,6 +539,16 @@ fun GlassButton(icon: ImageVector, label: String, wide: Boolean = false, onClick
     ) { Icon(icon, null, tint = EFg, modifier = Modifier.size(22.dp)) }
 }
 
+/** A round button sitting right on a picture (a title's page): see-through dark, so it shows on a bright picture. */
+@Composable
+private fun PicButton(icon: ImageVector, label: String, onClick: () -> Unit) {
+    Box(
+        Modifier.size(46.dp).focusRing().clip(CircleShape).background(Color(0x59000000))
+            .clickable(onClick = onClick).semantics { contentDescription = label; role = Role.Button },
+        contentAlignment = Alignment.Center
+    ) { Icon(icon, null, tint = Color.White, modifier = Modifier.size(24.dp)) }
+}
+
 @Composable
 fun PlayOnDialog(onClose: () -> Unit) {
     LaunchedEffect(Unit) { Engine.refreshDevices() }
@@ -1475,8 +1485,12 @@ private fun DetailPage(p: Page, openDrawer: () -> Unit) {
         androidx.compose.runtime.CompositionLocalProvider(androidx.compose.foundation.gestures.LocalBringIntoViewSpec provides
             (if (Engine.isTv) TvCalmScroll else androidx.compose.foundation.gestures.LocalBringIntoViewSpec.current)) {
         LazyColumn(Modifier.fillMaxSize().tvScrollEnds(ls), state = ls, contentPadding = PaddingValues(bottom = 190.dp)) {
-            if (float) item { TopBar(null, openDrawer, heading = false, name = false) }
             val ep = p.extra == "Episode" || info?.type == "Episode"
+            // full vision on a phone with a picture: the picture runs to the top of the screen and the buttons sit on
+            // it (no bar); without one, the bar - at the top of the page, scrolling away with it
+            val pic0 = info?.let { if (ep) it.thumb.ifEmpty { it.j.s("series_backdrop") } else it.backdrop.ifEmpty { it.j.s("series_backdrop") } } ?: ""
+            val onPic = float && pic0.isNotEmpty() && Look.posters
+            if (float && !onPic) item { TopBar(null, openDrawer, heading = false, name = false) }
             val head = if (info == null) p.title else if (ep && info.seriesName.isNotEmpty()) "${info.seriesName}, ${info.epTitle()}" else info.name
             // Full vision puts the names on the picture below, so the title line at the top is only for low vision (and while loading).
             if (info == null || Look.low) item {
@@ -1515,15 +1529,23 @@ private fun DetailPage(p: Page, openDrawer: () -> Unit) {
                 if (tvBig) DisposableEffect(bd) { TvNav.backdrop = bd; onDispose { if (TvNav.backdrop == bd) TvNav.backdrop = "" } }
                 Box(Modifier.fillMaxWidth()) {
                     // (the picture from its top: the top of it is never cut off)
-                    Box(Modifier.fillMaxWidth().height(if (tvBig) tvPicH else (if (big) 250.dp else 220.dp) + lift).background(if (tvBig) Color.Transparent else ECard)) {
+                    Box(Modifier.fillMaxWidth().height(if (tvBig) tvPicH else if (onPic) 470.dp else (if (big) 250.dp else 220.dp) + lift).background(if (tvBig) Color.Transparent else ECard)) {
                         if (bd.isNotEmpty() && Look.posters && !tvBig) {
                             AsyncImage(picUrl(bd, 1920), null, Img.loader, Modifier.fillMaxSize(), contentScale = ContentScale.Crop, alignment = Alignment.TopCenter)
                             // The bottom of the picture fades gradually to the page's black so the names on it stay readable.
                             Box(Modifier.fillMaxSize().background(Brush.verticalGradient(
                                 0f to Color(0x000B0D11), 0.35f to Color(0x660B0D11), 0.65f to Color(0xD90B0D11), 1f to EBg)))
                         }
+                        // (a phone: Back, Search and Play on right on the picture, under the phone's own status bar)
+                        if (onPic) Row(Modifier.fillMaxWidth().statusBarsPadding().padding(horizontal = 12.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                            if (W.stack.size > 1) PicButton(Ic.Back, "Back") { W.back() }
+                            Spacer(Modifier.weight(1f))
+                            PicButton(Ic.Search, "Search") { if (W.stack.last().kind != "search") W.go(Page("search")) }
+                            Spacer(Modifier.width(10.dp))
+                            PicButton(Ic.Cast, "Play on: " + (Engine.devices.firstOrNull { it.id == Engine.dev }?.name ?: "choose")) { castOpen = true }
+                        }
                     }
-                    Row((if (tvBig) Modifier.align(Alignment.BottomStart).fillMaxWidth().padding(start = 16.dp, end = 16.dp, bottom = 2.dp)
+                    Row((if (tvBig || onPic) Modifier.align(Alignment.BottomStart).fillMaxWidth().padding(start = 16.dp, end = 16.dp, bottom = 2.dp)
                         else Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = (if (big) 130.dp else 80.dp) + lift)), verticalAlignment = Alignment.Bottom) {
                         if (!big) {
                             val pic = if (ep) info.thumb.ifEmpty { info.poster } else info.poster.ifEmpty { info.thumb }
@@ -1531,13 +1553,19 @@ private fun DetailPage(p: Page, openDrawer: () -> Unit) {
                         }
                         Column(Modifier.weight(1f).padding(start = if (big) 0.dp else 14.dp)) {
                             // The show, the season and episode, and the name are one heading for screen readers.
+                            // (its logo - the film's or show's own lettering - in place of the name, when it has one)
+                            var logoFailed by remember(info.logo) { mutableStateOf(info.logo.isEmpty() || !big || Look.low) }
+                            val logoName = if (ep) info.seriesName else info.name
                             Column(Modifier.semantics(mergeDescendants = true) { heading() }) {
+                                if (!logoFailed) AsyncImage(picUrl(info.logo, 600), logoName, Img.loader,
+                                    Modifier.heightIn(max = if (Engine.isTv) 130.dp else 96.dp).widthIn(max = if (Engine.isTv) 460.dp else 300.dp).padding(bottom = 6.dp),
+                                    contentScale = ContentScale.Fit, alignment = Alignment.CenterStart, onError = { logoFailed = true })
                                 if (ep && info.seriesName.isNotEmpty()) {
-                                    Text(info.seriesName, color = EFg, fontSize = 20.sp, fontWeight = FontWeight.ExtraBold, lineHeight = 23.sp)
+                                    if (logoFailed) Text(info.seriesName, color = EFg, fontSize = 20.sp, fontWeight = FontWeight.ExtraBold, lineHeight = 23.sp)
                                     if (info.se >= 0 && info.ep >= 0) Text("Season ${info.se}, episode ${info.ep}",
                                         color = EFg, fontSize = 20.sp, fontWeight = FontWeight.ExtraBold, lineHeight = 23.sp, modifier = Modifier.padding(bottom = 2.dp))
                                 }
-                                Text(info.name, color = EFg, fontSize = 26.sp, fontWeight = FontWeight.ExtraBold, lineHeight = 28.sp)
+                                if (ep || logoFailed) Text(info.name, color = EFg, fontSize = 26.sp, fontWeight = FontWeight.ExtraBold, lineHeight = 28.sp)
                             }
                             val meta = listOf(if (info.type == "Series") info.years else info.year,
                                 if (info.type == "Series") j.i("season_count").let { n -> if (n > 0) "$n season" + (if (n == 1) "" else "s") else "" } else info.length,

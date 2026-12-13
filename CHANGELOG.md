@@ -2,6 +2,10 @@
 
 Each version below is a release on GitHub (Releases, "v1.8.0" and so on). The newest is also "AD Player (latest)".
 
+## 1.43.0 - 2026-12-13
+- A show's, movie's or episode's page: its picture runs to the top of the screen, with Back, Search and Play on sitting right on it (no bar); they scroll away with the page.
+- The film's or show's own logo (its title lettering) in place of its name, when it has one - on the phone and the TV.
+
 ## 1.42.0 - 2026-12-13
 Playing together:
 - **Only the one who started it controls it** (on any of their devices): Play, Pause, skips, the next episode, the speed and Stop for everyone. They can let someone else too, from "Who can control it" under the people - this time, or always. Settings, Playback: "Who can control playing together" keeps the people always let. For anyone else, Pause pauses just them and Play catches them up; Stop leaves. If the one who started it leaves, the one who has been in it longest controls it.
