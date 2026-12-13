@@ -197,7 +197,6 @@ fun PlayerScreen(act: MainActivity) {
             add("quality" to "Video quality: " + Engine.qualityLabel())
             if (Engine.tg != null && !Engine.isTv) add("delay" to "Headphone delay: " + (Engine.delays.firstOrNull { it.first == Engine.headphoneDelay }?.second ?: Engine.headphoneDelay))
             if (Engine.tg != null && !Engine.isTv) Engine.tgTv()?.let {
-                add("lineup" to (if (Engine.lineUpBusy) "Listening…" else "Line up with the TV (" + it.first + ")"))
                 add("ptime" to "This phone's timing with " + it.first + ": " + Engine.phoneOffLabel(Engine.phoneOff(it.first)))
             }
             if (Engine.isTv) add("tvdelay" to "Sound delay (playing together): " + Engine.tvDelayLabel())
@@ -207,7 +206,6 @@ fun PlayerScreen(act: MainActivity) {
             when (it) {
                 "quality" -> dialog = "quality"
                 "delay" -> dialog = "delay"
-                "lineup" -> Engine.lineUp(ctxAct)
                 "ptime" -> dialog = "ptime"
                 "tvdelay" -> dialog = "tvdelay"
                 "stop" -> Engine.stopPressed { W.player = false }
@@ -217,11 +215,6 @@ fun PlayerScreen(act: MainActivity) {
         "quality" -> ChoiceDialog("Video quality", Engine.qualities, Engine.quality, { Engine.chooseQuality(it) }, { dialog = "" })
         "delay" -> ChoiceDialog("Headphone delay (playing together)", Engine.delays, Engine.headphoneDelay, { Engine.chooseDelay(it) }, { dialog = "" })
         else -> {}
-    }
-    Engine.lineUpAsk?.let { a ->
-        ChoiceDialog(String.format(java.util.Locale.US, "This phone sounded %.2f seconds %s %s", kotlin.math.abs(a.behind), if (a.behind > 0) "behind" else "ahead of", a.tv),
-            listOf("use" to "Move it: " + Engine.phoneOffLabel(a.secs), "keep" to "Keep it: " + Engine.phoneOffLabel(a.cur)), "",
-            { Engine.lineUpAnswer(it == "use") }, { if (Engine.lineUpAsk === a) Engine.lineUpAnswer(false) })
     }
     when (dialog) {
         "ptime" -> Engine.tgTv()?.let { tv ->

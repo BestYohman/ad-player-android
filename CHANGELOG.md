@@ -2,6 +2,10 @@
 
 Each version below is a release on GitHub (Releases, "v1.8.0" and so on). The newest is also "AD Player (latest)".
 
+## 1.44.0 - 2026-12-13
+- Fixed: a TV set up with the PC's home address got Emby's converted copy instead of the film's own file - so its sound could be a second or two behind where it said it was, and a phone playing together with it was that much early. The PC now decides "at home" by where the request comes from, so the TV plays the file itself.
+- Playing together: "Line up with the TV" (listening with the phone's microphone) is gone. "This phone's timing with the TV" (by hand) and the TV's sound delay stay.
+
 ## 1.43.0 - 2026-12-13
 - A show's, movie's or episode's page: its picture runs to the top of the screen, with Back, Search and Play on sitting right on it (no bar); they scroll away with the page.
 - The film's or show's own logo (its title lettering) in place of its name, when it has one - on the phone and the TV.

@@ -956,7 +956,9 @@ object Engine {
         if (isTv) f["ch"] = "6"                 // a TV: the sound track in 5.1 (passed on to the soundbar, or played here)
         // the film's own file when this phone or TV can play it: Auto at home, or Original anywhere (the PC decides
         // from what's in the file)
-        if ((quality == "orig" || (quality == "auto" && Api.atHome)) && id !in directOff) f.putAll(DirectCaps.form)
+        // (the PC decides whether it's at home - by where the request comes from; a TV set up with the PC's home
+        //  address itself counts as at home too)
+        if ((quality == "orig" || quality == "auto") && id !in directOff) f.putAll(DirectCaps.form)
         return Api.post("/api/play/video/prepare", f)
     }
 
