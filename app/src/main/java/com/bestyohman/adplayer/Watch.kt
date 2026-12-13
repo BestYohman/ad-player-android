@@ -438,7 +438,7 @@ private fun PageContent(p: Page, openDrawer: () -> Unit) {
 /** The bar at the top, as on the web page: a floating glass bar with the logo, "AD Player", Search and Play on (Back
  *  in front when a page was opened from another). A page's name is its big heading under the bar. */
 @Composable
-private fun TopBar(title: String?, openDrawer: () -> Unit, solid: Boolean = true, heading: Boolean = true, floating: Boolean = false) {
+private fun TopBar(title: String?, openDrawer: () -> Unit, solid: Boolean = true, heading: Boolean = true, floating: Boolean = false, name: Boolean = true) {
     var castOpen by remember { mutableStateOf(false) }
     Column(Modifier.fillMaxWidth()) {
         // floating (Home, a show's page): the bar stays a glass bar over the page as it scrolls, as on the web page - no
@@ -457,8 +457,10 @@ private fun TopBar(title: String?, openDrawer: () -> Unit, solid: Boolean = true
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 if (W.stack.size > 1) { GlassButton(Ic.Back, "Back") { W.back() }; Spacer(Modifier.width(8.dp)) }
-                LogoMark()
-                if (Look.low && W.stack.size > 1) Spacer(Modifier.weight(1f))     // no room for the name beside Back at these sizes
+                if (!name) Spacer(Modifier.weight(1f))                            // (a title's page: just its buttons)
+                else LogoMark()
+                if (!name) {}
+                else if (Look.low && W.stack.size > 1) Spacer(Modifier.weight(1f))     // no room for the name beside Back at these sizes
                 else Text("AD Player", color = EFg, fontWeight = FontWeight.ExtraBold, fontSize = 19.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.weight(1f).padding(start = 10.dp).semantics { heading() })
                 if (Look.low && !wideScreen()) {
@@ -1459,9 +1461,10 @@ private fun DetailPage(p: Page, openDrawer: () -> Unit) {
     }
     val season = seasons?.getOrNull(seasonI)
     val (eps, eerr) = rememberData(season?.let { "/api/play/list?kind=episodes&parent=${enc(it.id)}" })
-    // full vision on a phone: the bar floats over the big picture and the page scrolls under it (as on the web page)
+    // full vision on a phone: the bar is at the top of the page and scrolls away with it (scroll back up for it); the
+    // picture starts under it, never covered
     val float = !Look.low && !Engine.isTv
-    val lift = if (float) 40.dp else 0.dp
+    val lift = 0.dp
     Column(Modifier.fillMaxSize()) {
         if (!float) TopBar(null, openDrawer, heading = false)
         Box(Modifier.fillMaxSize()) {
@@ -1472,7 +1475,7 @@ private fun DetailPage(p: Page, openDrawer: () -> Unit) {
         androidx.compose.runtime.CompositionLocalProvider(androidx.compose.foundation.gestures.LocalBringIntoViewSpec provides
             (if (Engine.isTv) TvCalmScroll else androidx.compose.foundation.gestures.LocalBringIntoViewSpec.current)) {
         LazyColumn(Modifier.fillMaxSize().tvScrollEnds(ls), state = ls, contentPadding = PaddingValues(bottom = 190.dp)) {
-            if (float && info == null) item { Spacer(Modifier.windowInsetsTopHeight(WindowInsets.statusBars).height(84.dp)) }
+            if (float) item { TopBar(null, openDrawer, heading = false, name = false) }
             val ep = p.extra == "Episode" || info?.type == "Episode"
             val head = if (info == null) p.title else if (ep && info.seriesName.isNotEmpty()) "${info.seriesName}, ${info.epTitle()}" else info.name
             // Full vision puts the names on the picture below, so the title line at the top is only for low vision (and while loading).
@@ -1646,10 +1649,6 @@ private fun DetailPage(p: Page, openDrawer: () -> Unit) {
                 }
             }
         }
-        }
-        if (float) {
-            val scrolled by remember { derivedStateOf { ls.firstVisibleItemIndex > 0 || ls.firstVisibleItemScrollOffset > 120 } }
-            TopBar(null, openDrawer, solid = scrolled, heading = false, floating = true)
         }
         }
     }

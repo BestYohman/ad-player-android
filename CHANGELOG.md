@@ -2,6 +2,9 @@
 
 Each version below is a release on GitHub (Releases, "v1.8.0" and so on). The newest is also "AD Player (latest)".
 
+## 1.41.0 - 2026-12-13
+- Phone: a show's, movie's or episode's page has its bar at the top of the page, above the picture - it no longer covers the picture, and it scrolls away with the page (scroll back up to reach it). It has just Back, Search and Play on - no "AD Player".
+
 ## 1.40.0 - 2026-12-13
 TV:
 - Back while a video plays stops it (it used to hide the buttons first).
