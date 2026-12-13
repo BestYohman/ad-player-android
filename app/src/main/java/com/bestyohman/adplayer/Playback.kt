@@ -109,16 +109,8 @@ object PlayerHolder {
             // played is kept only briefly - it counts against the same memory, and with a big file a long stretch of it
             // left nothing for what's coming (the player stalled). Going back further reads it again: at home from
             // the file itself that's quick.
-            .setLoadControl(
-                KeepLoading(
-                    DefaultLoadControl.Builder()
-                        .setBackBuffer(15_000, true)
-                        .setBufferDurationsMs(30_000, 600_000, 2_000, 5_000)
-                        .setTargetBufferBytes((Runtime.getRuntime().maxMemory() * 0.4).toLong().coerceIn(48L shl 20, 200L shl 20).toInt())
-                        .setPrioritizeTimeOverSizeThresholds(false)
-                        .build()
-                )
-            )
+            // (30 s ahead at least, up to 10 minutes; 15 s kept behind; never stops with under 4 s ready)
+            .setLoadControl(KeepLoading((Runtime.getRuntime().maxMemory() * 0.4).toLong().coerceIn(48L shl 20, 200L shl 20).toInt()))
             .setWakeMode(C.WAKE_MODE_NETWORK)
             .build()
         exo.addListener(Engine.playerListener)
@@ -130,9 +122,12 @@ object PlayerHolder {
 /** The player's loading rule, with one change: it never stops loading with less than 4 seconds ready to play (with
  *  the memory limit reached by what already played, it would otherwise wait for good). */
 @OptIn(UnstableApi::class)
-class KeepLoading(private val d: androidx.media3.exoplayer.LoadControl) : androidx.media3.exoplayer.LoadControl by d {
+class KeepLoading(targetBytes: Int) : DefaultLoadControl(
+    androidx.media3.exoplayer.upstream.DefaultAllocator(true, androidx.media3.common.C.DEFAULT_BUFFER_SEGMENT_SIZE),
+    30_000, 600_000, 2_000, 5_000, targetBytes, false, 15_000, true
+) {
     override fun shouldContinueLoading(parameters: androidx.media3.exoplayer.LoadControl.Parameters): Boolean =
-        d.shouldContinueLoading(parameters) || parameters.bufferedDurationUs < 4_000_000
+        super.shouldContinueLoading(parameters) || parameters.bufferedDurationUs < 4_000_000
 }
 
 /** What this phone or TV can play from a film's own file: its video decoders, the tallest picture, 10-bit HEVC, HDR. */
