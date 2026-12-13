@@ -352,8 +352,10 @@ fun WatchApp(act: MainActivity) {
                     // Every page starts below it: when the menu comes down, the page moves down with it (it never covers
                     // the top of a picture).
                     val page = W.stack.last()
-                    // (a title's page - the one Play is on - keeps the menu showing)
-                    val shown by androidx.compose.animation.core.animateFloatAsState(if (TvNav.navIn || page.kind == "item") 1f else 0f, label = "menu")
+                    // (a title's page - the one Play is on - keeps the menu showing; leaving it, the menu is gone at once,
+                    // not sliding away - while it was still on the screen the remote landed on it instead of the new page)
+                    val slide by androidx.compose.animation.core.animateFloatAsState(if (TvNav.navIn) 1f else 0f, label = "menu")
+                    val shown = if (page.kind == "item") 1f else slide
                     var navH by remember { mutableIntStateOf(0) }
                     Box(Modifier.zIndex(1f).onFocusChanged { TvNav.navIn = it.hasFocus }.clipToBounds().layout { m, c ->
                         val pl = m.measure(c.copy(minHeight = 0, maxHeight = androidx.compose.ui.unit.Constraints.Infinity))
