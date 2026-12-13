@@ -72,13 +72,19 @@ keys() { local k=$1 n=$2; for _ in $(seq "$n"); do adb shell input keyevent "$k"
 : > shots/focus_report.txt
 
 shot tv_02_home 2
+dump; HERO_Y=$(python3 - <<'PY'
+import re, xml.etree.ElementTree as ET
+for n in ET.parse("shots/ui.xml").iter("node"):
+    if (n.get("content-desc") or "").startswith("Resume"):
+        print(re.findall(r"\d+", n.get("bounds"))[1]); break
+PY
+)
 # (the tap above leaves the emulator in touch mode, where nothing has the outline until the first key)
 keys 20 1
 # (the remote starts on the menu; the first key can just end touch mode)
 [[ "$(focused)" == Home* ]] && keys 20 1
 shot tv_03_home_focus 2
 expect "down goes into the page" "$(focused)" "Resume*"
-expect "the menu stays at the top while the page hasn't moved" "$(onscreen 'Home, selected')" "yes"
 keys 20 2
 shot tv_04_rows 2
 expect "the menu goes up with the page as it moves down" "$(onscreen 'Home, selected')" "no"
@@ -89,6 +95,14 @@ shot tv_20_home_bottom 2
 expect "down reaches the last row" "$(onscreen 'Audiobooks in progress')" "yes"
 keys 19 25
 shot tv_21_home_top 3
+dump
+expect "the page is right back at its top" "$(python3 - <<'PY'
+import re, xml.etree.ElementTree as ET
+for n in ET.parse("shots/ui.xml").iter("node"):
+    if (n.get("content-desc") or "").startswith("Resume"):
+        print(re.findall(r"\d+", n.get("bounds"))[1]); break
+PY
+)" "$HERO_Y"
 expect "up at the top reaches the menu" "$(focused)" "@(Home*|Shows*|Movies*|Books*|Search*|Settings*)"
 expect "the top of the page shows again" "$(onscreen 'CONTINUE WATCHING')" "yes"
 # open a card and come back to it (down: the big picture's Resume, then the first row)
@@ -106,6 +120,7 @@ open "kind=item&id=m_magic&extra=Movie&title=Moonlit%20Magic%202"
 sleep 5
 shot tv_05_movie 1
 expect "the movie page starts on Play" "$(focused)" "@(Play*|Resume*)"
+expect "the menu shows at the top while the page hasn't moved" "$(onscreen 'Home, selected')" "yes"
 keys 20 12
 shot tv_23_movie_bottom 2
 expect "the menu has gone up with the movie's page" "$(onscreen 'Home, selected')" "no"

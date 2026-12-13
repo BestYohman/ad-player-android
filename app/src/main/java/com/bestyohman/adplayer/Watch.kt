@@ -221,9 +221,14 @@ object W {
     }
     fun list(p: Page): LazyListState = lists.getOrPut(p) { LazyListState() }
     /** The open page back at its top (a TV: the remote went up to the menu). */
-    fun scrollTop() {
+    fun scrollTop(snap: Boolean = false) {
         val p = stack.lastOrNull() ?: return
         Engine.scope.launch {
+            if (snap) {
+                lists[p]?.let { l -> if (l.firstVisibleItemIndex != 0 || l.firstVisibleItemScrollOffset != 0) runCatching { l.scrollToItem(0) } }
+                grids[p]?.let { g -> if (g.firstVisibleItemIndex != 0 || g.firstVisibleItemScrollOffset != 0) runCatching { g.scrollToItem(0) } }
+                return@launch
+            }
             runCatching { lists[p]?.animateScrollToItem(0) }; runCatching { grids[p]?.animateScrollToItem(0) }
             if (p.kind == "books") grids.filterKeys { it.kind == "books" }.values.forEach { g -> runCatching { g.animateScrollToItem(0) } }
         }
@@ -386,7 +391,10 @@ fun WatchApp(act: MainActivity) {
                 val behind = page.kind == "home" && !Look.low
                 Box(Modifier.fillMaxSize().nestedScroll(conn)) {
                     // on the menu for a moment: the page goes back to its top (what's at the top of it shows)
-                    LaunchedEffect(TvNav.navIn) { if (TvNav.navIn) { delay(350); if (TvNav.navIn) W.scrollTop() } }
+                    // (and once more a moment later, right to the top, in case a scroll still under way left it short)
+                    LaunchedEffect(TvNav.navIn) {
+                        if (TvNav.navIn) { delay(350); if (TvNav.navIn) W.scrollTop(); delay(900); if (TvNav.navIn) W.scrollTop(snap = true) }
+                    }
                     // a page that opens (not from the menu): the remote goes into it - to the card it was on before, or else
                     // its first button or card (tried for a moment, as the page's things arrive from the PC)
                     LaunchedEffect(page) {
