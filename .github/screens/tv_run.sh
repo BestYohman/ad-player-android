@@ -138,6 +138,12 @@ expect "Back stops the video (back on the page)" "$(focused)" "@(Play*|Resume*)"
 open "kind=item&id=e1&extra=Episode&title=The%20Race%20Begins"
 sleep 5
 shot tv_27_episode 1
+expect "an episode's page starts on Play" "$(focused)" "@(Play*|Resume*)"
+# Back from a title's page (the menu showing there) goes back to the page before, on what the remote was on
+keys 4 1; sleep 2
+expect "Back from a title's page returns to the page before" "$(focused)" "@(Play*|Resume*)"
+keys 4 1; sleep 2
+expect "Back again returns to the home page (not the menu)" "$(focused)" "@(Casa Verde*|Resume*|Moonlit*|Precinct*|The *)"
 # Movies: the title and chips scroll away; Sort and filter can be reached
 open "kind=movies"
 sleep 5
