@@ -18,6 +18,8 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: "8.11.1"
+      - name: A throwaway signing key (only for the emulator - nothing is published)
+        run: keytool -genkeypair -keystore app/adplayer.keystore -storepass adplayer -keypass adplayer -alias adplayer -keyalg RSA -keysize 2048 -validity 30 -dname "CN=smoke test"
       - name: Build (release, R8)
         run: gradle :app:assembleRelease --no-daemon --console=plain
       - name: Let the emulator use KVM
