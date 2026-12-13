@@ -70,7 +70,8 @@ adb logcat -d > shots/logcat.txt
 if grep -A3 "FATAL EXCEPTION" shots/logcat.txt | grep -q "Process: $P"; then echo "THE APP CRASHED:"; grep -A20 "FATAL EXCEPTION" shots/logcat.txt | head -40; FAIL=1; fi
 for p in $(echo $PIDS | tr ' ' '\n' | sort -u); do
   awk -v p="$p" '$3 == p' shots/logcat.txt > "shots/app_$p.txt"
-  if grep -E "ClassNotFoundException|NoClassDefFoundError|NoSuchMethodError|NoSuchFieldError|AbstractMethodError" "shots/app_$p.txt" | grep -v "^\s*$" | head -20; then FAIL=1; fi
+  B='ClassNotFoundException|NoClassDefFoundError|NoSuchMethodError|NoSuchFieldError|AbstractMethodError'
+  if grep -qE "$B" "shots/app_$p.txt"; then echo "MISSING CODE:"; grep -E "$B" "shots/app_$p.txt" | head -20; FAIL=1; fi
   grep -E " [EW] " "shots/app_$p.txt" | grep -iE "exception|error" | head -20
 done
 [ "$FAIL" = 0 ] && echo "SMOKE TEST PASSED" || { echo "SMOKE TEST FAILED"; exit 1; }
