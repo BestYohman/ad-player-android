@@ -117,7 +117,7 @@ keys 22 2
 shot tv_26_movie_along 0
 Y2=$(focused | sed -E 's/.*\|\[[0-9]+,([0-9]+)\].*/\1/')
 expect "moving along the buttons doesn't move the page" "$Y2" "$Y1"
-# the player: Back hides the buttons, Back again stops it
+# the player: it starts on the time bar; Back stops it
 keys 21 6
 expect "left along the buttons reaches Play" "$(focused)" "@(Play *|Resume*)"
 keys 23 1
@@ -126,17 +126,14 @@ shot tv_06a_player_hidden 1
 key 19
 shot tv_06_player_controls 0
 expect "up shows the player's buttons" "$(onscreen 'Stats for nerds')" "yes"
+expect "the remote starts on the time bar" "$(focused)" "Position*"
 # (from the same look at the screen - another one takes too long: the buttons hide by themselves after a few seconds)
 expect "Play / Pause is in the row at the bottom" "$(seen 'Pause')" "yes"
 expect "no skip buttons on a TV" "$(seen 'Forward 30 seconds')" "no"
 expect "no Play on in the player on a TV" "$(seen 'Play on')" "no"
-adb shell input keyevent 4; sleep 1      # (quickly: the buttons hide by themselves after a few seconds)
-expect "Back first hides the player's buttons" "$(onscreen 'Stats for nerds')" "no"
-shot tv_06b_back_hides 0
-expect "the video is still playing after the first Back" "$(onscreen 'Resume')" "no"
-keys 4 1; sleep 2
+adb shell input keyevent 4; sleep 3      # Back stops the video (buttons showing or not)
 shot tv_08_after 2
-expect "Back again stops the video (back on the page)" "$(focused)" "@(Play*|Resume*)"
+expect "Back stops the video (back on the page)" "$(focused)" "@(Play*|Resume*)"
 # an episode's page: the show's big picture
 open "kind=item&id=e1&extra=Episode&title=The%20Race%20Begins"
 sleep 5
