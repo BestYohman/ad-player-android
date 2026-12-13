@@ -2,6 +2,13 @@
 
 Each version below is a release on GitHub (Releases, "v1.8.0" and so on). The newest is also "AD Player (latest)".
 
+## 1.37.0 - 2026-12-12
+- Fixed: Audio and subtitles opened twice while a video played (two boxes on top of each other, on a TV and in the sighted layout).
+- Audio and subtitles opens at once: a title's sound tracks and subtitles are fetched when its video starts.
+- Menus open quicker the first time: Android can now compile the app's screens ahead of time.
+- TV: the highlight's outline no longer cuts into menu choices or card titles (they're kept in from the edges); the player's Settings menu lists its actions without empty round markers.
+- TV: sharper pictures on the cards (with the PC's 2.69.1, which fixes blurry pictures in every app).
+
 ## 1.36.0 - 2026-12-11
 - **Video quality: many more choices**, by picture size and bitrate - 4K (200 down to 40 Mbps), 1080p (60 down to 4 Mbps), 720p, 480p, 360p, 240p and 144p (it was 8 Mbps down to 1). Chosen in Settings, Playback, or while playing; kept on this phone or TV.
 - **Original**: the file as it is, when this phone or TV can play it; otherwise made at the file's own size and bitrate.

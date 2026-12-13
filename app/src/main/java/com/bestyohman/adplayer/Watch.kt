@@ -326,7 +326,7 @@ fun WatchApp(act: MainActivity) {
             ) {
                 androidx.compose.runtime.CompositionLocalProvider(androidx.compose.foundation.LocalIndication provides
                     (if (Engine.isTv) TvFocusIndication else androidx.compose.foundation.LocalIndication.current)) {
-                    PlayerScreen(act); if (W.trk.isNotEmpty()) TrackSheet(W.trk) { W.trk = "" }
+                    PlayerScreen(act)          // (it has its own Audio and subtitles box - not a second one here)
                 }
             }
             return@CompositionLocalProvider
@@ -700,7 +700,7 @@ private fun TrkRadio(label: String, on: Boolean, onPick: () -> Unit) {
         Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(if (on) (if (Look.low) EBtn2 else Color(0x242DD4BF)) else Color.Transparent)
             .then(if (on && Look.low) Modifier.border(Look.line, EGreen, RoundedCornerShape(12.dp)) else Modifier)
             .clickable(onClick = onPick).semantics(mergeDescendants = true) { role = Role.RadioButton; selected = on }
-            .padding(horizontal = 12.dp, vertical = 12.dp),
+            .padding(horizontal = if (Engine.isTv) 18.dp else 12.dp, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         Box(Modifier.size(22.dp).clip(CircleShape).border(2.dp, if (on) EGreen else ESub, CircleShape), contentAlignment = Alignment.Center) {
@@ -824,11 +824,15 @@ fun PosterCard(item: Item, width: Dp, wide: Boolean = false, square: Boolean = f
             wide -> item.thumb.ifEmpty { item.backdrop.ifEmpty { item.poster } }
             else -> item.poster.ifEmpty { item.thumb }
         }
-        Poster(item, src, if (wide) 800 else 320, Modifier.fillMaxWidth().aspectRatio(if (wide) 16f / 9f else if (square) 1f else 2f / 3f), title)
+        // (a TV: a bigger picture for its big screen; the words kept in from the edges, clear of the highlight's outline)
+        val tv = Engine.isTv
+        Poster(item, src, if (wide) (if (tv) 1280 else 800) else (if (tv) 480 else 320), Modifier.fillMaxWidth().aspectRatio(if (wide) 16f / 9f else if (square) 1f else 2f / 3f), title)
+        val side = if (tv) 12.dp else 0.dp
         Text(title, color = EFg, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, maxLines = if (Look.low) 4 else 1, overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.fillMaxWidth().padding(top = 8.dp))
+            modifier = Modifier.fillMaxWidth().padding(top = 8.dp, start = side, end = side))
         if (subtitle.isNotEmpty()) Text(subtitle, color = ESub, fontSize = 13.sp, maxLines = if (Look.low) 3 else 1, overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.fillMaxWidth())
+            modifier = Modifier.fillMaxWidth().padding(start = side, end = side))
+        if (tv) Spacer(Modifier.height(10.dp))
     }
 }
 

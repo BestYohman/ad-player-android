@@ -67,4 +67,6 @@ dependencies {
     implementation("androidx.mediarouter:mediarouter:1.7.0")
     implementation("io.coil-kt:coil-compose:2.7.0")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.10.1")
+    // (lets Android compile the screens' code ahead with the libraries' own profiles - menus open quickly the first time)
+    implementation("androidx.profileinstaller:profileinstaller:1.4.1")
 }

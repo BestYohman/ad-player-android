@@ -581,7 +581,15 @@ object Engine {
     fun trkSet(id: String, a: Int?, s: Int?) = Prefs.put("trk_$id", "${a ?: ""},${s ?: ""}")
 
     /** The tracks of what's playing: what the PC says it has, and what it plays with now. */
-    suspend fun tracksOf(id: String): JSONObject = Api.get("/api/play/tracks?id=${enc(id)}")
+    // (a title's sound tracks and subtitles, kept a while: fetched when its video starts, so Audio and subtitles opens at once)
+    private val trackCache = java.util.concurrent.ConcurrentHashMap<String, Pair<Long, JSONObject>>()
+    suspend fun tracksOf(id: String): JSONObject {
+        trackCache[id]?.let { (t, j) -> if (System.currentTimeMillis() - t < 10 * 60_000) return j }
+        val j = Api.get("/api/play/tracks?id=${enc(id)}")
+        if (j.err().isEmpty()) trackCache[id] = System.currentTimeMillis() to j
+        return j
+    }
+    fun prefetchTracks(id: String) = scope.launch { runCatching { tracksOf(id) } }
 
     /** Use the sound track / subtitles picked in the Audio and subtitles box (what plays on this phone starts again
      *  where it was; on a TV the PC switches them). */
@@ -805,6 +813,7 @@ object Engine {
             me.adIdx = if (d.has("ad_index") && !d.isNull("ad_index")) d.optInt("ad_index") else null
             val pos = tgPos ?: at ?: if (resume) d.d("resume_ticks") / 1e7 else 0.0
             playUrl(d.s("url"), me.title, "", pos, !me.tg, d.s("sub_vtt"))
+            prefetchTracks(id)
             if (!me.tg) say("Playing ${me.title}" + (if (pos > 5) " from ${fmtTime(pos)}" else "") + ".")
         }
     }

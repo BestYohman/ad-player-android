@@ -365,16 +365,21 @@ fun ChoiceDialog(title: String, options: List<Pair<String, String>>, selected: S
             val cur = remember { androidx.compose.ui.focus.FocusRequester() }
             // a TV: the remote starts on the current choice
             LaunchedEffect(Unit) { if (Engine.isTv) { kotlinx.coroutines.delay(150); runCatching { cur.requestFocus() } } }
+            // (nothing chosen: a list of things to do - no round markers; rows kept in from their edges, clear of a TV's
+            // highlight outline)
+            val menu = selected.isEmpty()
             Column(Modifier.verticalScroll(rememberScrollState())) {
-                options.forEach { (id, label) ->
+                options.forEachIndexed { i, (id, label) ->
                     Row(
-                        Modifier.fillMaxWidth().then(if (id == selected) Modifier.focusRequester(cur) else Modifier)
-                            .selectable(selected = id == selected, onClick = { onPick(id); onClose() }, role = Role.RadioButton)
-                            .padding(vertical = 10.dp),
+                        Modifier.fillMaxWidth().then(if (id == selected || (menu && i == 0)) Modifier.focusRequester(cur) else Modifier)
+                            .clip(RoundedCornerShape(12.dp))
+                            .then(if (menu) Modifier.clickable(role = Role.Button) { onPick(id); onClose() }
+                                  else Modifier.selectable(selected = id == selected, onClick = { onPick(id); onClose() }, role = Role.RadioButton))
+                            .padding(horizontal = if (Engine.isTv) 14.dp else 4.dp, vertical = if (menu) 14.dp else 10.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        RadioButton(selected = id == selected, onClick = null)
-                        Text(label, Modifier.padding(start = 10.dp))
+                        if (!menu) RadioButton(selected = id == selected, onClick = null)
+                        Text(label, Modifier.padding(start = if (menu) 0.dp else 10.dp))
                     }
                 }
             }
