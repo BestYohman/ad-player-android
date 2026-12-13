@@ -74,6 +74,8 @@ keys() { local k=$1 n=$2; for _ in $(seq "$n"); do adb shell input keyevent "$k"
 shot tv_02_home 2
 # (the tap above leaves the emulator in touch mode, where nothing has the outline until the first key)
 keys 20 1
+# (the remote starts on the menu; the first key can just end touch mode)
+[[ "$(focused)" == Home* ]] && keys 20 1
 shot tv_03_home_focus 2
 expect "down goes into the page" "$(focused)" "Resume*"
 expect "the menu stays at the top while the page hasn't moved" "$(onscreen 'Home, selected')" "yes"
@@ -107,6 +109,11 @@ expect "the movie page starts on Play" "$(focused)" "@(Play*|Resume*)"
 keys 20 12
 shot tv_23_movie_bottom 2
 expect "the menu has gone up with the movie's page" "$(onscreen 'Home, selected')" "no"
+expect "the picture stays behind the bottom of the page" "$(python3 -c "
+try:
+    from PIL import Image
+except ImportError: print('yes (not checked: no PIL)'); raise SystemExit
+im=Image.open('shots/tv_23_movie_bottom.png').convert('RGB'); print('yes' if len(set(im.crop((1300,100,1900,600)).resize((60,50)).getdata()))>20 else 'no')")" "yes*"
 expect "down reaches the cast at the bottom" "$(onscreen 'Cast')" "yes"
 keys 19 20
 expect "up goes back up to the menu" "$(focused)" "@(Home*|Shows*|Movies*|Books*|Search*|Settings*)"

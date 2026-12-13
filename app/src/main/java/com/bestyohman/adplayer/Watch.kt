@@ -1508,6 +1508,13 @@ private fun DetailPage(p: Page, openDrawer: () -> Unit) {
     // picture starts under it, never covered
     val float = !Look.low && !Engine.isTv
     val lift = 0.dp
+    // a TV: the picture is the whole screen's background (drawn behind the page and the menu), not faded - kept for the
+    // whole page (not only while its top is on the screen: it went away when scrolled far down)
+    if (Engine.isTv && !Look.low && Look.posters && info != null) {
+        val ep0 = p.extra == "Episode" || info.type == "Episode"
+        val bd0 = if (ep0) info.j.s("series_backdrop").ifEmpty { info.thumb } else info.backdrop.ifEmpty { info.j.s("series_backdrop") }
+        if (bd0.isNotEmpty()) DisposableEffect(bd0) { TvNav.backdrop = bd0; onDispose { if (TvNav.backdrop == bd0) TvNav.backdrop = "" } }
+    }
     Column(Modifier.fillMaxSize()) {
         if (!float) TopBar(null, openDrawer, heading = false)
         Box(Modifier.fillMaxSize()) {
@@ -1558,8 +1565,6 @@ private fun DetailPage(p: Page, openDrawer: () -> Unit) {
                     else if (ep) info.thumb.ifEmpty { j.s("series_backdrop") } else info.backdrop.ifEmpty { j.s("series_backdrop") }
                 val big = bd.isNotEmpty() && Look.posters          // the big picture only, no cover on the left
                 val tvBig = big && Engine.isTv
-                // a TV: the picture is the whole screen's background (drawn behind the page and the menu), not faded
-                if (tvBig) DisposableEffect(bd) { TvNav.backdrop = bd; onDispose { if (TvNav.backdrop == bd) TvNav.backdrop = "" } }
                 Box(Modifier.fillMaxWidth()) {
                     // (the picture from its top: the top of it is never cut off)
                     Box(Modifier.fillMaxWidth().height(if (tvBig) tvPicH else if (onPic) 470.dp else (if (big) 250.dp else 220.dp) + lift).background(if (tvBig) Color.Transparent else ECard)) {

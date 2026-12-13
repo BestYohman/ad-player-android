@@ -6,6 +6,7 @@ Each version below is a release on GitHub (Releases, "v1.8.0" and so on). The ne
 - TV: the menu at the top is part of the page on every screen - it stays at the top until the page moves down, then goes up and off the screen with it (the gap between it and the buttons under it kept), and comes back at the top of the page or when the remote goes up to it. The time goes with it.
 - TV: no dark band behind the menu on any screen; Home's big picture goes up behind it, as a title's picture does.
 - TV: the menu's words, icons and logo have a black edge around them, so they stand out on pictures; the page that's open is shown in green, with no patch behind it.
+- TV: fixed a title's picture going away when its page was scrolled far down - it now stays behind the whole page.
 
 ## 1.44.1 - 2026-12-13
 - Fixed: when someone joins what a TV is already playing (Join from "Your TV is playing ..."), a TV on Emby's copy now loads a copy made for playing together, so its sound isn't behind where it says it is.
