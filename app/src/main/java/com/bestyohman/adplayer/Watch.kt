@@ -353,7 +353,7 @@ fun WatchApp(act: MainActivity) {
                     // the top of a picture).
                     val page = W.stack.last()
                     // (a title's page - the one Play is on - keeps the menu showing)
-                    val shown by androidx.compose.animation.core.animateFloatAsState(if (TvNav.navIn || page.kind == "item") 1f else 0f, label = "menu")
+                    val shown by androidx.compose.animation.core.animateFloatAsState(if (TvNav.navIn) 1f else 0f, label = "menu")
                     var navH by remember { mutableIntStateOf(0) }
                     Box(Modifier.zIndex(1f).onFocusChanged { TvNav.navIn = it.hasFocus }.clipToBounds().layout { m, c ->
                         val pl = m.measure(c.copy(minHeight = 0, maxHeight = androidx.compose.ui.unit.Constraints.Infinity))
