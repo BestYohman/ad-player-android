@@ -1,0 +1,4 @@
+e: file://app/src/main/java/com/bestyohman/adplayer/Tv.kt:248:9 Unresolved reference 'Box'.
+e: file://app/src/main/java/com/bestyohman/adplayer/Tv.kt:248:76 @Composable invocations can only happen from the context of a @Composable function
+e: file://app/src/main/java/com/bestyohman/adplayer/Watch.kt:1509:28 Unresolved reference 'DisposableEffect'.
+e: file://app/src/main/java/com/bestyohman/adplayer/Watch.kt:1509:72 Unresolved reference 'onDispose'.
