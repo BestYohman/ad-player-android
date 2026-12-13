@@ -570,6 +570,47 @@ object Engine {
         var tok = ""; var hasNext = false; var runtime = 0.0; var mbps = 0.0
         var aidx: Int? = null; var sidx: Int = -1                  // the sound track and subtitles it plays with (-1 = no subtitles)
         var adIdx: Int? = null                                      // the AD track's (null: it has none)
+        var direct = false                                          // the film's own file (not made by Emby)
+    }
+
+    // ---------------------------------------------------------------- the film's own file (direct play)
+    /** Titles whose file didn't play here as it is (this time the app runs): Emby makes them instead. */
+    private val directOff = java.util.Collections.synchronizedSet(HashSet<String>())
+    /** The sound track to pick in the file once the player has read it: (its place among the file's sound tracks, how
+     *  many there are, its name) - and whether to show the PC's subtitles (null: nothing waiting). */
+    private var pendingPick: Triple<Int, Int, String>? = null
+    private var pendingSub = false
+
+    /** Picks the sound track (and the PC's subtitles, or none of the file's own) when the file's tracks are known. */
+    private fun applyPick(tracks: androidx.media3.common.Tracks) {
+        val p = pendingPick ?: return
+        val aud = tracks.groups.filter { it.type == androidx.media3.common.C.TRACK_TYPE_AUDIO }
+        if (aud.isEmpty()) return
+        pendingPick = null
+        val (n, count, label) = p
+        val g = (if (aud.size == count) aud.getOrNull(n) else null)
+            ?: aud.firstOrNull { label.isNotEmpty() && it.getTrackFormat(0).label == label }
+            ?: aud.getOrNull(n)
+        val b = exo.trackSelectionParameters.buildUpon()
+        if (g != null) b.setOverrideForType(androidx.media3.common.TrackSelectionOverride(g.mediaTrackGroup, 0))
+        // subtitles: only the ones the PC gives (word subtitles chosen in Audio and subtitles), never the file's own
+        val side = tracks.groups.firstOrNull { it.type == androidx.media3.common.C.TRACK_TYPE_TEXT && it.getTrackFormat(0).id?.contains("adplayer-sub") == true }
+        if (pendingSub && side != null) b.setTrackTypeDisabled(androidx.media3.common.C.TRACK_TYPE_TEXT, false)
+            .setOverrideForType(androidx.media3.common.TrackSelectionOverride(side.mediaTrackGroup, 0))
+        else b.setTrackTypeDisabled(androidx.media3.common.C.TRACK_TYPE_TEXT, true)
+        exo.trackSelectionParameters = b.build()
+    }
+
+    /** Plays what the PC answered: the file itself (picking its sound track) or Emby's stream. */
+    private fun playVideoAnswer(v: Vid, d: JSONObject, pos: Double, play: Boolean) {
+        val dir = d.optJSONObject("direct")
+        v.direct = dir != null
+        if (dir != null) {
+            playUrl(dir.s("url"), v.title, "", pos, play, d.s("sub_vtt"))
+            pendingPick = Triple(dir.optInt("audio_n", 0), dir.optInt("audio_count", 0), dir.s("audio_label"))
+            pendingSub = d.s("sub_vtt").isNotEmpty()
+            applyPick(exo.currentTracks)
+        } else playUrl(d.s("url"), v.title, "", pos, play, d.s("sub_vtt"))
     }
 
     // ---------------------------------------------------------------- sound track and subtitles (as on the web page)
@@ -672,9 +713,14 @@ object Engine {
 
     private fun playUrl(url: String, title: String, artist: String, startS: Double, play: Boolean, sub: String = "") {
         mediaReady = false
+        // (a sound track or subtitles picked in a file played before don't carry over)
+        pendingPick = null; pendingSub = false
+        exo.trackSelectionParameters = exo.trackSelectionParameters.buildUpon()
+            .clearOverridesOfType(androidx.media3.common.C.TRACK_TYPE_AUDIO).clearOverridesOfType(androidx.media3.common.C.TRACK_TYPE_TEXT)
+            .setTrackTypeDisabled(androidx.media3.common.C.TRACK_TYPE_TEXT, false).build()
         val b = MediaItem.Builder().setUri(Api.url(url))
         if (sub.isNotEmpty()) b.setSubtitleConfigurations(listOf(
-            MediaItem.SubtitleConfiguration.Builder(Uri.parse(Api.url(sub))).setMimeType(MimeTypes.TEXT_VTT)
+            MediaItem.SubtitleConfiguration.Builder(Uri.parse(Api.url(sub))).setMimeType(MimeTypes.TEXT_VTT).setId("adplayer-sub")
                 .setSelectionFlags(androidx.media3.common.C.SELECTION_FLAG_DEFAULT).setLanguage("und").build()))
             .setMediaMetadata(MediaMetadata.Builder().setTitle(title).setArtist(artist).build())
             .setLiveConfiguration(MediaItem.LiveConfiguration.Builder().setMinPlaybackSpeed(1f).setMaxPlaybackSpeed(1f).build())
@@ -812,7 +858,7 @@ object Engine {
             me.sidx = if (d.has("sidx") && !d.isNull("sidx")) d.optInt("sidx", -1) else -1
             me.adIdx = if (d.has("ad_index") && !d.isNull("ad_index")) d.optInt("ad_index") else null
             val pos = tgPos ?: at ?: if (resume) d.d("resume_ticks") / 1e7 else 0.0
-            playUrl(d.s("url"), me.title, "", pos, !me.tg, d.s("sub_vtt"))
+            playVideoAnswer(me, d, pos, !me.tg)
             prefetchTracks(id)
             if (!me.tg) say("Playing ${me.title}" + (if (pos > 5) " from ${fmtTime(pos)}" else "") + ".")
         }
@@ -908,6 +954,9 @@ object Engine {
         f["aidx"] = (trk.first ?: -5).toString()
         trk.second?.let { f["sidx"] = it.toString() }
         if (isTv) f["ch"] = "6"                 // a TV: the sound track in 5.1 (passed on to the soundbar, or played here)
+        // the film's own file when this phone or TV can play it: Auto at home, or Original anywhere (the PC decides
+        // from what's in the file)
+        if ((quality == "orig" || (quality == "auto" && Api.atHome)) && id !in directOff) f.putAll(DirectCaps.form)
         return Api.post("/api/play/video/prepare", f)
     }
 
@@ -937,12 +986,17 @@ object Engine {
             if (d.err().isNotEmpty()) { say(d.err()); return@launchSafe }
             v.tok = d.s("tok"); v.mbps = d.d("mbps")
             stallTimes.clear(); stallSince = 0L
-            playUrl(d.s("url"), v.title, "", pos, play, d.s("sub_vtt"))
+            playVideoAnswer(v, d, pos, play)
         }
     }
 
     private fun stepDown() {
         val v = vd ?: return
+        if (v.direct) {                                     // the file itself keeps getting stuck: Emby makes it instead
+            directOff.add(v.item)
+            say("The video keeps stopping - switching to a converted copy.")
+            reloadVideo(videoMbps()); return
+        }
         val cur = if (v.mbps > 0) v.mbps else 6.0
         val next = autoSteps.firstOrNull { it < cur - 0.01 } ?: return
         Prefs.put(autoKey(), next.toString())
@@ -975,6 +1029,12 @@ object Engine {
                 else "${b.title} didn't play as it is - playing the PC's stereo copy instead.")
             bookStartPhone(b.id, b.title, false, at, online = true)
             return
+        }
+        val vv = vd
+        if (mode == Mode.VIDEO && vv != null && vv.direct && error.errorCode in 3000..4999) {
+            directOff.add(vv.item)
+            say("This video's file doesn't play here as it is - playing a converted copy.")
+            reloadVideo(videoMbps()); return
         }
         val net = error.errorCode in 2000..2999 || error.errorCode == PlaybackException.ERROR_CODE_BEHIND_LIVE_WINDOW
         if (!net && recoverTries >= 2) {
@@ -1531,6 +1591,7 @@ object Engine {
             recover(error)
             tick++
         }
+        override fun onTracksChanged(tracks: androidx.media3.common.Tracks) { applyPick(tracks) }
         override fun onPositionDiscontinuity(oldPosition: Player.PositionInfo, newPosition: Player.PositionInfo, reason: Int) {
             if (reason == Player.DISCONTINUITY_REASON_SEEK) lastSeekAt = System.currentTimeMillis()
         }

@@ -105,19 +105,59 @@ object PlayerHolder {
             // doesn't load it again over the phone network
             // load well ahead (up to 10 minutes; video is held to about 64 MB), so a weak spot or a
             // switch between Wi-Fi and mobile data doesn't stop it
+            // How much is held: up to about 40% of the app's memory (a film's own file can be 60+ Mbps). What already
+            // played is kept only briefly - it counts against the same memory, and with a big file a long stretch of it
+            // left nothing for what's coming (the player stalled). Going back further reads it again: at home from
+            // the file itself that's quick.
             .setLoadControl(
-                DefaultLoadControl.Builder()
-                    .setBackBuffer(60_000, true)
-                    .setBufferDurationsMs(60_000, 600_000, 2_000, 5_000)
-                    .setTargetBufferBytes(64 * 1024 * 1024)
-                    .setPrioritizeTimeOverSizeThresholds(false)
-                    .build()
+                KeepLoading(
+                    DefaultLoadControl.Builder()
+                        .setBackBuffer(15_000, true)
+                        .setBufferDurationsMs(30_000, 600_000, 2_000, 5_000)
+                        .setTargetBufferBytes((Runtime.getRuntime().maxMemory() * 0.4).toLong().coerceIn(48L shl 20, 200L shl 20).toInt())
+                        .setPrioritizeTimeOverSizeThresholds(false)
+                        .build()
+                )
             )
             .setWakeMode(C.WAKE_MODE_NETWORK)
             .build()
         exo.addListener(Engine.playerListener)
         exo.addAnalyticsListener(NetStats)            // for Stats for nerds
         session = SessionPlayer(exo)
+    }
+}
+
+/** The player's loading rule, with one change: it never stops loading with less than 4 seconds ready to play (with
+ *  the memory limit reached by what already played, it would otherwise wait for good). */
+@OptIn(UnstableApi::class)
+class KeepLoading(private val d: androidx.media3.exoplayer.LoadControl) : androidx.media3.exoplayer.LoadControl by d {
+    override fun shouldContinueLoading(parameters: androidx.media3.exoplayer.LoadControl.Parameters): Boolean =
+        d.shouldContinueLoading(parameters) || parameters.bufferedDurationUs < 4_000_000
+}
+
+/** What this phone or TV can play from a film's own file: its video decoders, the tallest picture, 10-bit HEVC, HDR. */
+object DirectCaps {
+    val form: Map<String, String> by lazy {
+        val f = mutableMapOf("direct" to "1")
+        try {
+            val infos = android.media.MediaCodecList(android.media.MediaCodecList.REGULAR_CODECS).codecInfos.filter { !it.isEncoder }
+            fun has(mime: String) = infos.filter { i -> i.supportedTypes.any { it.equals(mime, true) } }
+            val names = linkedMapOf("h264" to "video/avc", "hevc" to "video/hevc", "av1" to "video/av01", "vp9" to "video/x-vnd.on2.vp9",
+                "mpeg2" to "video/mpeg2", "vc1" to "video/wvc1", "mpeg4" to "video/mp4v-es")
+            f["vc"] = names.filter { has(it.value).isNotEmpty() }.keys.joinToString(",")
+            var maxh = 1080
+            for (mime in listOf("video/avc", "video/hevc")) for (i in has(mime)) {
+                val h = try { i.getCapabilitiesForType(mime).videoCapabilities.supportedHeights.upper } catch (e: Exception) { 0 }
+                if (h > maxh) maxh = h
+            }
+            f["maxh"] = maxh.coerceAtMost(4320).toString()
+            val main10 = android.media.MediaCodecInfo.CodecProfileLevel.HEVCProfileMain10
+            if (has("video/hevc").any { i -> try { i.getCapabilitiesForType("video/hevc").profileLevels.any { it.profile == main10 } } catch (e: Exception) { false } }) f["hevc10"] = "1"
+            val dm = PlayerHolder.app.getSystemService(Context.DISPLAY_SERVICE) as android.hardware.display.DisplayManager
+            val hdr = dm.getDisplay(android.view.Display.DEFAULT_DISPLAY)?.hdrCapabilities?.supportedHdrTypes
+            if (hdr != null && hdr.isNotEmpty()) f["hdr"] = "1"
+        } catch (e: Exception) { f["vc"] = "h264" }
+        f
     }
 }
 

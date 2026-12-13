@@ -154,7 +154,9 @@ def route(path, q):
                                                     for n, (t, a, s) in enumerate([("Chapter 1", "0 seconds", 0), ("Chapter 2", "41 minutes", 2460), ("Chapter 3", "1 hour 30 minutes", 5400)])]}
         return {"items": BOOKS[:1] if k == "books_continue" else BOOKS}
     if path == "/api/play/video/prepare":
-        return {"url": "/media/test.mp4", "tok": "t", "title": "Moonlit Magic 2 (2026)", "has_next": False, "runtime_ticks": 78000000000, "mbps": 6}
+        # (the film's own file, as the PC answers at home: the app picks the sound track in it)
+        return {"url": "/media/test.mp4", "tok": "t", "title": "Moonlit Magic 2 (2026)", "has_next": False, "runtime_ticks": 78000000000, "mbps": 6,
+                "direct": {"url": "/media/test.mp4", "ext": "mp4", "audio_n": 0, "audio_count": 1, "audio_label": "", "audio_lang": "eng"}}
     if path in ("/api/play/save", "/api/play/video/stop", "/api/play/played", "/api/play/favorite"): return {"message": "OK"}
     return None
 

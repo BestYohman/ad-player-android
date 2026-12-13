@@ -2,6 +2,12 @@
 
 Each version below is a release on GitHub (Releases, "v1.8.0" and so on). The newest is also "AD Player (latest)".
 
+## 1.39.0 - 2026-12-13
+- **At home, videos play from the film's own file**, like Emby's and Moonfin's apps: nothing converted on the PC, the full picture and sound, and skipping back or ahead is near instant. The audio description track (or the one chosen in Audio and subtitles) is picked inside the file. With Auto at home, or Original anywhere.
+- Away from home, or a file this phone or TV can't play as it is (its picture, picture subtitles, interlaced TV recordings), Emby converts it as before. If a file doesn't play or keeps stopping, the app switches to a converted copy by itself.
+- Fixed: at high quality the video could stall - what already played filled the memory set aside, and nothing more was loaded. What already played is now kept for 15 seconds, and loading never stops with less than 4 seconds ready.
+- Needs the PC's 2.70.0.
+
 ## 1.38.0 - 2026-12-12
 - Faster: the app is now built with Android's code optimizer, so screens and menus draw quicker, most of all on a TV. Nothing else changes - if anything misbehaves after this update, 1.37.0 is the same app without it.
 
