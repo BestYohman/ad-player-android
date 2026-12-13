@@ -96,6 +96,8 @@ import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
@@ -190,8 +192,8 @@ object W {
     var refresh by mutableIntStateOf(0)                // bumped when something changed (watched, finished...)
     val cache = mutableStateMapOf<String, JSONObject>()
     val played = mutableStateMapOf<String, Boolean>()  // marked played / not played here (before the lists catch up)
-    private val lists = HashMap<Page, LazyListState>()
-    private val grids = HashMap<Page, LazyGridState>()
+    val lists = HashMap<Page, LazyListState>()
+    val grids = HashMap<Page, LazyGridState>()
     var toast by mutableStateOf("")
     var trk by mutableStateOf("")                      // the Audio and subtitles box is open for this video
     var toastSeq by mutableIntStateOf(0)
@@ -346,23 +348,43 @@ fun WatchApp(act: MainActivity) {
             }
             // a TV: the menu down the side, the page beside it (the remote's arrows move between them)
             androidx.compose.runtime.CompositionLocalProvider(androidx.compose.foundation.LocalIndication provides TvFocusIndication) {
-                Column(Modifier.fillMaxSize()) {
-                    // the menu slides away while the remote is on the page (it can't be used from there anyway); it's
-                    // still just above the page, so Up from the top of the page (or Back) reaches it and it comes back.
-                    // Every page starts below it: when the menu comes down, the page moves down with it (it never covers
-                    // the top of a picture).
-                    val page = W.stack.last()
-                    // (a title's page - the one Play is on - keeps the menu showing; leaving it, the menu is gone at once,
-                    // not sliding away - while it was still on the screen the remote landed on it instead of the new page)
-                    val slide by androidx.compose.animation.core.animateFloatAsState(if (TvNav.navIn) 1f else 0f, label = "menu")
-                    val shown = if (page.kind == "item") 1f else slide
-                    var navH by remember { mutableIntStateOf(0) }
-                    Box(Modifier.zIndex(1f).onFocusChanged { TvNav.navIn = it.hasFocus }.clipToBounds().layout { m, c ->
-                        val pl = m.measure(c.copy(minHeight = 0, maxHeight = androidx.compose.ui.unit.Constraints.Infinity))
-                        if (pl.height != navH) navH = pl.height
-                        val h = (pl.height * shown).roundToInt()
-                        layout(pl.width, h) { pl.place(0, h - pl.height) }
-                    }) { TvTopNav() }
+                // the menu is the top of the page: as the page moves down, the menu goes up and off the screen with it (the
+                // first part of a page moving - the menu and the page go up together, the gap between them kept), then the
+                // page scrolls on. Back at the page's top, or the remote up on the menu, it comes back. No dark band
+                // behind it: Home's big picture goes up behind it (as a title's picture does).
+                val page = W.stack.last()
+                var navH by remember { mutableIntStateOf(0) }
+                var gone by remember { mutableFloatStateOf(0f) }               // how much of the menu has gone up (px)
+                LaunchedEffect(page) { gone = 0f }
+                LaunchedEffect(TvNav.navIn) { if (TvNav.navIn && gone > 0f) androidx.compose.animation.core.animate(gone, 0f) { v, _ -> gone = v } }
+                // a page brought back to its top some other way (it jumps there): the menu comes back too
+                LaunchedEffect(page) {
+                    delay(800)                                                   // (the page's list made by then)
+                    androidx.compose.runtime.snapshotFlow {
+                        val l = W.lists[page]; val g = W.grids[page]
+                        (l == null || l.firstVisibleItemIndex == 0 && l.firstVisibleItemScrollOffset == 0) &&
+                            (g == null || g.firstVisibleItemIndex == 0 && g.firstVisibleItemScrollOffset == 0) && (l != null || g != null)
+                    }.collect { top -> if (top && gone > 0f && !TvNav.navIn) { delay(150); androidx.compose.animation.core.animate(gone, 0f) { v, _ -> gone = v } } }
+                }
+                val conn = remember {
+                    object : androidx.compose.ui.input.nestedscroll.NestedScrollConnection {
+                        override fun onPreScroll(available: androidx.compose.ui.geometry.Offset, source: androidx.compose.ui.input.nestedscroll.NestedScrollSource): androidx.compose.ui.geometry.Offset {
+                            if (available.y >= 0f || TvNav.navIn) return androidx.compose.ui.geometry.Offset.Zero
+                            val c = minOf(-available.y, navH - gone)
+                            if (c <= 0f) return androidx.compose.ui.geometry.Offset.Zero
+                            gone += c; return androidx.compose.ui.geometry.Offset(0f, -c)
+                        }
+                        override fun onPostScroll(consumed: androidx.compose.ui.geometry.Offset, available: androidx.compose.ui.geometry.Offset, source: androidx.compose.ui.input.nestedscroll.NestedScrollSource): androidx.compose.ui.geometry.Offset {
+                            if (available.y <= 0f) return androidx.compose.ui.geometry.Offset.Zero
+                            val c = minOf(available.y, gone)
+                            if (c <= 0f) return androidx.compose.ui.geometry.Offset.Zero
+                            gone -= c; return androidx.compose.ui.geometry.Offset(0f, c)
+                        }
+                    }
+                }
+                // Home's big picture starts at the very top, behind the menu; every other page starts below it
+                val behind = page.kind == "home" && !Look.low
+                Box(Modifier.fillMaxSize().nestedScroll(conn)) {
                     // on the menu for a moment: the page goes back to its top (what's at the top of it shows)
                     LaunchedEffect(TvNav.navIn) { if (TvNav.navIn) { delay(350); if (TvNav.navIn) W.scrollTop() } }
                     // a page that opens (not from the menu): the remote goes into it - to the card it was on before, or else
@@ -378,7 +400,12 @@ fun WatchApp(act: MainActivity) {
                             if (i >= wait) runCatching { TvNav.pageFr.requestFocus() }
                         }
                     }
-                    Box(Modifier.weight(1f).fillMaxWidth().focusRequester(TvNav.pageFr).onFocusChanged { TvNav.pageHas = it.hasFocus }.focusGroup()) {
+                    Box(Modifier.fillMaxSize().layout { m, c ->
+                        val y = (if (behind) 0 else navH) - gone.roundToInt()
+                        val h = (c.maxHeight - y).coerceAtLeast(0)
+                        val pl = m.measure(c.copy(minHeight = h, maxHeight = h))
+                        layout(c.maxWidth, c.maxHeight) { pl.place(0, y) }
+                    }.focusRequester(TvNav.pageFr).onFocusChanged { TvNav.pageHas = it.hasFocus }.focusGroup()) {
                         Box(Modifier.fillMaxSize()) {
                             androidx.compose.runtime.CompositionLocalProvider(LocalPage provides page) { key(page) { PageContent(page) {} } }
                         }
@@ -387,6 +414,12 @@ fun WatchApp(act: MainActivity) {
                             MiniPlayer()
                         }
                     }
+                    // the menu, over the top of the page (drawn after it, so it's on top)
+                    Box(Modifier.fillMaxWidth().onFocusChanged { TvNav.navIn = it.hasFocus }.layout { m, c ->
+                        val pl = m.measure(c.copy(minHeight = 0, maxHeight = androidx.compose.ui.unit.Constraints.Infinity))
+                        if (pl.height != navH) navH = pl.height
+                        layout(pl.width, pl.height) { pl.place(0, -gone.roundToInt()) }
+                    }) { TvTopNav() }
                 }
             }
         } else Surface(Modifier.fillMaxSize(), color = EBg) {

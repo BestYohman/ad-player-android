@@ -76,9 +76,10 @@ shot tv_02_home 2
 keys 20 1
 shot tv_03_home_focus 2
 expect "down goes into the page" "$(focused)" "Resume*"
-expect "the menu slides away in the page" "$(onscreen 'Home, selected')" "no"
+expect "the menu stays at the top while the page hasn't moved" "$(onscreen 'Home, selected')" "yes"
 keys 20 2
 shot tv_04_rows 2
+expect "the menu goes up with the page as it moves down" "$(onscreen 'Home, selected')" "no"
 CARD=$(focused | cut -d'|' -f1)
 expect "down reaches a card" "$CARD" "?*"
 keys 20 15
@@ -105,6 +106,7 @@ shot tv_05_movie 1
 expect "the movie page starts on Play" "$(focused)" "@(Play*|Resume*)"
 keys 20 12
 shot tv_23_movie_bottom 2
+expect "the menu has gone up with the movie's page" "$(onscreen 'Home, selected')" "no"
 expect "down reaches the cast at the bottom" "$(onscreen 'Cast')" "yes"
 keys 19 20
 expect "up goes back up to the menu" "$(focused)" "@(Home*|Shows*|Movies*|Books*|Search*|Settings*)"

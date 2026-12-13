@@ -20,6 +20,8 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.offset
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.focus.FocusDirection
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.key
@@ -130,7 +132,22 @@ fun TvClock() {
     var now by remember { mutableLongStateOf(System.currentTimeMillis()) }
     LaunchedEffect(Unit) { while (true) { delay(60_000 - System.currentTimeMillis() % 60_000 + 50); now = System.currentTimeMillis() } }
     val f = if (android.text.format.DateFormat.is24HourFormat(PlayerHolder.app)) "H:mm" else "h:mm a"
-    Text(java.text.SimpleDateFormat(f, java.util.Locale.getDefault()).format(java.util.Date(now)), color = EFg, fontSize = 20.sp, fontWeight = FontWeight.SemiBold)
+    Text(java.text.SimpleDateFormat(f, java.util.Locale.getDefault()).format(java.util.Date(now)), color = EFg, fontSize = 20.sp, fontWeight = FontWeight.SemiBold, style = tvOutlined())
+}
+
+/** The TV's menu: words with a soft black edge around them, so they stand out on any picture behind. */
+fun tvOutlined(): androidx.compose.ui.text.TextStyle =
+    if (Look.low) androidx.compose.ui.text.TextStyle.Default
+    else androidx.compose.ui.text.TextStyle(shadow = androidx.compose.ui.graphics.Shadow(Color.Black, androidx.compose.ui.geometry.Offset(0f, 1f), 9f))
+
+/** The TV's menu: an icon with a black edge around it (a dark copy just around it, then the icon). */
+@Composable
+fun TvOutlinedIcon(ic: androidx.compose.ui.graphics.vector.ImageVector, tint: Color, size: androidx.compose.ui.unit.Dp) {
+    Box {
+        if (!Look.low) for ((dx, dy) in listOf(-1 to 0, 1 to 0, 0 to -1, 0 to 1, -1 to -1, 1 to 1, -1 to 1, 1 to -1))
+            Icon(ic, null, tint = Color(0xB3000000), modifier = Modifier.size(size).offset(x = (dx * 1.5f).dp, y = (dy * 1.5f).dp))
+        Icon(ic, null, tint = tint, modifier = Modifier.size(size))
+    }
 }
 
 /** The page being shown (for remembering where the remote was on it). */
@@ -207,16 +224,15 @@ fun TvTopNav() {
         // left to the arrows' own search, which can pick something off to one side).
         Modifier.fillMaxWidth().onPreviewKeyEvent { e ->
             if (e.type == KeyEventType.KeyDown && e.key == Key.DirectionDown) { runCatching { TvNav.pageFr.requestFocus() }; true } else false
-        }.background(if (Look.low) androidx.compose.ui.graphics.SolidColor(EBg)
-            else if (TvNav.backdrop.isNotEmpty()) androidx.compose.ui.graphics.SolidColor(Color.Transparent)
-            else androidx.compose.ui.graphics.Brush.verticalGradient(0f to Color(0xF00E1116), 0.7f to Color(0xB30E1116), 1f to Color(0x660E1116)))
+        // no dark band behind it (as on a title's page): it sits on the page, its words and pictures outlined in black
+        }.then(if (Look.low) Modifier.background(EBg) else Modifier)
             .padding(horizontal = 28.dp, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         // the name on the left, the menu in the middle, the time on the right
         Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically) {
-            LogoMark(34.dp)
-            Text("AD Player", color = EFg, fontWeight = FontWeight.ExtraBold, fontSize = 18.sp,
+            Box(if (Look.low) Modifier else Modifier.shadow(8.dp, RoundedCornerShape(12.dp), ambientColor = Color.Black, spotColor = Color.Black)) { LogoMark(34.dp) }
+            Text("AD Player", color = EFg, fontWeight = FontWeight.ExtraBold, fontSize = 18.sp, style = tvOutlined(),
                 modifier = Modifier.padding(start = 8.dp).semantics { heading() })
         }
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -224,7 +240,7 @@ fun TvTopNav() {
             val on = k == cur
             Row(
                 Modifier.heightIn(min = 44.dp).then(if (on) Modifier.focusRequester(first) else Modifier)
-                    .clip(RoundedCornerShape(22.dp)).background(if (on) (if (Look.low) EMain else Color(0x242DD4BF)) else Color.Transparent)
+                    .clip(RoundedCornerShape(22.dp)).background(if (on && Look.low) EMain else Color.Transparent)   // (the page that's open: in green, no patch behind it)
                     .clickable {
                         TvNav.fromMenu = true
                         when (k) {
@@ -241,8 +257,8 @@ fun TvTopNav() {
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 val c = if (on) (if (Look.low) EInk else EGreen) else EFg
-                Icon(ic, null, tint = c, modifier = Modifier.size(20.dp))
-                Text(l, color = c, fontSize = 16.sp, fontWeight = if (on) FontWeight.Bold else FontWeight.Medium, modifier = Modifier.padding(start = 8.dp))
+                TvOutlinedIcon(ic, c, 20.dp)
+                Text(l, color = c, fontSize = 16.sp, fontWeight = if (on) FontWeight.Bold else FontWeight.Medium, style = tvOutlined(), modifier = Modifier.padding(start = 8.dp))
             }
         }
         }
