@@ -2473,6 +2473,16 @@ object Engine {
                 val r = d.optJSONObject("room")
                 if (r != null && tg == null && vd === v) {
                     tgBegin(r, adopt = true)
+                    // Emby's copy loads again, made for playing together - its sound otherwise trails where the
+                    // player says it is (by a second or two after starting mid-film); the film's own file doesn't need to
+                    if (!v!!.direct && tg != null) {
+                        val t = tg!!
+                        val pos = exo.currentPosition / 1000.0
+                        t.aidx = v.aidx; t.sidx = v.sidx
+                        tgControl("reload")
+                        tgStopTimers(t); t.readyIseq = -1
+                        videoStart(v.item, v.title, false, tgPos = pos)
+                    }
                     say(r.s("status").ifEmpty { "Playing together now." })
                 }
             } catch (e: Exception) { }
