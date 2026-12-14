@@ -1588,9 +1588,10 @@ private fun DetailPage(p: Page, openDrawer: () -> Unit) {
                     Box(Modifier.fillMaxWidth().height(if (tvBig) tvPicH else if (onPic) 470.dp else (if (big) 250.dp else 220.dp) + lift).background(if (tvBig) Color.Transparent else ECard)) {
                         if (bd.isNotEmpty() && Look.posters && !tvBig) {
                             AsyncImage(picUrl(bd, 1920), null, Img.loader, Modifier.fillMaxSize(), contentScale = ContentScale.Crop, alignment = Alignment.TopCenter)
-                            // The bottom of the picture fades gradually to the page's black so the names on it stay readable.
+                            // Only the very bottom of the picture fades into the page's black (a short fade - the picture
+                            // itself stays as it is)
                             Box(Modifier.fillMaxSize().background(Brush.verticalGradient(
-                                0f to Color(0x000B0D11), 0.35f to Color(0x660B0D11), 0.65f to Color(0xD90B0D11), 1f to EBg)))
+                                0f to Color(0x000B0D11), 0.74f to Color(0x000B0D11), 0.88f to Color(0x990B0D11), 1f to EBg)))
                         }
                         // (a phone: Back, Search and Play on right on the picture, under the phone's own status bar)
                         if (onPic) Row(Modifier.fillMaxWidth().statusBarsPadding().padding(horizontal = 12.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -1612,23 +1613,25 @@ private fun DetailPage(p: Page, openDrawer: () -> Unit) {
                             // (its logo - the film's or show's own lettering - in place of the name, when it has one)
                             var logoFailed by remember(info.logo) { mutableStateOf(info.logo.isEmpty() || !big || Look.low) }
                             val logoName = if (ep) info.seriesName else info.name
+                            // (on the picture - a phone: a soft black shadow, as only its very bottom is darkened)
+                            val onPicText = if (onPic) androidx.compose.ui.text.TextStyle(shadow = androidx.compose.ui.graphics.Shadow(Color.Black, androidx.compose.ui.geometry.Offset(0f, 1f), 10f)) else androidx.compose.ui.text.TextStyle.Default
                             Column(Modifier.semantics(mergeDescendants = true) { heading() }) {
                                 if (!logoFailed) AsyncImage(picUrl(info.logo, 600), logoName, Img.loader,
                                     Modifier.heightIn(max = if (Engine.isTv) 130.dp else 96.dp).widthIn(max = if (Engine.isTv) 460.dp else 300.dp).padding(bottom = 6.dp),
                                     contentScale = ContentScale.Fit, alignment = Alignment.CenterStart, onError = { logoFailed = true })
                                 if (ep && info.seriesName.isNotEmpty()) {
-                                    if (logoFailed) Text(info.seriesName, color = EFg, fontSize = 20.sp, fontWeight = FontWeight.ExtraBold, lineHeight = 23.sp)
+                                    if (logoFailed) Text(info.seriesName, color = EFg, fontSize = 20.sp, fontWeight = FontWeight.ExtraBold, lineHeight = 23.sp, style = onPicText)
                                     if (info.se >= 0 && info.ep >= 0) Text("Season ${info.se}, episode ${info.ep}",
-                                        color = EFg, fontSize = 20.sp, fontWeight = FontWeight.ExtraBold, lineHeight = 23.sp, modifier = Modifier.padding(bottom = 2.dp))
+                                        color = EFg, fontSize = 20.sp, fontWeight = FontWeight.ExtraBold, lineHeight = 23.sp, style = onPicText, modifier = Modifier.padding(bottom = 2.dp))
                                 }
-                                if (ep || logoFailed) Text(info.name, color = EFg, fontSize = 26.sp, fontWeight = FontWeight.ExtraBold, lineHeight = 28.sp)
+                                if (ep || logoFailed) Text(info.name, color = EFg, fontSize = 26.sp, fontWeight = FontWeight.ExtraBold, lineHeight = 28.sp, style = onPicText)
                             }
                             val meta = listOf(if (info.type == "Series") info.years else info.year,
                                 if (info.type == "Series") j.i("season_count").let { n -> if (n > 0) "$n season" + (if (n == 1) "" else "s") else "" } else info.length,
                                 info.rating, if (info.score.isNotEmpty()) "★ ${info.score}" else "").filter { it.isNotEmpty() }.joinToString(" · ")
-                            if (meta.isNotEmpty()) Text(meta, color = ESub, fontSize = 15.sp, lineHeight = 20.sp, modifier = Modifier.padding(top = 4.dp))
+                            if (meta.isNotEmpty()) Text(meta, color = ESub, fontSize = 15.sp, lineHeight = 20.sp, style = onPicText, modifier = Modifier.padding(top = 4.dp))
                             if (info.resume.isNotEmpty()) Text((if (info.pct > 0) "${info.pct}% watched · " else "") + "Resumes at ${info.resume}",
-                                color = ESub, fontSize = 15.sp, lineHeight = 20.sp)
+                                color = ESub, fontSize = 15.sp, lineHeight = 20.sp, style = onPicText)
                         }
                     }
                 }

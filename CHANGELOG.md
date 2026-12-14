@@ -2,6 +2,9 @@
 
 Each version below is a release on GitHub (Releases, "v1.8.0" and so on). The newest is also "AD Player (latest)".
 
+## 1.49.1 - 2026-12-14
+- Phone: on a film's or show's page, only the very bottom of the big picture fades into the page (it faded from halfway down); the name and details on it have a soft shadow to stay readable.
+
 ## 1.49.0 - 2026-12-14
 - Pressing play again after a pause sends the place to the PC straight away, so Emby shows it playing again at once (it could take up to half a minute).
 
