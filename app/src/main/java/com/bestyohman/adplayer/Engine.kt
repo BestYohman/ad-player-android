@@ -2574,7 +2574,9 @@ object Engine {
             try {
                 val d = if (on) Api.post("/api/play/together/here", mapOf("cid" to Prefs.cid, "item" to item, "title" to title,
                         "pos" to pos.toString(), "playing" to if (exo.playWhenReady) "1" else "0", "dev" to devName,
-                        "kind" to kind, "mode" to if (kind == "video") "video" else "audio"))
+                        "kind" to kind, "mode" to if (kind == "video") "video" else "audio",
+                        // (a TV's playing is shown to your own phones too, to carry on there; a phone's only to partners)
+                        "own" to if (isTv) "1" else "0"))
                     else Api.post("/api/play/together/here", mapOf("cid" to Prefs.cid, "stop" to "1"))
                 hereSent = on
                 val r = d.optJSONObject("room")
