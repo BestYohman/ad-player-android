@@ -1612,6 +1612,8 @@ object Engine {
         }
         override fun onIsPlayingChanged(isPlaying: Boolean) {
             if (!isPlaying && mode != Mode.NONE && exo.playbackState == Player.STATE_READY) savePlace()
+            // playing again: the place goes to the PC straight away (so Emby shows it playing, not still paused)
+            if (isPlaying && (mode == Mode.VIDEO || mode == Mode.AUDIO) && mediaReady && System.currentTimeMillis() - lastSave > 2000) savePlace()
             tick++
         }
         // playing together: the headphones came out (or another app took the sound) - it pauses for everyone,
