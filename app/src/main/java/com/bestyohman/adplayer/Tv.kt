@@ -21,6 +21,8 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.offset
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.zIndex
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInParent
@@ -215,7 +217,9 @@ fun Modifier.tvGrow(): Modifier {
     if (!Engine.isTv) return this
     var f by remember { mutableStateOf(false) }
     val sc by androidx.compose.animation.core.animateFloatAsState(if (f) 1.08f else 1f, androidx.compose.animation.core.tween(170), label = "grow")
-    return this.zIndex(if (f) 1f else 0f).graphicsLayer { scaleX = sc; scaleY = sc }.onFocusChanged { f = it.hasFocus }
+    // (drawn bigger only: its size in the layout stays the same - a size that changed moved the page up and down a
+    //  little as the remote went along a row, the page keeping the growing card in its place)
+    return this.zIndex(if (f) 1f else 0f).drawWithContent { scale(sc) { this@drawWithContent.drawContent() } }.onFocusChanged { f = it.hasFocus }
 }
 
 /** A TV: a row that remembers which card the remote was on (down into it goes back there). */

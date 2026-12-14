@@ -2,6 +2,9 @@
 
 Each version below is a release on GitHub (Releases, "v1.8.0" and so on). The newest is also "AD Player (latest)".
 
+## 1.47.1 - 2026-12-13
+- TV: fixed the page moving up and down a little while going left or right along a row - the card the remote is on now only looks bigger, so the page stays still.
+
 ## 1.47.0 - 2026-12-13
 - TV: the menu's white pill slides from one page's name to the next as the remote moves along, instead of jumping.
 - TV: the show, episode or film the remote is on grows a little - only that one, over the ones beside it.
