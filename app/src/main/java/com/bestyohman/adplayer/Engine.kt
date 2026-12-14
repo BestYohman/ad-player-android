@@ -670,6 +670,37 @@ object Engine {
         }
     }
 
+    /** A book's chapters with no numbers from the PC (a copy downloaded before it gave them): numbered here the PC's
+     *  way - the opening / end credits ("Opening Credits", "Intro", "Outro"; or a first / last part under a minute or
+     *  so named only by a number) get no number, the rest are 1, 2, 3; a part named only by its number is "Chapter 1"... */
+    fun numbered(chs: List<Ch>, dur: Double): List<Ch> {
+        val n = chs.size
+        if (n == 0 || chs.any { it.known }) return chs
+        fun creditsTitle(t: String): Boolean {
+            val l = t.trim().lowercase()
+            return Regex("\\b(?:opening|open|beginning|closing|end|ending|final)\\s+credits?\\b").containsMatchIn(l) ||
+                Regex("^\\W*(?:\\d+\\W*)?(?:credits?|intro|outro|audible\\s+intro|audible\\s+outro)\\W*$").matches(l)
+        }
+        val generic = Regex("^\\s*(?:chapter|chap\\.?|track|ch\\.?)?\\s*0*\\d{1,3}\\s*$", RegexOption.IGNORE_CASE)
+        fun len(i: Int): Double {
+            val st = chs[i].start
+            val e = chs[i].end.takeIf { it > st } ?: if (i + 1 < n) chs[i + 1].start else dur
+            return max(0.0, e - st)
+        }
+        val credits = BooleanArray(n) { creditsTitle(chs[it].title) }
+        val byLen = BooleanArray(n)
+        if (n >= 3) {
+            if (!credits[0] && generic.matches(chs[0].title) && len(0) < 75.0) { credits[0] = true; byLen[0] = true }
+            if (!credits[n - 1] && generic.matches(chs[n - 1].title) && len(n - 1) < 90.0) { credits[n - 1] = true; byLen[n - 1] = true }
+        }
+        val total = credits.count { !it }
+        var k = 0
+        return chs.mapIndexed { i, c ->
+            if (credits[i]) c.copy(title = if (byLen[i]) (if (i == 0) "Opening credits" else "End credits") else c.title, num = null, of = 0, known = true)
+            else { k++; c.copy(title = if (generic.matches(c.title)) "Chapter $k" else c.title, num = k, of = total, known = true) }
+        }
+    }
+
     /** "Chapter 3 of 20" (or "Opening credits", with no number). */
     fun chShort(ch: List<Ch>, i: Int): String {
         val c = ch.getOrNull(i) ?: return ""
@@ -1277,13 +1308,13 @@ object Engine {
             val art: Uri
             if (off != null) {
                 me.title = off.title; me.author = off.author; me.duration = off.duration
-                me.chapters = (try { org.json.JSONArray(off.chapters) } catch (e: Exception) { null }).objs()
-                    .map { Ch.of(it) }
+                me.chapters = numbered((try { org.json.JSONArray(off.chapters) } catch (e: Exception) { null }).objs()
+                    .map { Ch.of(it) }, off.duration)
                 me.tracks = off.partList.map { Tr(it.d("start"), it.d("duration"), Uri.fromFile(java.io.File(it.s("file"))).toString()) }
                 art = Uri.fromFile(java.io.File(off.file, "cover.jpg"))
             } else {
                 me.title = b!!.s("title"); me.author = b.s("author"); me.duration = b.d("duration")
-                me.chapters = b.optJSONArray("chapters").objs().map { Ch.of(it) }
+                me.chapters = numbered(b.optJSONArray("chapters").objs().map { Ch.of(it) }, me.duration)
                 // the book in pieces (each part, or 10 minutes of a long file): fetched one at a time onto the phone
                 val segs = b.optJSONArray("segs").objs().ifEmpty { b.optJSONArray("tracks").objs() }
                 me.tracks = segs.map { Tr(it.d("start"), it.d("duration"), it.s("url")) }
@@ -1801,7 +1832,7 @@ object Engine {
         if (cst !== me) return@launchSafe
         if (b.err().isNotEmpty()) { say(b.err()); cst = null; refreshTv(); return@launchSafe }
         me.title = b.s("title").ifEmpty { label }; me.author = b.s("author"); me.duration = b.d("duration"); me.cover = b.s("cover")
-        me.chapters = b.optJSONArray("chapters").objs().map { Ch.of(it) }
+        me.chapters = numbered(b.optJSONArray("chapters").objs().map { Ch.of(it) }, me.duration)
         me.tracks = b.optJSONArray("tracks").objs()
         if (me.tracks.isEmpty()) { say("That book has no audio."); cst = null; return@launchSafe }
         var pos = at ?: if (resume && !b.b("finished")) max(0.0, b.d("position") - 2) else 0.0
@@ -2048,7 +2079,7 @@ object Engine {
         say("Getting $label ready for ${tv.name}…")
         val d = pdPrepare(me, at, resume) ?: run { if (pd === me) pd = null; refreshTv(); return@launchSafe }
         me.title = d.s("title").ifEmpty { label }; me.author = d.s("author"); me.runtime = d.d("duration")
-        me.chapters = d.optJSONArray("chapters").objs().map { Ch.of(it) }
+        me.chapters = numbered(d.optJSONArray("chapters").objs().map { Ch.of(it) }, me.runtime)
         me.hasNext = me.chapters.size > 1
         me.switching = true
         if (!pdSend(me, d)) { refreshTv(); return@launchSafe }

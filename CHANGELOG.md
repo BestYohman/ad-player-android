@@ -2,6 +2,9 @@
 
 Each version below is a release on GitHub (Releases, "v1.8.0" and so on). The newest is also "AD Player (latest)".
 
+## 1.48.0 - 2026-12-14
+- Fixed: a book downloaded before chapter numbers came from the PC numbered every part in its chapter list, the opening credits too. Its chapters are now numbered the same way as the rest: no number for the opening or end credits, and Chapter One is chapter 1.
+
 ## 1.47.1 - 2026-12-13
 - TV: fixed the page moving up and down a little while going left or right along a row - the card the remote is on now only looks bigger, so the page stays still.
 
