@@ -1699,7 +1699,7 @@ object Engine {
     private fun everySecond() {
         tick++
         watchStalls()
-        if (isTv && tick % 5 == 0) tvHere()
+        if (tick % 5 == 0) tvHere()
         // a TV the phone passes a stream on to: its place kept, and the next episode, with the app in the background too
         if (pd != null && tick % 5 == 0 && !(foreground && screen == "main" && isPDlna)) launchSafe { pdTick() }
         if (tick % 2 == 0 && Offline.items.any { it.state == "downloading" }) Offline.poll()
@@ -2558,17 +2558,33 @@ object Engine {
      *  the PC says so here and the TV carries on, playing together now. */
     private var hereSent = false
     private fun tvHere() {
-        val v = vd
-        val on = v != null && tg == null && isPhone && mode == Mode.VIDEO && mediaReady && screen == "main" && Api.asPass.isEmpty()
+        // what plays here, alone - a video, a film's AD, a book: told to the PC, so your other devices (and play together
+        // partners, on that title) can join it
+        val v = vd; val l = loc; val b = bk
+        val (kind, item, title) = when {
+            mode == Mode.VIDEO && v != null -> Triple("video", v.item, v.title)
+            mode == Mode.AUDIO && l != null -> Triple("audio", l.item, l.title)
+            mode == Mode.BOOK && b != null && b.ready -> Triple("book", b.id, b.title)
+            else -> Triple("", "", "")
+        }
+        val on = kind.isNotEmpty() && tg == null && isPhone && mediaReady && screen == "main" && Api.asPass.isEmpty()
         if (!on && !hereSent) return
+        val pos = if (kind == "book") bookPos() else exo.currentPosition / 1000.0
         scope.launch {
             try {
-                val d = if (on) Api.post("/api/play/together/here", mapOf("cid" to Prefs.cid, "item" to v!!.item, "title" to v.title,
-                        "pos" to (exo.currentPosition / 1000.0).toString(), "playing" to if (exo.playWhenReady) "1" else "0", "dev" to devName))
+                val d = if (on) Api.post("/api/play/together/here", mapOf("cid" to Prefs.cid, "item" to item, "title" to title,
+                        "pos" to pos.toString(), "playing" to if (exo.playWhenReady) "1" else "0", "dev" to devName,
+                        "kind" to kind, "mode" to if (kind == "video") "video" else "audio"))
                     else Api.post("/api/play/together/here", mapOf("cid" to Prefs.cid, "stop" to "1"))
                 hereSent = on
                 val r = d.optJSONObject("room")
-                if (r != null && tg == null && vd === v) {
+                // someone joined (your other device, or a partner): it's playing together now, carrying on - a book or AD
+                // audio as it is
+                if (r != null && tg == null && kind != "video" && (bk === b && b != null || loc === l && l != null)) {
+                    tgBegin(r, adopt = true)
+                    say(r.s("status").ifEmpty { "Playing together now." })
+                }
+                if (r != null && tg == null && vd === v && kind == "video") {
                     tgBegin(r, adopt = true)
                     // Emby's copy loads again, made for playing together - its sound otherwise trails where the
                     // player says it is (by a second or two after starting mid-film); the film's own file doesn't need to
@@ -3467,6 +3483,9 @@ object Engine {
     fun inviteLine(r: JSONObject): String {
         val w = (if (r.s("kind") == "book") "listen to " else "watch ") + r.s("title")
         val others = r.optJSONArray("names").strs().filter { it != r.s("by") }
+        // a play together partner playing it: theirs to join
+        if (r.b("partner")) return "${r.s("by")} is ${if (r.s("kind") == "book" || r.s("mode") == "audio") "listening to" else "watching"} ${r.s("title")}" +
+            (if (r.s("dev").isNotEmpty()) " on their ${r.s("dev")}" else "") + " - you're play together partners. Join to ${if (r.s("kind") == "book") "listen" else "watch"} with them, in step."
         if (r.b("tv")) return "Your ${r.s("dev").ifEmpty { "TV" }} is playing ${r.s("title")}. Join to carry on here, in step with it."
         if (r.b("self")) return "Take ${r.s("title")} with you: Join plays it here, in step with the TV."
         return (if (r.b("invited")) "${r.s("invited_by").ifEmpty { r.s("by") }} invites you to $w together"
@@ -3480,7 +3499,24 @@ object Engine {
         say("Okay.")
     }
 
+    /** Asks to this person to be play together partners (a card each on Home, and a notification once). */
+    var partnerAsks by mutableStateOf(listOf<JSONObject>())
+    private val seenAsks = mutableSetOf<String>()
+    suspend fun pollPartnerAsks() {
+        if (me == null || offline) return
+        try {
+            val l = Api.get("/api/play/partners").optJSONArray("partners").objs().filter { it.b("asked_me") }
+            partnerAsks = l
+            for (p in l) if (seenAsks.add(p.s("id"))) {
+                val line = "${p.s("partner")} asks you to be play together partners for ${p.s("title")}."
+                if (foreground) say("$line The answer buttons are on Home.")
+                TogetherNote.show("pa:" + p.s("id"), line)
+            }
+        } catch (e: Exception) { }
+    }
+
     suspend fun pollInvites() {
+        try { pollPartnerAsks() } catch (e: Exception) { }
         if (tg != null || me == null) { invites = emptyList(); return }
         try {
             val d = Api.get("/api/play/together/list?cid=${enc(Prefs.cid)}")

@@ -1,6 +1,11 @@
 package com.bestyohman.adplayer
 
 import android.app.Notification
+import androidx.compose.material3.Icon
+import androidx.compose.material3.Switch
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.rememberCoroutineScope
+import kotlinx.coroutines.launch
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
@@ -347,6 +352,124 @@ fun StatsOverlay(onClose: () -> Unit, modifier: Modifier = Modifier) {
         Box(Modifier.align(Alignment.TopEnd).size(48.dp).clickable(onClick = onClose)
             .clearAndSetSemantics { role = Role.Button; contentDescription = "Close stats" }, contentAlignment = Alignment.Center) {
             Text("×", color = Color.White, fontSize = 24.sp)
+        }
+    }
+}
+
+// ------------------------------------------------------------------------------- play together partners
+// Two people paired on a show, a film or a book: whenever either plays it, the other is told (a Join card, and a
+// notification) and can join in step. Each can choose "Keep me updated" - their place follows the other's, whoever is
+// further on, playing together or not. One asks; it starts when the other says yes.
+
+/** On a title's page: "Play together partner" (or "Partner: Jen"), opening what can be done about it. */
+@Composable
+fun PartnerButton(kind: String, key: String, title: String, modifier: Modifier = Modifier) {
+    if (key.isEmpty() || Engine.offline) return
+    var n by remember { mutableIntStateOf(0) }
+    var open by remember { mutableStateOf(false) }
+    var ps by remember(key) { mutableStateOf(listOf<JSONObject>()) }
+    LaunchedEffect(key, n) {
+        ps = try { Api.get("/api/play/partners?kind=$kind&key=${java.net.URLEncoder.encode(key, "UTF-8")}").optJSONArray("partners").objs() } catch (e: Exception) { ps }
+    }
+    val on = ps.filter { it.b("on") }
+    val asks = ps.filter { it.b("asked_me") }
+    val label = when {
+        asks.isNotEmpty() -> "${asks[0].s("partner")} asks to be partners"
+        on.isNotEmpty() -> "Partner: " + on.joinToString(", ") { it.s("partner") }
+        else -> "Play together partner"
+    }
+    WebBtn(label, label = "$label - play together partners for $title", modifier = modifier) { open = true }
+    if (open) PartnerDialog(kind, key, title, ps, { open = false }) { n++ }
+}
+
+@Composable
+private fun PartnerDialog(kind: String, key: String, title: String, ps: List<JSONObject>, onClose: () -> Unit, changed: () -> Unit) {
+    val sc = rememberCoroutineScope()
+    var people by remember { mutableStateOf<List<String>?>(null) }
+    var asking by remember { mutableStateOf(false) }
+    fun send(path: String, form: Map<String, String>) {
+        sc.launch {
+            try { val d = Api.post(path, form); Engine.say(d.err().ifEmpty { d.s("message") }) } catch (e: Exception) { Engine.say("Couldn't reach the PC.") }
+            changed()
+        }
+    }
+    androidx.compose.material3.AlertDialog(
+        onDismissRequest = onClose,
+        title = { Text("Play together partners") },
+        text = {
+            Column(Modifier.verticalScroll(rememberScrollState())) {
+                Text("Whenever you or your partner plays $title, the other is told and can join, in step.", color = ESub, fontSize = 15.sp)
+                ps.forEach { p ->
+                    val who = p.s("partner")
+                    Text(when {
+                        p.b("on") -> "$who is your partner." + if (p.b("partner_keeps_updated")) " $who's place follows yours." else ""
+                        p.b("asked_me") -> "$who asks you to be partners."
+                        else -> "Asked $who - waiting for them to say yes."
+                    }, color = EFg, fontSize = 17.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(top = 14.dp))
+                    if (p.b("asked_me")) Row(Modifier.padding(top = 6.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        WhitePill("Say yes", null, Modifier.weight(1f).heightIn(min = 44.dp)) { send("/api/play/partners/answer", mapOf("id" to p.s("id"), "yes" to "1")) }
+                        WhitePill("No", null, Modifier.weight(1f).heightIn(min = 44.dp), dark = true) { send("/api/play/partners/answer", mapOf("id" to p.s("id"), "yes" to "0")) }
+                    }
+                    if (p.b("on")) Row(Modifier.fillMaxWidth().padding(top = 6.dp).heightIn(min = 48.dp)
+                        .toggleable(p.b("keep_updated"), role = Role.Switch) { v -> send("/api/play/partners/follow", mapOf("id" to p.s("id"), "on" to if (v) "1" else "0")) },
+                        verticalAlignment = Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f)) {
+                            Text("Keep me updated", color = EFg, fontSize = 16.sp)
+                            Text("Your place follows $who's, whoever is further on.", color = ESub, fontSize = 13.sp)
+                        }
+                        Switch(p.b("keep_updated"), null)
+                    }
+                    if (!p.b("asked_me")) TextButton(onClick = { send("/api/play/partners/end", mapOf("id" to p.s("id"))) }, modifier = Modifier.heightIn(min = 44.dp)) {
+                        Text(if (p.b("on")) "Stop being partners" else "Cancel asking", color = ESub)
+                    }
+                }
+                if (asking) {
+                    LaunchedEffect(Unit) { people = try { Engine.peopleNames() } catch (e: Exception) { emptyList() } }
+                    val have = ps.map { it.s("partner").lowercase() }
+                    val list = people?.filter { it.lowercase() !in have }
+                    Text("Ask who?", color = EFg, fontSize = 17.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(top = 14.dp))
+                    when {
+                        list == null -> Text("Loading…", color = ESub)
+                        list.isEmpty() -> Text("There's nobody else to ask.", color = ESub)
+                        else -> list.forEach { nm ->
+                            TextButton(onClick = { asking = false; send("/api/play/partners/ask", mapOf("kind" to kind, "key" to key, "title" to title, "who" to nm)) },
+                                modifier = Modifier.heightIn(min = 44.dp)) { Text("Ask $nm", color = EFg, fontSize = 17.sp) }
+                        }
+                    }
+                } else TextButton(onClick = { asking = true }, modifier = Modifier.padding(top = 10.dp).heightIn(min = 44.dp)) {
+                    Text(if (ps.isEmpty()) "Ask someone to be your partner" else "Ask someone else", color = EGreen, fontSize = 17.sp)
+                }
+            }
+        },
+        confirmButton = { TextButton(onClick = onClose) { Text("Done") } }
+    )
+}
+
+/** Partnership asks to this person: a card each (on Home), with Say yes / No. */
+@Composable
+fun PartnerAskCards() {
+    val asks = Engine.partnerAsks
+    if (asks.isEmpty()) return
+    val sc = rememberCoroutineScope()
+    asks.forEach { p ->
+        Column(
+            Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp).clip(RoundedCornerShape(12.dp)).background(if (Look.low) EBtn2 else Color(0xFF1E3A1D))
+                .then(if (Look.low) Modifier.border(Look.line, ELine, RoundedCornerShape(12.dp)) else Modifier).padding(12.dp)
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Icon(Ic.Group, null, tint = EGreen)
+                Text("${p.s("partner")} asks you to be play together partners for ${p.s("title")}: whenever either of you plays it, the other can join.",
+                    color = EFg, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f).padding(horizontal = 10.dp))
+            }
+            Row(Modifier.padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                fun answer(yes: Boolean) = sc.launch {
+                    try { val d = Api.post("/api/play/partners/answer", mapOf("id" to p.s("id"), "yes" to if (yes) "1" else "0")); Engine.say(d.err().ifEmpty { d.s("message") }) }
+                    catch (e: Exception) { Engine.say("Couldn't reach the PC.") }
+                    Engine.pollPartnerAsks()
+                }
+                WhitePill("Say yes", null, Modifier.weight(1f).heightIn(min = 44.dp)) { answer(true) }
+                WhitePill("No", null, Modifier.weight(1f).heightIn(min = 44.dp), dark = true) { answer(false) }
+            }
         }
     }
 }

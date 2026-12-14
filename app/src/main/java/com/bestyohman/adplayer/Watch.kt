@@ -1123,6 +1123,7 @@ private fun WebHome(p: Page) {
                 } else if (!low) item { Spacer(Modifier.windowInsetsTopHeight(WindowInsets.statusBars).height(84.dp)) }
                 item { OfflineNote() }
                 item { InviteCards() }
+                item { PartnerAskCards() }
                 item { UpdateCard() }
                 if (Engine.offline) return@LazyColumn
                 if (loading) item { Loading(rows.firstOrNull { it.second.second.isNotEmpty() }?.second?.second ?: "") }
@@ -1282,6 +1283,7 @@ private fun HomePage(p: Page, favorites: Boolean, openDrawer: () -> Unit) {
             if (favorites) item { Text("Favorites", color = EFg, fontSize = 28.sp, fontWeight = FontWeight.ExtraBold, modifier = Modifier.padding(horizontal = 16.dp).semantics { heading() }) }
             item { OfflineNote() }
             item { InviteCards() }
+            item { PartnerAskCards() }
             item { UpdateCard() }
             if (favorites) {
                 val list = fav?.itemList()
@@ -1674,6 +1676,12 @@ private fun DetailPage(p: Page, openDrawer: () -> Unit) {
                     WebBtn(if (pl) "Mark as not watched" else "Mark as watched", modifier = bm) { W.markPlayed(info, !pl) }
                     if (info.hasAd == false) WebBtn(if (info.requested) "Asked for audio description" else "Ask for audio description", modifier = bm) { Engine.askForAd(info) }
                     if (!Engine.isTv) WebBtn("Play on…", modifier = bm) { castOpen = true }
+                    // play together partners: the show's (an episode's is its show's) or the film's
+                    when {
+                        info.type == "Series" -> PartnerButton("series", info.id, info.name, bm)
+                        ep && info.seriesId.isNotEmpty() -> PartnerButton("series", info.seriesId, info.seriesName, bm)
+                        info.type == "Movie" -> PartnerButton("movie", info.id, info.name, bm)
+                    }
                     if (Engine.canDelete(info)) WebBtn("Delete…", label = "Delete ${info.label}…", modifier = bm) { Engine.deleteStart(info) }
                 }
             }
@@ -2091,6 +2099,7 @@ private fun BookPage(p: Page, openDrawer: () -> Unit) {
                         if (saved != null) W.go(Page("downloads")) else Offline.downloadBook(item)
                     }
                     WebBtn("Bookmarks") { bmOpen = true }
+                    PartnerButton("book", item.id, title)
                     if (!Engine.isTv) WebBtn("Play on…") { castOpen = true }
                     if (Engine.canDelete(item)) WebBtn("Delete…", label = "Delete $title…") { Engine.deleteStart(item) }
                 }

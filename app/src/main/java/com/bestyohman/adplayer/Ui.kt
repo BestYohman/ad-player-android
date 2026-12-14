@@ -320,6 +320,7 @@ fun MainScreen(act: MainActivity) {
                 }
             }
             if (Engine.invites.isNotEmpty() && Engine.tg == null) full { Invites() }
+            if (Engine.partnerAsks.isNotEmpty()) full { Column { PartnerAskCards() } }
             if (playing && !Engine.browse) {
                 full { NowPlaying() }
             } else {
