@@ -2,6 +2,9 @@
 
 Each version below is a release on GitHub (Releases, "v1.8.0" and so on). The newest is also "AD Player (latest)".
 
+## 1.52.1 - 2026-12-14
+- Playing together: Stop says "Stop for everyone" only to whoever controls it; anyone else sees "Leave". Fixed: Stop for everyone could just leave (the others carried on) without saying so - it now stops it for everyone, or says why it couldn't.
+
 ## 1.52.0 - 2026-12-14
 - Picture-in-picture on a phone: going to the home screen (or another app) while a video plays shrinks it into a small window over everything else, with Back, Play / Pause and Forward buttons. Tap it to come back full screen; closing it pauses the video (playing together, it carries on).
 - Fixed: playing together, the listening screen stayed on "Loading on this device..." and never showed who joined - it now shows what's going on as it changes (it only did after leaving the app and coming back).

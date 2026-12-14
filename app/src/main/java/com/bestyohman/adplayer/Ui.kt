@@ -583,7 +583,7 @@ fun NowPlaying() {
             MaterialTheme.colorScheme.outline, Modifier.padding(bottom = 8.dp))
         val b = mutableListOf<Triple<String, Boolean, () -> Unit>>()
         b.add(Triple(if (st.paused) "Play" else "Pause", true, { Engine.cmd("playpause") }))
-        b.add(Triple(if (Engine.tgShared) "Stop for everyone" else "Stop", false, { Engine.stopPressed() }))
+        b.add(Triple(Engine.stopLabel, false, { Engine.stopPressed() }))
         if (Engine.tgShared) b.add(Triple("Leave - the others carry on", false, { Engine.tgLeave(false) }))
         b.add(Triple("Back 30 seconds", false, { Engine.cmd("back30") }))
         b.add(Triple("Forward 30 seconds", false, { Engine.cmd("fwd30") }))

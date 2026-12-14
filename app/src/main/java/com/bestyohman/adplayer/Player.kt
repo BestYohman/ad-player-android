@@ -206,7 +206,7 @@ fun PlayerScreen(act: MainActivity) {
                 add("ptime" to "This phone's timing with " + it.first + ": " + Engine.phoneOffLabel(Engine.phoneOff(it.first)))
             }
             if (Engine.isTv) add("tvdelay" to "Sound delay (playing together): " + Engine.tvDelayLabel())
-            add("stop" to if (Engine.tgShared) "Stop for everyone" else "Stop playing")
+            add("stop" to if (Engine.tg == null) "Stop playing" else Engine.stopLabel)
             if (Engine.tgShared) add("leave" to "Leave - the others carry on")
         }, "", {
             when (it) {
@@ -427,7 +427,7 @@ private fun WebControls(v: Engine.Vid, info: Item?, act: MainActivity, touch: ()
                     val paused = !exo.playWhenReady
                     NamedBtn(if (paused) Ic.Play else Ic.Pause, if (paused) "Play" else "Pause", Modifier.focusRequester(ppFocus)) { Engine.cmd("playpause"); touch() }
                 }
-                NamedBtn(Ic.Stop, if (Engine.tgShared) "Stop for everyone" else "Stop") { Engine.stopPressed { W.player = false } }
+                NamedBtn(Ic.Stop, Engine.stopLabel) { Engine.stopPressed { W.player = false } }
                 if (v.hasNext || ep) NamedBtn(Ic.Next, "Next episode") { Engine.cmd("next"); touch() }
                 if (Engine.tg == null) NamedBtn(Ic.Subtitles, "Audio and subtitles") { W.trk = v.item }
                 if (!Engine.isTv) NamedBtn(Ic.Rotate, "Full screen") { act.toggleLandscape(); touch() }

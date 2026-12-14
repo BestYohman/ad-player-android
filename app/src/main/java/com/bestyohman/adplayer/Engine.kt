@@ -3315,7 +3315,12 @@ object Engine {
         val d = t.last
         var c = c0
         if (c == "volup" || c == "voldown") { say("Use the phone's volume buttons."); return }
-        if (c == "stop") { if (tgShared) tgStopAll() else { tgLeave(true); say("Stopped.") }; return }
+        // Stop: for everyone by the one who controls it; anyone else leaves (the others carry on) - and is told so
+        if (c == "stop") {
+            if (tgCan) tgStopAll()
+            else { tgLeave(true); say("You left - only ${d.s("owner").ifEmpty { "the one who controls it" }} can stop it for everyone, so the others carry on.") }
+            return
+        }
         // someone else controls it: Pause pauses here only, Play catches up with the others
         if (!tgCan) {
             if (c == "playpause") c = if (t.localHold) "play" else "pause"
@@ -3360,21 +3365,29 @@ object Engine {
         stopPhone(true)
         scope.launch {
             var ok = false
+            var no = ""
             for (i in 0 until 4) {
                 if (i > 0) delay(2000L * i)
                 try {
                     val d = Api.post("/api/play/together/control", mapOf("cid" to Prefs.cid, "room" to t.room, "action" to "stop"))
                     ok = d.b("gone") || d.err().isEmpty()
+                    if (!ok) { no = d.err(); break }                 // (the PC said no - not worth asking again)
                 } catch (e: ApiError) { if (e.login) break } catch (e: CancellationException) { throw e } catch (e: Exception) { }
                 if (ok) break
             }
-            say(if (ok) "Stopped for everyone." else "Couldn't reach the PC - the others may still be playing.")
+            // (said no: this phone leaves at least, so it isn't left in it)
+            if (no.isNotEmpty()) try { Api.post("/api/play/together/control", mapOf("cid" to Prefs.cid, "room" to t.room, "action" to "leave")) } catch (e: Exception) { }
+            say(if (ok) "Stopped for everyone." else if (no.isNotEmpty()) "$no You left; the others carry on." else "Couldn't reach the PC - the others may still be playing.")
             try { pollInvites() } catch (e: Exception) { }
         }
     }
 
     /** Playing together with someone else in it now (nobody else yet, or they've all left: Stop just stops). */
     val tgShared: Boolean get() { tick; return tg?.last?.optJSONArray("others").strs().isNotEmpty() && tgCan }
+
+    /** What the Stop button says: playing together, "Stop for everyone" for the one who controls it (with others in it),
+     *  "Leave" for anyone else. */
+    val stopLabel: String get() { tick; return if (tg == null) "Stop" else if (!tgCan) "Leave" else if (tgShared) "Stop for everyone" else "Stop" }
 
     /** Stop, from the app's own buttons: playing together with others, she's asked first (it stops them too). */
     var askStopAll by mutableStateOf<(() -> Unit)?>(null)

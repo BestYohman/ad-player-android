@@ -695,7 +695,7 @@ private fun MiniPlayer() {
             }
         }
         Row(Modifier.fillMaxWidth().padding(horizontal = 6.dp, vertical = 6.dp), horizontalArrangement = if (Look.low) Arrangement.spacedBy(4.dp, Alignment.CenterHorizontally) else Arrangement.SpaceEvenly, verticalAlignment = Alignment.CenterVertically) {
-            MiniBtn(Ic.Stop, if (Engine.tgShared) "Stop for everyone" else "Stop") { Engine.stopPressed() }
+            MiniBtn(Ic.Stop, Engine.stopLabel) { Engine.stopPressed() }
             MiniBtn(Ic.Replay, if (local) "Back 10 seconds" else "Back 30 seconds") { Engine.cmd(if (local) "back10" else "back30") }
             Box(
                 Modifier.size(if (Look.low) 54.dp else 52.dp).clip(if (Look.low) RoundedCornerShape(14.dp) else CircleShape).background(EMain).clickable { Engine.cmd("playpause") }
