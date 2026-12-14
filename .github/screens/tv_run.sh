@@ -91,11 +91,11 @@ expect "the menu goes up with the page as it moves down" "$(onscreen 'Home, sele
 CARD=$(focused | cut -d'|' -f1)
 expect "down reaches a card" "$CARD" "?*"
 # along a row: the page doesn't move up or down (the card the remote is on only looks bigger)
-Y0=$(focused | sed -E 's/.*\[[0-9]+,([0-9]+)\].*/\1/')
+Y0=$(focused | sed -E 's/^[^[]*\[[0-9]+,([0-9]+)\].*/\1/')
 keys 22 1; sleep 1
-Y1=$(focused | sed -E 's/.*\[[0-9]+,([0-9]+)\].*/\1/')
+Y1=$(focused | sed -E 's/^[^[]*\[[0-9]+,([0-9]+)\].*/\1/')
 keys 22 1; sleep 1
-Y2=$(focused | sed -E 's/.*\[[0-9]+,([0-9]+)\].*/\1/')
+Y2=$(focused | sed -E 's/^[^[]*\[[0-9]+,([0-9]+)\].*/\1/')
 expect "along a row the page stays still" "$Y0 $Y1 $Y2" "$Y0 $Y0 $Y0"
 keys 21 2
 keys 20 15
