@@ -25,6 +25,8 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -195,12 +197,16 @@ fun AudioScreen(act: MainActivity) {
                 Spacer(Modifier.weight(1f))
                 IconButton(onClick = { dialog = "cast" }) { Icon(Ic.Cast, "Play on", tint = EFg) }
             }
-            Spacer(Modifier.weight(0.4f))
+            // the rest scrolls when it's taller than the screen (playing together adds to it); centred when it isn't
+            androidx.compose.foundation.layout.BoxWithConstraints(Modifier.weight(1f).fillMaxWidth()) {
+            Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).heightIn(min = maxHeight),
+                horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
+            Spacer(Modifier.height(8.dp))
             Box(Modifier.widthIn(max = 420.dp).fillMaxWidth().aspectRatio(1f).clip(RoundedCornerShape(10.dp)).background(if (Look.low) EBtn2 else Color(0x22FFFFFF))) {
                 if (Look.posters) AsyncImage(req, null, Img.loader, Modifier.fillMaxSize(), contentScale = ContentScale.Crop,
                     onSuccess = { s -> tint = shadeOf(s.result.drawable) })
             }
-            Spacer(Modifier.weight(0.5f))
+            Spacer(Modifier.height(16.dp))
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 Spacer(Modifier.size(40.dp))
                 Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
@@ -257,7 +263,6 @@ fun AudioScreen(act: MainActivity) {
             if (book && ci >= 0) Text("${clock(total - pos)} left in the book" + (if (b!!.sleep != "off") " · sleep timer on" else ""),
                 color = ESub, fontSize = 13.sp, modifier = Modifier.padding(top = 2.dp))
             PlayStateLine(paused, Modifier.padding(top = 2.dp), color = ESub, size = 13.sp)
-            if (Engine.tg != null) TogetherBox(EFg, ESub, ELine, Modifier.fillMaxWidth().padding(top = 8.dp))
             Row(Modifier.fillMaxWidth().padding(top = 10.dp), horizontalArrangement = Arrangement.SpaceEvenly, verticalAlignment = Alignment.CenterVertically) {
                 Small(Ic.Prev, if (book) "Previous chapter" else "Previous", enabled = book) { Engine.cmd("prev") }
                 Small(Ic.Replay, "Back 30 seconds") { Engine.cmd("back30") }
@@ -277,6 +282,10 @@ fun AudioScreen(act: MainActivity) {
                 Small(Ic.Bedtime, "Sleep timer", tint = if (b?.sleep != null && b.sleep != "off") EGreen else EFg, enabled = book) { dialog = "sleep" }
                 if (book && Engine.isPhone) Small(Ic.Group, if (Engine.tg != null) "Invite people" else "Play together") { Engine.tgTakeAlong() }
                 Small(Ic.Settings, "Settings") { dialog = "settings" }
+            }
+            // playing together: under the buttons (they stay where they are)
+            if (Engine.tg != null) TogetherBox(EFg, ESub, ELine, Modifier.fillMaxWidth().padding(bottom = 14.dp))
+            }
             }
         }
     }

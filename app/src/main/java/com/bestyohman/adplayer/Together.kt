@@ -109,6 +109,9 @@ object TogetherNote {
 @kotlin.OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun TogetherBox(fg: Color, sub: Color, line: Color, modifier: Modifier = Modifier, compact: Boolean = false) {
+    // (drawn again with each answer from the PC: what it shows isn't kept anywhere Compose watches by itself - without
+    //  this it stayed on the first answer, "Loading on this device...", until the app was left and opened again)
+    @Suppress("UNUSED_VARIABLE") val tick = Engine.tick
     val t = Engine.tg ?: return
     val d = t.last
     Column(modifier) {

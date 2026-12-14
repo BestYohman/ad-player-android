@@ -4,6 +4,8 @@ Each version below is a release on GitHub (Releases, "v1.8.0" and so on). The ne
 
 ## 1.52.0 - 2026-12-14
 - Picture-in-picture on a phone: going to the home screen (or another app) while a video plays shrinks it into a small window over everything else, with Back, Play / Pause and Forward buttons. Tap it to come back full screen; closing it pauses the video (playing together, it carries on).
+- Fixed: playing together, the listening screen stayed on "Loading on this device..." and never showed who joined - it now shows what's going on as it changes (it only did after leaving the app and coming back).
+- The listening screen: the buttons come before the playing-together part, and the screen scrolls when it's taller than the phone (the buttons could be pushed off the bottom).
 
 ## 1.51.0 - 2026-12-14
 - Audiobooks listened to while the PC couldn't be reached (a downloaded book, with no connection) now count in Audiobookshelf: the app keeps a note of the listening and sends it once the PC can be reached, and it's added as a listening session on the day it happened.
