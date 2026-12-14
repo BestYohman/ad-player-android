@@ -268,20 +268,8 @@ fun AudioScreen(act: MainActivity) {
                 Small(Ic.Forward, "Forward 30 seconds") { Engine.cmd("fwd30") }
                 Small(Ic.Next, if (book) "Next chapter" else "Next episode", enabled = book || (l?.hasNext == true)) { Engine.cmd("next") }
             }
-            Row(Modifier.fillMaxWidth().padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                Icon(Ic.VolumeLow, null, tint = ESub, modifier = Modifier.size(24.dp))
-                Slider(
-                    value = exo.volume, onValueChange = { exo.volume = it }, valueRange = 0f..1f,
-                    thumb = { Box(Modifier.size(12.dp).background(EFg, CircleShape)) },
-                    track = { s ->
-                        Box(Modifier.fillMaxWidth().height(6.dp).clip(RoundedCornerShape(3.dp)).background(ESub.copy(alpha = 0.35f))) {
-                            Box(Modifier.fillMaxWidth(s.value.coerceIn(0f, 1f)).fillMaxHeight().background(if (Look.low) EFg else Color(0xFFCFCFC4)))
-                        }
-                    },
-                    modifier = Modifier.weight(1f).padding(horizontal = 8.dp).semantics { contentDescription = "Volume" }
-                )
-                Icon(Ic.VolumeOn, null, tint = ESub, modifier = Modifier.size(26.dp))
-            }
+            // (no volume on the screen - the phone's own volume buttons; one turned down here before is back up)
+            LaunchedEffect(Unit) { if (exo.volume < 1f) exo.volume = 1f }
             Row(Modifier.fillMaxWidth().padding(top = 10.dp, bottom = 14.dp), horizontalArrangement = Arrangement.SpaceEvenly) {
                 Small(Ic.ListIc, "Chapters", enabled = chs.isNotEmpty()) { sheet = true }
                 if (book) Small(Ic.Bookmark, "Bookmarks") { bmSheet = true }

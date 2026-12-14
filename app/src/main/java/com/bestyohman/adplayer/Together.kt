@@ -105,13 +105,12 @@ object TogetherNote {
     fun keepOnly(rooms: Set<String>) { posted.filter { it !in rooms }.forEach { cancel(it) } }
 }
 
-/** What's going on while playing together: one line, what each phone is doing, what happened lately, and Invite. */
+/** What's going on while playing together: one line (who paused it, too), what each phone is doing, and Invite. */
 @kotlin.OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun TogetherBox(fg: Color, sub: Color, line: Color, modifier: Modifier = Modifier, compact: Boolean = false) {
     val t = Engine.tg ?: return
     val d = t.last
-    var showEv by remember { mutableStateOf(false) }
     Column(modifier) {
         val st = d.s("status")
         if (st.isNotEmpty()) Text(st, color = fg, fontSize = 16.sp, fontWeight = FontWeight.Bold,
@@ -135,20 +134,12 @@ fun TogetherBox(fg: Color, sub: Color, line: Color, modifier: Modifier = Modifie
         Row(Modifier.padding(top = 6.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             TextButton(onClick = { Engine.inviteOpen() }, modifier = Modifier.heightIn(min = 48.dp)) { Text("Invite people", color = fg, fontWeight = FontWeight.Bold) }
             if (d.b("is_owner") && others.isNotEmpty()) TextButton(onClick = { ctlOpen = true }, modifier = Modifier.heightIn(min = 48.dp)) { Text("Who can control it", color = fg) }
-            val ev = d.optJSONArray("events").objs()
-            if (ev.isNotEmpty()) TextButton(onClick = { showEv = !showEv }, modifier = Modifier.heightIn(min = 48.dp)) {
-                Text(if (showEv) "Hide what happened" else "What happened", color = sub)
-            }
         }
         if (ctlOpen) ChoiceDialog("Who can control it", others.flatMap { p ->
             val n = p.s("name"); val w = p.s("who")
             if (p.b("control")) listOf("$w|0|0" to "Stop letting $n control it")
             else listOf("$w|1|0" to "Let $n control it", "$w|1|1" to "Always let $n control it")
         }, "", { k -> val x = k.split("|"); Engine.tgAllow(x[0], x[1] == "1", x[2] == "1") }, { ctlOpen = false })
-        if (showEv) d.optJSONArray("events").objs().reversed().forEach { e ->
-            val ago = e.i("ago").let { if (it < 45) "just now" else if (it < 3600) "${it / 60} min ago" else "${it / 3600} h ago" }
-            Text("${e.s("text")} ($ago)", color = sub, fontSize = 14.sp, modifier = Modifier.padding(vertical = 2.dp))
-        }
     }
 }
 

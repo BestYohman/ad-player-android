@@ -2,6 +2,10 @@
 
 Each version below is a release on GitHub (Releases, "v1.8.0" and so on). The newest is also "AD Player (latest)".
 
+## 1.50.0 - 2026-12-14
+- Playing together: the line at the top says who paused it - "Paused by Jen" - also when someone pauses just themselves (when someone else controls it), instead of still saying "Playing with" them. The others don't wait for, or go back to, someone paused just themselves. "What happened" is gone.
+- The listening screen has no volume slider any more (the phone's own volume buttons do it).
+
 ## 1.49.1 - 2026-12-14
 - Phone: on a film's or show's page, only the very bottom of the big picture fades into the page (it faded from halfway down); the name and details on it have a soft shadow to stay readable.
 

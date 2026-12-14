@@ -2622,7 +2622,9 @@ object Engine {
                 "buf" to if (mBuf()) "1" else "0", "iseq" to t.iseqLoaded.toString(),
                 // which skip this phone has got to, and whether it is still loading there (everyone waits for it)
                 "jseq" to t.jseq.toString(), "ld" to if (!rd || exo.playbackState == Player.STATE_BUFFERING) "1" else "0",
-                "sk" to skips.toString(), "stl" to stalls.toString(), "lead" to if (tgLead()) "1" else "0")
+                "sk" to skips.toString(), "stl" to stalls.toString(), "lead" to if (tgLead()) "1" else "0",
+                // paused here only (someone else controls it): the others are told, and don't wait for it
+                "hold" to if (t.localHold) "1" else "0")
                 // how long a beat takes there and back here (the PC allows for it when it works out who is behind) -
                 // only once it's been measured
                 + (if (t.samples.isNotEmpty()) mapOf("rtt" to String.format(java.util.Locale.US, "%.3f", t.rtt)) else emptyMap()))
