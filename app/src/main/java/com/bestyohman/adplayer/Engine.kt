@@ -1341,6 +1341,7 @@ object Engine {
             exo.playWhenReady = !noplay
             me.ready = true
             lastSave = System.currentTimeMillis()
+            bkLastT = if (noplay) 0L else lastSave; bkLastPos = pos; bkLastId = me.id   // (its listening counted from here)
             if (off == null) bookPrefetch(me, art)
             if (!noplay) say("Playing ${me.title}" + (if (me.author.isNotEmpty()) " by ${me.author}" else "") + (if (pos > 5) " from ${fmtTime(pos)}" else "") + ".")
             if (off != null && resume && at == null) {
@@ -1501,7 +1502,66 @@ object Engine {
         var f = form + ("at" to (System.currentTimeMillis() / 1000.0).toString())
         if (Api.asPass.isNotEmpty()) f = f + ("as_pass" to Api.asPass)      // (sent from a phone: the place is that person's)
         form["item"]?.let { Offline.notePos(it, form["pos"]?.toDoubleOrNull() ?: 0.0) }
-        scope.launch { sendPlace(path, f) }
+        // a book: how long was listened since the last save (kept, for Audiobookshelf's stats, if the PC can't be reached)
+        val chunk = if (path == "/api/play/books/save") bookChunk(form["item"] ?: "", form["pos"]?.toDoubleOrNull() ?: 0.0) else null
+        scope.launch { sendPlace(path, f, chunk) }
+    }
+
+    // ---------------------------------------------------------------- listening while the PC can't be reached (books)
+    // Audiobookshelf counts listening (its Listening Sessions and stats) from what the PC tells it. Listening the PC
+    // didn't hear about - the phone couldn't reach it - is noted here and sent once it can be reached; the PC gives it to
+    // Audiobookshelf as an offline session on the day it was.
+    private var bkLastT = 0L; private var bkLastPos = 0.0; private var bkLastId = ""
+
+    /** Seconds really listened between two saves (as the PC works it out): the time between them while the place moved
+     *  on (any speed from 0.7 times counts in full); a pause, a jump or a long gap isn't listening. */
+    fun listenedBetween(wall: Double, moved: Double): Double =
+        if (wall <= 0 || wall > 120 || moved <= 0.3 || moved > wall * 3.5 + 2) 0.0 else min(wall, moved / 0.7)
+
+    private fun bookChunk(item: String, pos: Double): JSONObject? {
+        val t = System.currentTimeMillis()
+        val c = if (item == bkLastId && bkLastT > 0) {
+            val l = listenedBetween((t - bkLastT) / 1000.0, pos - bkLastPos)
+            if (l > 0) JSONObject().put("item", item).put("start", (t / 1000.0) - l).put("end", t / 1000.0).put("listened", l)
+                .put("from", bkLastPos).put("to", pos) else null
+        } else null
+        bkLastT = t; bkLastPos = pos; bkLastId = item
+        return c
+    }
+
+    private fun offlineListens(): org.json.JSONArray = try { org.json.JSONArray(Prefs.str("offline_listens", "[]")) } catch (e: Exception) { org.json.JSONArray() }
+
+    /** A piece listened while the PC couldn't be reached: joined to the one before when it carries straight on (same
+     *  book, same day, within 10 minutes). */
+    private fun noteOfflineListen(c: JSONObject) {
+        val a = offlineListens()
+        val last = if (a.length() > 0) a.optJSONObject(a.length() - 1) else null
+        val sameDay = { x: Double, y: Double -> java.text.SimpleDateFormat("yyyyMMdd", java.util.Locale.US).let { f -> f.format(java.util.Date((x * 1000).toLong())) == f.format(java.util.Date((y * 1000).toLong())) } }
+        if (last != null && last.s("item") == c.s("item") && c.d("start") - last.d("end") < 600 && sameDay(last.d("start"), c.d("end"))
+            && abs(c.d("from") - last.d("to")) < 120) {
+            last.put("end", c.d("end")).put("to", c.d("to")).put("listened", last.d("listened") + c.d("listened"))
+        } else {
+            a.put(c)
+            while (a.length() > 500) a.remove(0)
+        }
+        Prefs.put("offline_listens", a.toString())
+    }
+
+    /** The listening noted while the PC couldn't be reached, sent to it (each kept until the PC has answered for it). */
+    suspend fun flushOfflineListens() {
+        val a = offlineListens()
+        if (a.length() == 0) return
+        var sent = 0
+        for (i in 0 until a.length()) {
+            val c = a.optJSONObject(i) ?: continue
+            val form = listOf("item", "start", "end", "listened", "from", "to").associateWith { c.opt(it)?.toString() ?: "" }
+            try { Api.post("/api/play/books/listened", form) } catch (e: Exception) { break }   // (can't reach it: next time)
+            sent++
+        }
+        if (sent == 0) return
+        val now = offlineListens()
+        val keep = org.json.JSONArray(); for (i in sent until now.length()) keep.put(now.opt(i))
+        Prefs.put("offline_listens", keep.toString())
     }
 
     // ---------------------------------------------------------------- places: the newest one wins
@@ -1509,9 +1569,12 @@ object Engine {
     // soon as the PC can be reached; the PC keeps a newer place from another device rather than take an older one.
     private fun pendingPlaces(): JSONObject = try { JSONObject(Prefs.str("pending_places", "{}")) } catch (e: Exception) { JSONObject() }
 
-    private suspend fun sendPlace(path: String, f: Map<String, String>) {
+    private suspend fun sendPlace(path: String, f: Map<String, String>, chunk: JSONObject? = null) {
         val key = f["item"] ?: return
-        val ok = try { Api.post(path, f).err().isEmpty() } catch (e: Exception) { false }
+        var reached = false
+        val ok = try { val d = Api.post(path, f); reached = true; d.err().isEmpty() } catch (e: Exception) { false }
+        // (couldn't reach the PC: the listening is kept for later; reached it: anything kept goes now)
+        if (!reached) chunk?.let { noteOfflineListen(it) } else flushOfflineListens()
         val p = pendingPlaces()
         if (ok) { if (p.has(key) && p.getJSONObject(key).optString("at") == f["at"]) p.remove(key) }
         else p.put(key, JSONObject().put("path", path).put("form", JSONObject(f)))
@@ -1530,6 +1593,7 @@ object Engine {
             val now = pendingPlaces(); if (now.optJSONObject(k)?.optJSONObject("form")?.optString("at") == form.optString("at")) now.remove(k)
             Prefs.put("pending_places", now.toString())
         }
+        flushOfflineListens()
     }
 
     /** A download started from the phone's own place: if the PC's place is newer (another device), go there; if the

@@ -2,6 +2,9 @@
 
 Each version below is a release on GitHub (Releases, "v1.8.0" and so on). The newest is also "AD Player (latest)".
 
+## 1.51.0 - 2026-12-14
+- Audiobooks listened to while the PC couldn't be reached (a downloaded book, with no connection) now count in Audiobookshelf: the app keeps a note of the listening and sends it once the PC can be reached, and it's added as a listening session on the day it happened.
+
 ## 1.50.0 - 2026-12-14
 - Playing together: the line at the top says who paused it - "Paused by Jen" - also when someone pauses just themselves (when someone else controls it), instead of still saying "Playing with" them. The others don't wait for, or go back to, someone paused just themselves. "What happened" is gone.
 - The listening screen has no volume slider any more (the phone's own volume buttons do it).
