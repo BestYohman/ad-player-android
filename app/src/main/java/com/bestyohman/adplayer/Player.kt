@@ -118,6 +118,10 @@ fun PlayerScreen(act: MainActivity) {
         }
     }
     val touch = { poke = System.currentTimeMillis() }
+    // picture-in-picture (a phone): kept up to date - its shape, Play or Pause, and that going home shrinks it
+    val vs = exo.videoSize
+    LaunchedEffect(playing, vs.width, vs.height, Engine.tg != null) { act.updatePip() }
+    DisposableEffect(Unit) { onDispose { act.window.decorView.post { act.updatePip() } } }
     // a TV: Back stops the video (buttons showing or not; a box open over it is closed first)
     val keys = remember { androidx.compose.ui.focus.FocusRequester() }
     LaunchedEffect(shown, locked) { if (!shown || locked) try { keys.requestFocus() } catch (e: Exception) { } }
@@ -171,13 +175,14 @@ fun PlayerScreen(act: MainActivity) {
             modifier = Modifier.fillMaxSize()
         )
         if (!Engine.mediaReady || exo.playbackState == androidx.media3.common.Player.STATE_BUFFERING)
-            CircularProgressIndicator(color = Color.White, modifier = Modifier.align(Alignment.Center).size(56.dp))
-        // (a TV: the buttons only once the picture is there - not over a black screen as if it were playing)
-        AnimatedVisibility(shown && !locked && (!Engine.isTv || Engine.mediaReady), enter = fadeIn(), exit = fadeOut(), modifier = Modifier.fillMaxSize()) {
+            CircularProgressIndicator(color = Color.White, modifier = Modifier.align(Alignment.Center).size(if (Pip.on) 28.dp else 56.dp))
+        // (a TV: the buttons only once the picture is there - not over a black screen as if it were playing; in the small
+        //  window, just the picture - its own buttons are Android's)
+        AnimatedVisibility(!Pip.on && shown && !locked && (!Engine.isTv || Engine.mediaReady), enter = fadeIn(), exit = fadeOut(), modifier = Modifier.fillMaxSize()) {
             Controls(v, info, act, touch, { sheet = it }, { dialog = it }, { locked = true; shown = true }, { stats = !stats; Engine.say(if (stats) "Stats for nerds on." else "Stats off.") })
         }
-        if (stats) StatsOverlay({ stats = false }, Modifier.align(Alignment.TopStart).statusBarsPadding().padding(start = 8.dp, top = 76.dp, end = 8.dp))
-        if (locked && shown) {
+        if (stats && !Pip.on) StatsOverlay({ stats = false }, Modifier.align(Alignment.TopStart).statusBarsPadding().padding(start = 8.dp, top = 76.dp, end = 8.dp))
+        if (locked && shown && !Pip.on) {
             Column(Modifier.align(Alignment.Center), horizontalAlignment = Alignment.CenterHorizontally) {
                 IconButton(onClick = { locked = false; touch() }, modifier = Modifier.size(72.dp).clip(CircleShape).background(Color(0x99000000))) {
                     Icon(Ic.Unlock, "Unlock the controls", tint = Color.White, modifier = Modifier.size(36.dp))
@@ -186,6 +191,7 @@ fun PlayerScreen(act: MainActivity) {
             }
         }
     }
+    if (Pip.on) return
     if (sheet.isNotEmpty()) InfoSheet(sheet, v, info) { sheet = "" }
     if (W.trk.isNotEmpty()) TrackSheet(W.trk) { W.trk = "" }
     when (dialog) {

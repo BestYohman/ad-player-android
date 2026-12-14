@@ -17,6 +17,8 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.graphics.Color
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
@@ -27,6 +29,14 @@ import com.google.common.util.concurrent.ListenableFuture
 import kotlinx.coroutines.launch
 
 private var netWatched = false
+
+/** Picture-in-picture (a phone): the video in a small window over other apps. `on` while it is. */
+object Pip {
+    var on by androidx.compose.runtime.mutableStateOf(false)
+    const val ACTION = "com.bestyohman.adplayer.PIP"
+    /** A video is showing full screen on a phone (going home then puts it in the small window). */
+    val wanted: Boolean get() = !Engine.isTv && W.player && Engine.mode == Engine.Mode.VIDEO && Engine.vd != null && Build.VERSION.SDK_INT >= 26
+}
 
 class MainActivity : ComponentActivity() {
     private var controller: ListenableFuture<MediaController>? = null
@@ -52,6 +62,9 @@ class MainActivity : ComponentActivity() {
         Engine.isTv = packageManager.hasSystemFeature(android.content.pm.PackageManager.FEATURE_LEANBACK) ||
             (getSystemService(android.app.UiModeManager::class.java)?.currentModeType == android.content.res.Configuration.UI_MODE_TYPE_TELEVISION)
         setContent { AppTheme { AppRoot(this) } }
+        // the small window's buttons (back, play / pause, forward)
+        androidx.core.content.ContextCompat.registerReceiver(this, pipReceiver, android.content.IntentFilter(Pip.ACTION),
+            androidx.core.content.ContextCompat.RECEIVER_NOT_EXPORTED)
         if (Engine.screen == "boot" || Engine.me == null) Engine.boot()
         if (savedInstanceState == null) {                       // (turning the phone makes the page again: the link was already handled)
             openLink(intent)
@@ -126,7 +139,67 @@ class MainActivity : ComponentActivity() {
         voiceSearch(intent)
     }
 
+    // ---------------------------------------------------------------- picture-in-picture (a phone)
+    private val pipReceiver = object : android.content.BroadcastReceiver() {
+        override fun onReceive(c: android.content.Context, i: android.content.Intent) {
+            when (i.getStringExtra("c")) {
+                "back" -> Engine.cmd(if (Engine.tg == null) "back10" else "back30")
+                "playpause" -> Engine.cmd("playpause")
+                "fwd" -> Engine.cmd("fwd30")
+            }
+            updatePip()
+        }
+    }
+
+    private fun pipAction(c: String, icon: Int, title: String, code: Int): android.app.RemoteAction {
+        val pi = android.app.PendingIntent.getBroadcast(this, code, android.content.Intent(Pip.ACTION).setPackage(packageName).putExtra("c", c),
+            android.app.PendingIntent.FLAG_IMMUTABLE or android.app.PendingIntent.FLAG_UPDATE_CURRENT)
+        return android.app.RemoteAction(android.graphics.drawable.Icon.createWithResource(this, icon), title, title, pi)
+    }
+
+    private fun pipParams(): android.app.PictureInPictureParams {
+        val exo = PlayerHolder.exo
+        val vs = exo.videoSize
+        // (the window's shape is the video's - within what Android allows)
+        val r = if (vs.width > 0 && vs.height > 0) (vs.width * vs.pixelWidthHeightRatio / vs.height).coerceIn(0.42f, 2.38f) else 16f / 9f
+        val b = android.app.PictureInPictureParams.Builder()
+            .setAspectRatio(android.util.Rational((r * 1000).toInt(), 1000))
+            .setActions(listOf(
+                pipAction("back", android.R.drawable.ic_media_rew, if (Engine.tg == null) "Back 10 seconds" else "Back 30 seconds", 1),
+                if (exo.playWhenReady) pipAction("playpause", android.R.drawable.ic_media_pause, "Pause", 2)
+                else pipAction("playpause", android.R.drawable.ic_media_play, "Play", 2),
+                pipAction("fwd", android.R.drawable.ic_media_ff, "Forward 30 seconds", 3)))
+        // Android 12 and later: going home while it plays puts it in the window by itself (smoothly)
+        if (Build.VERSION.SDK_INT >= 31) b.setAutoEnterEnabled(Pip.wanted && exo.playWhenReady).setSeamlessResizeEnabled(true)
+        return b.build()
+    }
+
+    /** Kept up to date while a video shows (its shape, Play or Pause, whether going home shrinks it). */
+    fun updatePip() {
+        if (Engine.isTv || Build.VERSION.SDK_INT < 26) return
+        try { setPictureInPictureParams(pipParams()) } catch (e: Exception) { }
+    }
+
+    /** Going home (or to another app) while a video plays: into the small window (before Android 12, by hand). */
+    override fun onUserLeaveHint() {
+        super.onUserLeaveHint()
+        if (Build.VERSION.SDK_INT in 26..30 && Pip.wanted && PlayerHolder.exo.playWhenReady)
+            try { enterPictureInPictureMode(pipParams()) } catch (e: Exception) { }
+    }
+
+    override fun onPictureInPictureModeChanged(isInPictureInPictureMode: Boolean, newConfig: android.content.res.Configuration) {
+        super.onPictureInPictureModeChanged(isInPictureInPictureMode, newConfig)
+        Pip.on = isInPictureInPictureMode
+        // the window closed (not opened back up to full screen): the video pauses
+        if (!isInPictureInPictureMode) window.decorView.postDelayed({
+            // (playing together it carries on - that's everyone's; Pause on the phone's controls, or Stop, does that)
+            if (!lifecycle.currentState.isAtLeast(androidx.lifecycle.Lifecycle.State.RESUMED) && PlayerHolder.exo.playWhenReady
+                && Engine.mode == Engine.Mode.VIDEO && Engine.tg == null) Engine.cmd("playpause")
+        }, 400)
+    }
+
     override fun onDestroy() {
+        try { unregisterReceiver(pipReceiver) } catch (e: Exception) { }
         if (isFinishing || !isChangingConfigurations) Engine.announcer = null   // (it holds this page; a new one sets its own)
         super.onDestroy()
     }

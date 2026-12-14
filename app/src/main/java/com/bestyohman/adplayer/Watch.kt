@@ -334,7 +334,7 @@ fun WatchApp(act: MainActivity) {
         androidx.compose.runtime.CompositionLocalProvider(
             androidx.compose.ui.platform.LocalDensity provides androidx.compose.ui.unit.Density(dn.density * Look.zoom * Look.tv, dn.fontScale * Look.textScale / Look.zoom)
         ) {
-        InviteDialog(); PairDialog(); DeleteDialog()
+        if (!Pip.on) { InviteDialog(); PairDialog(); DeleteDialog() }      // (not in the small window)
         if (showPlayer && video) {
             val z = minOf(Look.zoom, 1.08f); val t = minOf(Look.textScale, 1.4f)
             androidx.compose.runtime.CompositionLocalProvider(
