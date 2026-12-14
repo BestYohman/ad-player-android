@@ -21,6 +21,12 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.offset
+import androidx.compose.ui.zIndex
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInParent
+import androidx.compose.ui.unit.toSize
+import androidx.compose.ui.graphics.graphicsLayer
+import kotlin.math.roundToInt
 import androidx.compose.foundation.interaction.collectIsFocusedAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.draw.shadow
@@ -202,6 +208,16 @@ object TvCalmScroll : androidx.compose.foundation.gestures.BringIntoViewSpec {
     }
 }
 
+/** A TV: the show, episode or film the remote is on grows a little - only that one, drawn over the ones beside it,
+ *  which stay where they are (as on the Shield's own home screen). */
+@Composable
+fun Modifier.tvGrow(): Modifier {
+    if (!Engine.isTv) return this
+    var f by remember { mutableStateOf(false) }
+    val sc by androidx.compose.animation.core.animateFloatAsState(if (f) 1.08f else 1f, androidx.compose.animation.core.tween(170), label = "grow")
+    return this.zIndex(if (f) 1f else 0f).graphicsLayer { scaleX = sc; scaleY = sc }.onFocusChanged { f = it.hasFocus }
+}
+
 /** A TV: a row that remembers which card the remote was on (down into it goes back there). */
 @OptIn(ExperimentalComposeUiApi::class)
 fun Modifier.tvRow(): Modifier = if (Engine.isTv) this.focusRestorer() else this
@@ -236,22 +252,48 @@ fun TvTopNav() {
             Text("AD Player", color = EFg, fontWeight = FontWeight.ExtraBold, fontSize = 18.sp, style = tvOutlined(),
                 modifier = Modifier.padding(start = 8.dp).semantics { heading() })
         }
+        // one white pill for the remote, sliding from tab to tab (not jumping) as on the Shield's own menu; it fades in
+        // where the remote lands when it comes up to the menu
+        val shield = !Look.low
+        val spots = remember { androidx.compose.runtime.mutableStateMapOf<String, androidx.compose.ui.geometry.Rect>() }
+        var onKey by remember { mutableStateOf<String?>(null) }
+        val px = remember { androidx.compose.animation.core.Animatable(0f) }
+        val pw = remember { androidx.compose.animation.core.Animatable(0f) }
+        val pa = remember { androidx.compose.animation.core.Animatable(0f) }
+        val r0 = onKey?.let { spots[it] }
+        LaunchedEffect(onKey, r0) {
+            val r = r0
+            if (r == null) { pa.animateTo(0f, androidx.compose.animation.core.tween(150)); return@LaunchedEffect }
+            if (pa.value < 0.05f) { px.snapTo(r.left); pw.snapTo(r.width) }        // (coming up to the menu: appears there)
+            launch { pa.animateTo(1f, androidx.compose.animation.core.tween(150)) }
+            val spec = androidx.compose.animation.core.spring<Float>(dampingRatio = 0.85f, stiffness = 500f)
+            launch { px.animateTo(r.left, spec) }
+            pw.animateTo(r.width, spec)
+        }
+        val density = androidx.compose.ui.platform.LocalDensity.current
+        Box(contentAlignment = Alignment.CenterStart) {
+        if (shield && r0 != null) Box(Modifier
+            .offset { androidx.compose.ui.unit.IntOffset(px.value.roundToInt(), 0) }
+            .size(with(density) { pw.value.toDp() }, with(density) { r0.height.toDp() })
+            .graphicsLayer { alpha = pa.value }
+            .clip(RoundedCornerShape(22.dp)).background(Color.White))
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
         tabs.forEach { (k, l, ic) ->
             val on = k == cur
-            // as on the Shield's own menu: soft grey words; the one the remote is on in a white pill (dark words); the
+            // as on the Shield's own menu: soft grey words; the one the remote is on in the white pill (dark words); the
             // page that's open in a see-through pill. (Low vision: its own strong colors and the usual outline.)
             val src = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
             val focused by src.collectIsFocusedAsState()
-            val shield = !Look.low
+            LaunchedEffect(focused) { if (focused) onKey = k else if (onKey == k) onKey = null }
             val bg by androidx.compose.animation.animateColorAsState(
                 if (!shield) (if (on) EMain else Color.Transparent)
-                else if (focused) Color.White else if (on) Color(0x47FFFFFF) else Color.Transparent, label = "tab")
+                else if (on && !focused) Color(0x47FFFFFF) else Color.Transparent, label = "tab")
             val c by androidx.compose.animation.animateColorAsState(
                 if (!shield) (if (on) EInk else EFg)
                 else if (focused) Color(0xFF1F2023) else if (on) Color.White else Color(0xFFC9CDD4), label = "tabText")
             Row(
                 Modifier.heightIn(min = 44.dp).then(if (on) Modifier.focusRequester(first) else Modifier)
+                    .onGloballyPositioned { spots[k] = androidx.compose.ui.geometry.Rect(it.positionInParent(), it.size.toSize()) }
                     .clip(RoundedCornerShape(22.dp)).background(bg)
                     .clickable(interactionSource = src, indication = if (shield) null else LocalIndication.current) {
                         TvNav.fromMenu = true
@@ -268,11 +310,12 @@ fun TvTopNav() {
                     .padding(horizontal = 16.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                // (the black edge only on the picture behind - not inside a white pill)
+                // (the black edge only on the picture behind - not inside a pill)
                 if (shield && (focused || on)) Icon(ic, null, tint = c, modifier = Modifier.size(20.dp)) else TvOutlinedIcon(ic, c, 20.dp)
                 Text(l, color = c, fontSize = 16.sp, fontWeight = if (on || focused) FontWeight.Bold else FontWeight.Medium,
                     style = if (shield && (focused || on)) androidx.compose.ui.text.TextStyle.Default else tvOutlined(), modifier = Modifier.padding(start = 8.dp))
             }
+        }
         }
         }
         Box(Modifier.weight(1f), contentAlignment = Alignment.CenterEnd) { TvClock() }

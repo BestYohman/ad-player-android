@@ -2,6 +2,10 @@
 
 Each version below is a release on GitHub (Releases, "v1.8.0" and so on). The newest is also "AD Player (latest)".
 
+## 1.47.0 - 2026-12-13
+- TV: the menu's white pill slides from one page's name to the next as the remote moves along, instead of jumping.
+- TV: the show, episode or film the remote is on grows a little - only that one, over the ones beside it.
+
 ## 1.46.0 - 2026-12-13
 - TV: going up to the menu, the page goes back to its top first and the menu comes down with it - it no longer lands on top of the page's buttons; the gap between them is always kept.
 - TV: the menu looks like the Shield's own: soft grey words, a white pill on the one the remote is on, and a see-through pill behind the page that's open.

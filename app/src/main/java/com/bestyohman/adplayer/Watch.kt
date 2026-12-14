@@ -3,6 +3,7 @@ package com.bestyohman.adplayer
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.zIndex
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.draw.clipToBounds
 import kotlin.math.roundToInt
 import androidx.compose.foundation.focusGroup
@@ -887,7 +888,7 @@ fun PosterCard(item: Item, width: Dp, wide: Boolean = false, square: Boolean = f
         else -> item.year
     }
     Column(
-        Modifier.width(width).tvFocusKey(fkey).combinedClickable(onClick = onTap, onLongClick = onLong)
+        Modifier.tvGrow().width(width).tvFocusKey(fkey).combinedClickable(onClick = onTap, onLongClick = onLong)
             .clearAndSetSemantics { contentDescription = item.spoken(); role = Role.Button; onClick { onTap(); true } },
         horizontalAlignment = Alignment.Start
     ) {
@@ -1756,13 +1757,17 @@ fun Chip(text: String, on: Boolean, radio: Boolean = false, onClick: () -> Unit)
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun EpRow(it: Item) {
+    // a TV: the remote on an episode - its picture grows a little (from its top left corner, staying in the row)
+    var on by remember { mutableStateOf(false) }
+    val grow by androidx.compose.animation.core.animateFloatAsState(if (on && Engine.isTv) 1.08f else 1f, androidx.compose.animation.core.tween(170), label = "grow")
     Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp)) {
         Row(
-            Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).tvFocusKey("ep|" + it.id).clickable { W.go(Page("item", it.id, it.name, "Episode")) }
+            Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).onFocusChanged { f -> on = f.hasFocus }.tvFocusKey("ep|" + it.id).clickable { W.go(Page("item", it.id, it.name, "Episode")) }
                 .semantics(mergeDescendants = true) { role = Role.Button },
             verticalAlignment = Alignment.Top
         ) {
-            Poster(it, it.thumb, 480, Modifier.width(150.dp).aspectRatio(16f / 9f), it.name)
+            Poster(it, it.thumb, 480, Modifier.zIndex(1f).graphicsLayer { scaleX = grow; scaleY = grow; transformOrigin = androidx.compose.ui.graphics.TransformOrigin(0f, 0f) }
+                .width(150.dp).aspectRatio(16f / 9f), it.name)
             Column(Modifier.weight(1f).padding(start = 12.dp)) {
                 Text(it.epTitle(), color = EFg, fontSize = 16.sp, fontWeight = FontWeight.Bold, lineHeight = 20.sp)
                 val m = listOf(it.length.ifEmpty { it.rt }, if (it.resume.isNotEmpty()) "resumes at ${it.resume}" else if (W.isPlayed(it)) "watched" else "",
@@ -1852,7 +1857,7 @@ private fun EpisodeCard(item: Item) {
     // the picture plays it; the words open its page (like Emby)
     Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp)) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            Box(Modifier.width(150.dp).aspectRatio(16f / 9f).clickable(onClick = play)
+            Box(Modifier.tvGrow().width(150.dp).aspectRatio(16f / 9f).clickable(onClick = play)
                 .clearAndSetSemantics { contentDescription = "Play " + item.spoken(); role = Role.Button; onClick { play(); true } }) {
                 Poster(item, item.thumb, 480, Modifier.fillMaxSize(), round = 6.dp)
                 Box(
