@@ -2730,7 +2730,8 @@ object Engine {
         val t = tg ?: return
         if (d.b("gone")) {
             val msg = d.s("msg").ifEmpty { "Playing together has ended." }
-            if (d.b("left")) tgEnd(null) else tgRejoin(t, msg)
+            // (over - stopped for everyone, or finished: not a dropped connection to join again)
+            if (d.b("left")) tgEnd(null) else if (d.b("over")) tgEnd(msg) else tgRejoin(t, msg)
             return
         }
         if (d.s("id").isEmpty()) return

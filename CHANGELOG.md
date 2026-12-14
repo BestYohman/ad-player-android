@@ -4,7 +4,8 @@ Each version below is a release on GitHub (Releases, "v1.8.0" and so on). The ne
 
 ## 1.53.0 - 2026-12-14
 - Play together partners: on a show's, film's or audiobook's page, "Play together partner" asks someone to be your partner for it (it starts when they say yes - their answer card is on Home, with a notification). Whenever either of you plays it, the other gets a Join card and a notification, and joins in step without stopping it. "Keep me updated" (each chooses): your place follows your partner's, whoever is further on, whether you play together or not.
-- What plays on this phone alone - a book or a film's AD too, not only a video - can be joined from your other devices (and by a partner).
+- What plays on this phone alone - a book or a film's AD too, not only a video - can be joined by your partner.
+- Playing together: when someone stops it for everyone, this phone ends straight away instead of first trying to join it again.
 
 ## 1.52.1 - 2026-12-14
 - Playing together: Stop says "Stop for everyone" only to whoever controls it; anyone else sees "Leave". Fixed: Stop for everyone could just leave (the others carried on) without saying so - it now stops it for everyone, or says why it couldn't.
