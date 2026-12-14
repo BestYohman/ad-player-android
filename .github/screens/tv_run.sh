@@ -121,6 +121,14 @@ sleep 5
 shot tv_05_movie 1
 expect "the movie page starts on Play" "$(focused)" "@(Play*|Resume*)"
 expect "the menu shows at the top while the page hasn't moved" "$(onscreen 'Home, selected')" "yes"
+PLAY_Y=$(python3 - <<'PY'
+import re, xml.etree.ElementTree as ET
+for n in ET.parse("shots/ui.xml").iter("node"):
+    d = n.get("content-desc") or ""
+    if d.startswith("Play ") or d.startswith("Resume"):
+        print(re.findall(r"\d+", n.get("bounds"))[1]); break
+PY
+)
 keys 20 12
 shot tv_23_movie_bottom 2
 expect "the menu has gone up with the movie's page" "$(onscreen 'Home, selected')" "no"
@@ -133,6 +141,15 @@ expect "down reaches the cast at the bottom" "$(onscreen 'Cast')" "yes"
 keys 19 20
 expect "up goes back up to the menu" "$(focused)" "@(Home*|Shows*|Movies*|Books*|Search*|Settings*)"
 shot tv_24_movie_top 2
+dump
+expect "back at the menu, the buttons are where they were (the gap to the menu kept)" "$(python3 - <<'PY'
+import re, xml.etree.ElementTree as ET
+for n in ET.parse("shots/ui.xml").iter("node"):
+    d = n.get("content-desc") or ""
+    if d.startswith("Play ") or d.startswith("Resume"):
+        print(re.findall(r"\d+", n.get("bounds"))[1]); break
+PY
+)" "$PLAY_Y"
 keys 20 1
 expect "down from the menu goes to the buttons" "$(focused)" "@(Play*|Resume*|Play on*|Play together*|Add to*|Mark as*)"
 # along the buttons: the page stays still (it used to move up and down)

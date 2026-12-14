@@ -2,6 +2,10 @@
 
 Each version below is a release on GitHub (Releases, "v1.8.0" and so on). The newest is also "AD Player (latest)".
 
+## 1.46.0 - 2026-12-13
+- TV: going up to the menu, the page goes back to its top first and the menu comes down with it - it no longer lands on top of the page's buttons; the gap between them is always kept.
+- TV: the menu looks like the Shield's own: soft grey words, a white pill on the one the remote is on, and a see-through pill behind the page that's open.
+
 ## 1.45.0 - 2026-12-13
 - TV: the menu at the top is part of the page on every screen - it stays at the top until the page moves down, then goes up and off the screen with it (the gap between it and the buttons under it kept), and comes back at the top of the page or when the remote goes up to it. The time goes with it.
 - TV: no dark band behind the menu on any screen; Home's big picture goes up behind it, as a title's picture does.

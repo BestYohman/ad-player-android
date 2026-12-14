@@ -21,6 +21,8 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.interaction.collectIsFocusedAsState
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.focus.FocusDirection
 import androidx.compose.ui.input.key.Key
@@ -42,7 +44,6 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.mutableLongStateOf
-import androidx.compose.runtime.getValue
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
@@ -238,10 +239,21 @@ fun TvTopNav() {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
         tabs.forEach { (k, l, ic) ->
             val on = k == cur
+            // as on the Shield's own menu: soft grey words; the one the remote is on in a white pill (dark words); the
+            // page that's open in a see-through pill. (Low vision: its own strong colors and the usual outline.)
+            val src = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
+            val focused by src.collectIsFocusedAsState()
+            val shield = !Look.low
+            val bg by androidx.compose.animation.animateColorAsState(
+                if (!shield) (if (on) EMain else Color.Transparent)
+                else if (focused) Color.White else if (on) Color(0x47FFFFFF) else Color.Transparent, label = "tab")
+            val c by androidx.compose.animation.animateColorAsState(
+                if (!shield) (if (on) EInk else EFg)
+                else if (focused) Color(0xFF1F2023) else if (on) Color.White else Color(0xFFC9CDD4), label = "tabText")
             Row(
                 Modifier.heightIn(min = 44.dp).then(if (on) Modifier.focusRequester(first) else Modifier)
-                    .clip(RoundedCornerShape(22.dp)).background(if (on && Look.low) EMain else Color.Transparent)   // (the page that's open: in green, no patch behind it)
-                    .clickable {
+                    .clip(RoundedCornerShape(22.dp)).background(bg)
+                    .clickable(interactionSource = src, indication = if (shield) null else LocalIndication.current) {
                         TvNav.fromMenu = true
                         when (k) {
                             "shows" -> W.openTab(k, Page("libtab", "tvshows"))
@@ -256,9 +268,10 @@ fun TvTopNav() {
                     .padding(horizontal = 16.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                val c = if (on) (if (Look.low) EInk else EGreen) else EFg
-                TvOutlinedIcon(ic, c, 20.dp)
-                Text(l, color = c, fontSize = 16.sp, fontWeight = if (on) FontWeight.Bold else FontWeight.Medium, style = tvOutlined(), modifier = Modifier.padding(start = 8.dp))
+                // (the black edge only on the picture behind - not inside a white pill)
+                if (shield && (focused || on)) Icon(ic, null, tint = c, modifier = Modifier.size(20.dp)) else TvOutlinedIcon(ic, c, 20.dp)
+                Text(l, color = c, fontSize = 16.sp, fontWeight = if (on || focused) FontWeight.Bold else FontWeight.Medium,
+                    style = if (shield && (focused || on)) androidx.compose.ui.text.TextStyle.Default else tvOutlined(), modifier = Modifier.padding(start = 8.dp))
             }
         }
         }
