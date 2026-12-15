@@ -190,6 +190,9 @@ object W {
     val stack = mutableStateListOf(Page("home"))
     var tab by mutableStateOf("home")
     var player by mutableStateOf(false)               // the full-screen player is showing
+    /** What the full-screen player was last opened for (until it's opened for what just started, the small player
+     *  isn't shown - it flashed up for a moment when Play was pressed). */
+    var openedFor by mutableStateOf<Any?>(null)
     var refresh by mutableIntStateOf(0)                // bumped when something changed (watched, finished...)
     val cache = mutableStateMapOf<String, JSONObject>()
     val played = mutableStateMapOf<String, Boolean>()  // marked played / not played here (before the lists catch up)
@@ -311,9 +314,9 @@ fun WatchApp(act: MainActivity) {
         val loc = Engine.loc
         val nowId = Engine.playingItemId()
         LaunchedEffect(nowId) { Engine.npEpSync(nowId) }
-        LaunchedEffect(vd) { if (vd != null) W.player = true }
-        LaunchedEffect(bk) { if (bk != null) W.player = true }
-        LaunchedEffect(loc) { if (loc != null) W.player = true }
+        LaunchedEffect(vd) { if (vd != null) { W.player = true; W.openedFor = vd } }
+        LaunchedEffect(bk) { if (bk != null) { W.player = true; W.openedFor = bk } }
+        LaunchedEffect(loc) { if (loc != null) { W.player = true; W.openedFor = loc } }
         val video = Engine.mode == Engine.Mode.VIDEO && vd != null
         val audio = (Engine.mode == Engine.Mode.BOOK && bk != null) || (Engine.mode == Engine.Mode.AUDIO && loc != null)
         val showPlayer = W.player && (video || audio)
@@ -655,6 +658,9 @@ private fun MiniPlayer() {
     val st = Engine.status()
     if (!st.playing || W.player) return
     if (W.stack.lastOrNull()?.kind == "nowplaying") return
+    // just started here: the full-screen player is opening (not this first)
+    val cur: Any? = Engine.vd ?: Engine.bk ?: Engine.loc
+    if (cur != null && W.openedFor !== cur) return
     val v = Engine.vd; val b = Engine.bk
     val pic = when {
         b != null -> "/api/play/books/cover/${b.id}"

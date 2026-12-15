@@ -121,6 +121,42 @@ object Engine {
 
     const val NO_AD = "No audio description – playing the soundtrack."
 
+    // ---------------------------------------------------------------- what the car asks and is told
+    /** Android Auto connected (and for 10 minutes after): what it asks for and what the phone tells it go to the PC's
+     *  log, kept while there's no connection - to see what closes its controls. */
+    var carOn = false
+    private var carOffAt = 0L
+    private val carLines = mutableListOf<String>()
+    private var carFlushing = false
+    fun carSeen(on: Boolean, who: String) {
+        if (on) carOn = true else { carOn = false; carOffAt = SystemClock.elapsedRealtime() }
+        carLog(if (on) "the car connected ($who)" else "the car disconnected ($who)", force = true)
+    }
+    fun carLog(msg: String, force: Boolean = false) {
+        if (!force && !carOn && SystemClock.elapsedRealtime() - carOffAt > 600_000) return
+        val at = java.text.SimpleDateFormat("HH:mm:ss", java.util.Locale.US).format(java.util.Date())
+        synchronized(carLines) { carLines.add("$at $msg"); while (carLines.size > 300) carLines.removeAt(0) }
+        carFlush()
+    }
+    private fun carFlush() {
+        if (carFlushing) return
+        carFlushing = true
+        scope.launch {
+            try {
+                delay(3000)
+                while (true) {
+                    val batch = synchronized(carLines) { carLines.take(40) }
+                    if (batch.isEmpty()) break
+                    val ok = try { Api.post("/api/play/clientlog", mapOf("app" to "Android app", "msg" to batch.joinToString("\n"))); true }
+                        catch (e: Exception) { false }
+                    if (!ok) { delay(15_000); continue }
+                    synchronized(carLines) { repeat(batch.size) { if (carLines.isNotEmpty()) carLines.removeAt(0) } }
+                }
+            } finally { carFlushing = false }
+        }
+    }
+    private fun stateName(s: Int) = when (s) { Player.STATE_IDLE -> "idle"; Player.STATE_BUFFERING -> "loading"; Player.STATE_READY -> "ready"; Player.STATE_ENDED -> "ended"; else -> "$s" }
+
     fun say(t: String) {
         if (t.isEmpty()) return
         message = t
@@ -745,6 +781,7 @@ object Engine {
     }
 
     private fun playUrl(url: String, title: String, artist: String, startS: Double, play: Boolean, sub: String = "") {
+        if (waiting != null || mode == Mode.AUDIO) carLog("the audio starts: " + (if (url.contains(".m3u8")) "the PC's stream" else "a file on the phone") + " at ${startS.toInt()} s, ${if (play) "playing" else "paused"}")
         waiting = null
         mediaReady = false
         // (a sound track or subtitles picked in a file played before don't carry over)
@@ -903,6 +940,7 @@ object Engine {
 
     @androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
     private fun holdPlace(title: String) {
+        carLog("shows '$title' as Getting the audio ready (silence)")
         waiting = MediaMetadata.Builder().setTitle(title).setDisplayTitle(title)
             .setArtist("Getting the audio ready…").setSubtitle("Getting the audio ready…").build()
         mediaReady = false
@@ -942,6 +980,7 @@ object Engine {
 
     private fun switchToLocal(me: Loc, f: java.io.File) {
         if (me.local || mode != Mode.AUDIO) return
+        carLog("switches to the whole audio, downloaded to the phone")
         val pos = exo.currentPosition
         val play = exo.playWhenReady
         me.local = true
@@ -1189,6 +1228,7 @@ object Engine {
 
     /** Starts "ad:<item>" (just the audio description) or "book:<id>"; true once it's playing. */
     suspend fun playForCar(mediaId: String, title: String): Boolean {
+        carLog("the car chose $mediaId '$title'")
         if (tg != null) tgLeave(true)
         val id = mediaId.substringAfter(':')
         when {
@@ -1686,6 +1726,7 @@ object Engine {
 
     val playerListener = object : Player.Listener {
         override fun onPlaybackStateChanged(state: Int) {
+            carLog("player: ${stateName(state)}" + (if (waiting != null) " (the silence while it gets ready)" else "") + " - ${mode.name.lowercase()}, playing ${exo.isPlaying}")
             if (waiting != null) { tick++; return }          // (the silence while it gets ready)
             if (state == Player.STATE_READY) {
                 if (recoverTries > 0 && mediaReady) say("Back again.")
@@ -1703,14 +1744,26 @@ object Engine {
         // playing together: the headphones came out (or another app took the sound) - it pauses for everyone,
         // instead of the phone being started again on its loudspeaker a moment later
         override fun onPlayWhenReadyChanged(playWhenReady: Boolean, reason: Int) {
+            carLog("player: " + (if (playWhenReady) "play" else "pause") + " (" + when (reason) {
+                Player.PLAY_WHEN_READY_CHANGE_REASON_USER_REQUEST -> "asked"
+                Player.PLAY_WHEN_READY_CHANGE_REASON_AUDIO_FOCUS_LOSS -> "another app took the sound"
+                Player.PLAY_WHEN_READY_CHANGE_REASON_AUDIO_BECOMING_NOISY -> "the headphones or car disconnected"
+                Player.PLAY_WHEN_READY_CHANGE_REASON_REMOTE -> "remote"
+                Player.PLAY_WHEN_READY_CHANGE_REASON_END_OF_MEDIA_ITEM -> "end of it"
+                else -> "reason $reason"
+            } + ")")
             if (!playWhenReady && tg != null && (reason == Player.PLAY_WHEN_READY_CHANGE_REASON_AUDIO_BECOMING_NOISY ||
                     reason == Player.PLAY_WHEN_READY_CHANGE_REASON_AUDIO_FOCUS_LOSS)) tgPauseHere()
         }
         override fun onPlayerError(error: PlaybackException) {
+            carLog("player error: ${error.errorCodeName} - ${error.message} ${error.cause?.message ?: ""}".take(280))
             recover(error)
             tick++
         }
         override fun onTracksChanged(tracks: androidx.media3.common.Tracks) { applyPick(tracks) }
+        override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
+            carLog("player: now '${mediaItem?.mediaMetadata?.title ?: ""}' (${mediaItem?.mediaId ?: "none"}" + (if (exo.isCurrentMediaItemLive) ", live" else "") + ", reason $reason)")
+        }
         override fun onPositionDiscontinuity(oldPosition: Player.PositionInfo, newPosition: Player.PositionInfo, reason: Int) {
             if (reason == Player.DISCONTINUITY_REASON_SEEK) lastSeekAt = System.currentTimeMillis()
         }
@@ -1794,6 +1847,7 @@ object Engine {
      *  Previous and next are 30 seconds back and forward (a tap on the headset never moves her far from her place;
      *  chapters and episodes are chosen in the app). Stop (Hey Google, the headset, the car) is the app's own Stop. */
     fun onTransport(c0: String): Boolean {
+        carLog("asked: $c0")
         val c = when (c0) { "prev" -> "back30"; "next" -> "fwd30"; else -> c0 }
         if (tg != null) { tgCmd(c); return true }
         if (mode == Mode.NONE) return false

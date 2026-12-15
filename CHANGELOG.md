@@ -2,6 +2,10 @@
 
 Each version below is a release on GitHub (Releases, "v1.8.0" and so on). The newest is also "AD Player (latest)".
 
+## 1.54.3 - 2026-12-15
+- TV (and phone): pressing Play no longer flashes up the small player for a moment before the full-screen player opens.
+- Android Auto: what the car asks for and what the phone tells it (and any playback errors or the sound being taken) go to the PC's log while the car is connected, to find what still closes the car's controls when the audio starts.
+
 ## 1.54.2 - 2026-12-15
 - Android Auto: choosing a film or episode shows it straight away ("Getting the audio ready…"), so the car's controls stay up - Pause and Stop work from the start - and the audio takes over in the same place. Before, the controls flashed and closed while the PC got the audio ready, and only the phone could pause or stop it. Switching from one to another keeps the controls up too.
 

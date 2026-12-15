@@ -57,6 +57,15 @@ class CarLibrary : MediaLibrarySession.Callback {
     }
 
     /** The car (and lock screen) may use the extra buttons: 30 seconds back and forward, and a bookmark. */
+    // (the car's comings and goings, for the PC's log: Android Auto is com.google.android.projection.gearhead)
+    private fun isCar(c: MediaSession.ControllerInfo) = c.packageName.contains("gearhead") || c.packageName.contains("android.car") || c.packageName.contains("automotive")
+    override fun onDisconnected(session: MediaSession, controller: MediaSession.ControllerInfo) {
+        if (isCar(controller)) Engine.carSeen(false, controller.packageName)
+    }
+    override fun onPostConnect(session: MediaSession, controller: MediaSession.ControllerInfo) {
+        if (isCar(controller)) Engine.carSeen(true, controller.packageName)
+    }
+
     override fun onConnect(session: MediaSession, controller: MediaSession.ControllerInfo): MediaSession.ConnectionResult {
         val cmds = MediaSession.ConnectionResult.DEFAULT_SESSION_AND_LIBRARY_COMMANDS.buildUpon()
         CarButtons.all.forEach { cmds.add(it) }
