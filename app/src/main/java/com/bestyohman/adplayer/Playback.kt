@@ -218,9 +218,10 @@ class SessionPlayer(p: Player) : ForwardingPlayer(p) {
         return Chap(c.start, max(end, c.start + 1), i, b.chapters.size, c.title)
     }
 
-    override fun getDuration(): Long = chap()?.let { ((it.end - it.start) * 1000).toLong() } ?: super.getDuration()
-    override fun getContentDuration(): Long = chap()?.let { ((it.end - it.start) * 1000).toLong() } ?: super.getContentDuration()
-    override fun getCurrentPosition(): Long =
+    // (the silence while its audio gets ready: no length, no place - just its title)
+    override fun getDuration(): Long = if (Engine.waiting != null) C.TIME_UNSET else chap()?.let { ((it.end - it.start) * 1000).toLong() } ?: super.getDuration()
+    override fun getContentDuration(): Long = if (Engine.waiting != null) C.TIME_UNSET else chap()?.let { ((it.end - it.start) * 1000).toLong() } ?: super.getContentDuration()
+    override fun getCurrentPosition(): Long = if (Engine.waiting != null) 0L else
         chap()?.let { ((Engine.bookPos() - it.start) * 1000).toLong().coerceIn(0, ((it.end - it.start) * 1000).toLong()) } ?: super.getCurrentPosition()
     override fun getContentPosition(): Long = currentPosition
     override fun getBufferedPosition(): Long {
@@ -233,6 +234,7 @@ class SessionPlayer(p: Player) : ForwardingPlayer(p) {
     override fun getContentBufferedPosition(): Long = bufferedPosition
 
     override fun getMediaMetadata(): MediaMetadata {
+        Engine.waiting?.let { return it }
         val base = super.getMediaMetadata()
         val c = chap() ?: return base
         val b = Engine.bk ?: return base

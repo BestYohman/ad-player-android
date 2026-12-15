@@ -745,6 +745,7 @@ object Engine {
     }
 
     private fun playUrl(url: String, title: String, artist: String, startS: Double, play: Boolean, sub: String = "") {
+        waiting = null
         mediaReady = false
         // (a sound track or subtitles picked in a file played before don't carry over)
         pendingPick = null; pendingSub = false
@@ -768,11 +769,14 @@ object Engine {
     /** Just the audio (the AD track, or the soundtrack when playing together and there's no AD).
      *  any: she chose one without audio description (its soundtrack is played then). */
     fun listenStart(id: String, label: String, resume: Boolean, tgPos: Double? = null, hint: Double = -1.0, any: Boolean = false, at: Double? = null) {
-        stopPhone(true)
+        val off = Offline.done(id, "audio")
+        val hold = tgPos == null && off == null
+        // (what played before isn't emptied out first when this one is shown at once: the car's controls stay up)
+        stopPhone(true, keep = hold)
         val me = Loc(id, label, tgPos != null)
         loc = me; mode = Mode.AUDIO
         if (!me.tg) noteLast("ad:$id", label)
-        val off = Offline.done(id, "audio")
+        if (hold) holdPlace(label)
         if (off != null) {                                  // downloaded: play it from the phone
             me.title = off.title; me.hasNext = off.hasNext; me.runtime = off.runtime; me.local = true
             me.resumeS = tgPos ?: at ?: if (resume) (if (off.posAt > 0 || hint <= 0) off.pos else hint) else 0.0
@@ -836,7 +840,9 @@ object Engine {
                 }
             }
             me.progress = 100; me.seeking = false; tick++
-            playUrl(d.s("url"), me.title, if (me.hasAd) "Audio description" else "Soundtrack", max(0.0, me.resumeS - me.off), !me.tg)
+            // (paused from the car or the lock screen while it got ready: it stays paused)
+            val go = !me.tg && (waiting == null || exo.playWhenReady)
+            playUrl(d.s("url"), me.title, if (me.hasAd) "Audio description" else "Soundtrack", max(0.0, me.resumeS - me.off), go)
             me.ready = true
             if (!me.tg) fetchWhole(me)
             if (!me.tg) say((if (!me.hasAd) "$NO_AD " else "") + "Playing ${me.title} on this phone" + (if (me.resumeS > 5) " from ${fmtTime(me.resumeS)}" else "") + ".")
@@ -887,6 +893,30 @@ object Engine {
     // 2. When the connection drops (or the phone moves between Wi-Fi and mobile data) it carries on by itself.
     // 3. Video quality: chosen, or "Auto", which steps down when the video keeps getting stuck.
     private var wholeJob: Job? = null
+
+    /** Something chosen whose audio the PC is still making: shown already (its title, "Getting the audio ready…"),
+     *  playing silence, so the car's controls open and stay up - Pause and Stop work from the start - until the audio
+     *  takes over in the same place. (Android Auto closed its controls when there was nothing to show for a few seconds,
+     *  and didn't open them again once the sound began.) */
+    var waiting: MediaMetadata? = null
+        private set
+
+    @androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
+    private fun holdPlace(title: String) {
+        waiting = MediaMetadata.Builder().setTitle(title).setDisplayTitle(title)
+            .setArtist("Getting the audio ready…").setSubtitle("Getting the audio ready…").build()
+        mediaReady = false
+        exo.setMediaSource(androidx.media3.exoplayer.source.SilenceMediaSource.Factory().setDurationUs(6L * 3600 * 1_000_000).createMediaSource())
+        exo.prepare()
+        exo.playWhenReady = true
+    }
+
+    /** It didn't come (couldn't be made, stopped, something else started): the silence goes. */
+    private fun dropWait() {
+        if (waiting == null) return
+        waiting = null
+        try { exo.stop(); exo.clearMediaItems() } catch (e: Exception) { }
+    }
 
     private fun fetchWhole(me: Loc) {
         wholeJob?.cancel()
@@ -1169,7 +1199,8 @@ object Engine {
         for (i in 0 until 240) {                  // up to 2 minutes for the PC to get the audio ready
             delay(500)
             if (mode == Mode.NONE) return false
-            if (exo.mediaItemCount > 0 && (loc?.ready == true || bk?.ready == true)) return true
+            // (its audio still being made: the car is shown it already, "Getting the audio ready…")
+            if (exo.mediaItemCount > 0 && (loc?.ready == true || bk?.ready == true || waiting != null)) return true
         }
         return false
     }
@@ -1599,8 +1630,9 @@ object Engine {
         }
     }
 
-    fun stopPhone(quiet: Boolean) {
+    fun stopPhone(quiet: Boolean, keep: Boolean = false) {
         if (mode != Mode.NONE) savePlace()
+        if (!keep) waiting = null
         val v = vd
         if (v != null && v.tok.isNotEmpty()) scope.launch { try { Api.post("/api/play/video/stop", mapOf("tok" to v.tok)) } catch (e: Exception) { } }
         wholeJob?.cancel()
@@ -1609,7 +1641,7 @@ object Engine {
         recoverTries = 0
         mediaReady = false
         fullscreen = false
-        try { exo.stop(); exo.clearMediaItems() } catch (e: Exception) { }
+        if (!keep) try { exo.stop(); exo.clearMediaItems() } catch (e: Exception) { }
         if (!quiet) say("Stopped.")
     }
 
@@ -1654,6 +1686,7 @@ object Engine {
 
     val playerListener = object : Player.Listener {
         override fun onPlaybackStateChanged(state: Int) {
+            if (waiting != null) { tick++; return }          // (the silence while it gets ready)
             if (state == Player.STATE_READY) {
                 if (recoverTries > 0 && mediaReady) say("Back again.")
                 mediaReady = true; recoverTries = 0
@@ -1685,6 +1718,7 @@ object Engine {
 
     private fun everySecond() {
         tick++
+        if (waiting != null && (mode != Mode.AUDIO || loc?.ready != false)) dropWait()
         watchStalls()
         if (tick % 5 == 0) tvHere()
         // a TV the phone passes a stream on to: its place kept, and the next episode, with the app in the background too

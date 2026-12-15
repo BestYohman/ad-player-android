@@ -2,6 +2,9 @@
 
 Each version below is a release on GitHub (Releases, "v1.8.0" and so on). The newest is also "AD Player (latest)".
 
+## 1.54.2 - 2026-12-15
+- Android Auto: choosing a film or episode shows it straight away ("Getting the audio ready…"), so the car's controls stay up - Pause and Stop work from the start - and the audio takes over in the same place. Before, the controls flashed and closed while the PC got the audio ready, and only the phone could pause or stop it. Switching from one to another keeps the controls up too.
+
 ## 1.54.1 - 2026-12-14
 - Home: when the TV is playing something there's a Join for (a partner's, or someone else's), only the Join shows - not the TV's Now playing as well.
 
