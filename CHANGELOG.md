@@ -2,6 +2,9 @@
 
 Each version below is a release on GitHub (Releases, "v1.8.0" and so on). The newest is also "AD Player (latest)".
 
+## 1.54.0 - 2026-12-14
+- Playing together with just the audio: it starts in a few seconds wherever everyone is - the PC makes it on the go from there, instead of the whole audio being made and downloaded first. Skipping somewhere not made yet takes a few seconds. (Needs the PC's 2.77.0.)
+
 ## 1.53.0 - 2026-12-14
 - Play together partners: on a show's, film's or audiobook's page, "Play together partner" asks someone to be your partner for it (it starts when they say yes - their answer card is on Home, with a notification). Whenever either of you plays it, the other gets a Join card and a notification, and joins in step without stopping it. "Keep me updated" (each chooses): your place follows your partner's, whoever is further on, whether you play together or not.
 - What plays on this phone alone - a book or a film's AD too, not only a video - can be joined by your partner.

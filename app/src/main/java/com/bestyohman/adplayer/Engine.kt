@@ -565,6 +565,8 @@ object Engine {
     class Loc(val item: String, var title: String, val tg: Boolean) {
         var ready = false; var progress = 0; var hasNext = false; var hasAd = true
         var resumeS = 0.0; var runtime = 0.0; var job = ""; var seeking = false; var local = false
+        /** Playing together: made on the go from this second of the video (the player's time starts there). */
+        var off = 0.0
     }
     class Vid(val item: String, var title: String, val tg: Boolean) {
         var tok = ""; var hasNext = false; var runtime = 0.0; var mbps = 0.0
@@ -788,7 +790,9 @@ object Engine {
         launchSafe {
             flushPlaces()
             // the soundtrack is asked for only when playing together or when she chose one without AD
-            val ask = mapOf("item" to id, "fmt" to "hls", "any" to if (me.tg || any) "1" else "0")
+            val ask = mapOf("item" to id, "fmt" to "hls", "any" to if (me.tg || any) "1" else "0") +
+                // playing together: made on the go from where everyone is - not the whole video first
+                (if (me.tg) mapOf("live" to "1", "from" to (tgPos ?: 0.0).toString()) else emptyMap())
             var d = Api.post("/api/play/listen/prepare", ask)
             if (loc !== me) return@launchSafe
             if (d.err().isNotEmpty() && d.s("id").isEmpty()) { say(d.err()); loc = null; mode = Mode.NONE; return@launchSafe }
@@ -813,11 +817,10 @@ object Engine {
                 if (d.s("state") == "failed" || d.err().isNotEmpty()) {
                     say(d.err().ifEmpty { "Couldn't get the audio ready." }); loc = null; mode = Mode.NONE; return@launchSafe
                 }
-                // playing together: the whole audio is on this phone before it counts as ready (so the network can't
-                // make anyone wait later); on its own it can start as soon as the first part is made
-                val canStart = if (me.tg) d.s("state") == "ready" && d.s("full_url").isNotEmpty()
-                    else d.s("url").isNotEmpty() && (d.s("state") == "ready" ||
-                        (d.b("playable") && (me.resumeS <= 5 || d.d("encoded_s") >= me.resumeS + 15)))
+                // it starts as soon as it's made a little past where it plays from (playing together: made from there)
+                me.off = d.d("from")
+                val canStart = d.s("url").isNotEmpty() && (d.s("state") == "ready" ||
+                        (d.b("playable") && (me.resumeS <= 5 || me.off + d.d("encoded_s") >= me.resumeS + 15)))
                 if (canStart) break
                 me.progress = d.i("progress"); me.seeking = d.b("playable") && me.resumeS > 5; tick++
                 delay(1000)
@@ -832,26 +835,10 @@ object Engine {
                     continue                                    // the connection dropped: ask again
                 }
             }
-            if (me.tg) {
-                me.progress = 100; me.seeking = false; tick++
-                var f: java.io.File? = null
-                for (i in 0 until 20) {
-                    f = Downloads.get(Api.url(d.s("full_url")), "${me.job}.m4a")
-                    if (f != null || loc !== me) break
-                    delay(3000)                             // the connection dropped: carry on from where it got to
-                }
-                if (loc !== me) return@launchSafe
-                if (f != null) {
-                    me.local = true
-                    playUrl(Uri.fromFile(f).toString(), me.title, if (me.hasAd) "Audio description" else "Soundtrack", me.resumeS, false)
-                    me.ready = true
-                    if (!me.hasAd) say(NO_AD)
-                    return@launchSafe
-                }
-            }
-            playUrl(d.s("url"), me.title, if (me.hasAd) "Audio description" else "Soundtrack", me.resumeS, !me.tg)
+            me.progress = 100; me.seeking = false; tick++
+            playUrl(d.s("url"), me.title, if (me.hasAd) "Audio description" else "Soundtrack", max(0.0, me.resumeS - me.off), !me.tg)
             me.ready = true
-            fetchWhole(me)
+            if (!me.tg) fetchWhole(me)
             if (!me.tg) say((if (!me.hasAd) "$NO_AD " else "") + "Playing ${me.title} on this phone" + (if (me.resumeS > 5) " from ${fmtTime(me.resumeS)}" else "") + ".")
             else if (!me.hasAd) say(NO_AD)
         }
@@ -1486,7 +1473,7 @@ object Engine {
         when {
             mode == Mode.AUDIO && l != null && l.ready && mediaReady -> {
                 path = "/api/play/listen/save"
-                form = mapOf("item" to l.item, "pos" to (exo.currentPosition / 1000.0).toString(), "finished" to if (finished) "1" else "0")
+                form = mapOf("item" to l.item, "pos" to audioPos().toString(), "finished" to if (finished) "1" else "0")
             }
             mode == Mode.VIDEO && v != null && mediaReady -> {
                 path = "/api/play/listen/save"
@@ -2334,7 +2321,7 @@ object Engine {
         if (tg != null) return 0.0 to 0.0
         return when (mode) {
             Mode.VIDEO -> { val v = vd; (exo.currentPosition / 1000.0) to (if (v != null && v.runtime > 0) v.runtime else max(0.0, exo.duration / 1000.0)) }
-            Mode.AUDIO -> (exo.currentPosition / 1000.0) to (loc?.runtime ?: 0.0)
+            Mode.AUDIO -> audioPos() to (loc?.runtime ?: 0.0)
             Mode.BOOK -> { val b = bk; if (b != null && b.ready) bookPos() to b.duration else 0.0 to 0.0 }
             else -> 0.0 to 0.0
         }
@@ -2357,7 +2344,7 @@ object Engine {
                 val l = loc ?: return St(false, false, "")
                 if (!l.ready) return St(true, false, if (l.seeking) "Getting to where you left off in ${l.title}…" else "Getting the audio of ${l.title} ready… ${l.progress} percent.")
                 return St(true, !exo.playWhenReady, (if (exo.playWhenReady) "Playing" else "Paused") +
-                    " on this phone: ${l.title}. ${fmtTime(exo.currentPosition / 1000.0)}" + (if (l.runtime > 0) " of ${fmtTime(l.runtime)}" else "") + ".",
+                    " on this phone: ${l.title}. ${fmtTime(audioPos())}" + (if (l.runtime > 0) " of ${fmtTime(l.runtime)}" else "") + ".",
                     hasNext = l.hasNext)
             }
             Mode.BOOK -> {
@@ -2769,7 +2756,9 @@ object Engine {
         }
     }
 
-    private fun mTime(): Double = if (mode == Mode.BOOK) bookPos() else exo.currentPosition / 1000.0
+    private fun mTime(): Double = if (mode == Mode.BOOK) bookPos() else if (mode == Mode.AUDIO) audioPos() else exo.currentPosition / 1000.0
+    /** Where the audio is, in the video's time (playing together, it can be made on the go from part way: loc.off). */
+    fun audioPos(): Double = exo.currentPosition / 1000.0 + (loc?.off ?: 0.0)
     private var bufSince = 0L
     private var seekWait = 0L
     private var seekCost = 0.5
@@ -2793,6 +2782,15 @@ object Engine {
     private fun mSeek(t: Double) {
         seekWait = SystemClock.elapsedRealtime()
         skips++
+        val l = loc
+        if (mode == Mode.AUDIO && l != null && l.tg && !l.local) {
+            // made on the go from l.off: before it, or past what's made so far (not the end) - made from there instead
+            val rel = t - l.off
+            val made = if (exo.duration > 0) exo.duration / 1000.0 else Double.MAX_VALUE
+            if (rel < -1 || (rel > made - 2 && l.off + made < l.runtime - 3)) { listenStart(l.item, l.title, false, max(0.0, t)); return }
+            exo.seekTo((max(0.0, rel) * 1000).toLong())
+            return
+        }
         if (mode == Mode.BOOK) bookSeek(t) else exo.seekTo((max(0.0, t) * 1000).toLong())
     }
     private fun mRate(r: Double) { if (abs(exo.playbackParameters.speed - r) > 0.001) exo.setPlaybackSpeed(r.toFloat()) }
