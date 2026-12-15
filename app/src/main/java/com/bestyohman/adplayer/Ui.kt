@@ -257,6 +257,9 @@ fun SignInScreen() {
 fun MainScreen(act: MainActivity) {
     // only whether something plays (the time, every second, is read inside Now playing)
     val playing by remember { derivedStateOf { Engine.status().playing } }
+    // (the TV playing what there's a Join for - someone else's, or a partner's: just the Join, not its controls too)
+    val covered by remember { derivedStateOf { Engine.status().let { it.playing && it.tv && Engine.joinCovers(it) } } }
+    val shown = playing && !covered
     val fs = Engine.fullscreen && Engine.vd != null
     LaunchedEffect(fs) { act.setFullscreen(fs) }
     InviteDialog(); PairDialog(); DeleteDialog()
@@ -275,11 +278,11 @@ fun MainScreen(act: MainActivity) {
         wasPlaying = playing
     }
     val grid = androidx.compose.foundation.lazy.grid.rememberLazyGridState()
-    val own = Engine.ownScreen && !(playing && !Engine.browse)
-    BackHandler(enabled = fs || Engine.stack.size > 1 || own || (Engine.browse && playing) || (playing && !Engine.browse && Engine.npEp != null)) {
+    val own = Engine.ownScreen && !(shown && !Engine.browse)
+    BackHandler(enabled = fs || Engine.stack.size > 1 || own || (Engine.browse && shown) || (shown && !Engine.browse && Engine.npEp != null)) {
         when {
             fs -> Engine.fullscreen = false
-            playing && !Engine.browse && Engine.npEp != null -> Engine.seasonGo(Engine.npEp!!)
+            shown && !Engine.browse && Engine.npEp != null -> Engine.seasonGo(Engine.npEp!!)
             Engine.stack.size > 1 -> Engine.back()
             own -> Engine.home()
             else -> Engine.browse = false
@@ -297,8 +300,8 @@ fun MainScreen(act: MainActivity) {
         LaunchedEffect(Engine.focusId, Engine.items) {
             val l = Engine.items ?: return@LaunchedEffect
             val i = l.indexOfFirst { it.id == Engine.focusId }
-            if (Engine.focusId.isEmpty() || i < 0 || (playing && !Engine.browse)) return@LaunchedEffect
-            val before = 1 + (if (showInv) 1 else 0) + (if (playing) 1 else 0) + (if (own) 1 else 3)   // title, invites, mini bar, where, find, the list's heading
+            if (Engine.focusId.isEmpty() || i < 0 || (shown && !Engine.browse)) return@LaunchedEffect
+            val before = 1 + (if (showInv) 1 else 0) + (if (shown) 1 else 0) + (if (own) 1 else 3)   // title, invites, mini bar, where, find, the list's heading
             runCatching { grid.scrollToItem(before + i) }
         }
         LazyVerticalGrid(
@@ -321,10 +324,10 @@ fun MainScreen(act: MainActivity) {
             }
             if (Engine.invites.isNotEmpty() && Engine.tg == null) full { Invites() }
             if (Engine.partnerAsks.isNotEmpty()) full { Column { PartnerAskCards() } }
-            if (playing && !Engine.browse) {
+            if (shown && !Engine.browse) {
                 full { NowPlaying() }
             } else {
-                if (playing) full { MiniBar() }
+                if (shown) full { MiniBar() }
                 if (!own) { full { WhereSection() }; full { FindSection() } }
                 listSection(landSpan)
                 if (!own) full { AccountSection() }

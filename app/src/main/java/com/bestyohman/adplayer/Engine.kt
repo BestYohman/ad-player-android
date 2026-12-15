@@ -2327,6 +2327,13 @@ object Engine {
         }
     }
 
+    /** A Join card is there for what the TV plays (its controls aren't shown as well). */
+    fun joinCovers(st: St): Boolean {
+        if (tg != null || invites.isEmpty()) return false
+        val item = tvStatus?.s("item_id") ?: ""
+        return invites.any { (item.isNotEmpty() && it.s("item") == item) || (st.title.isNotEmpty() && it.s("title") == st.title) }
+    }
+
     fun status(): St {
         @Suppress("UNUSED_VARIABLE") val t0 = tick
         val t = tg
