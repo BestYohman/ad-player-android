@@ -781,7 +781,7 @@ object Engine {
         }
     }
 
-    private fun playUrl(url: String, title: String, artist: String, startS: Double, play: Boolean, sub: String = "") {
+    private fun playUrl(url: String, title: String, artist: String, startS: Double, play: Boolean, sub: String = "", art: Uri? = null, mediaId: String = "") {
         if (waiting != null || mode == Mode.AUDIO) carLog("the audio starts: " + (if (url.contains(".m3u8")) "the PC's stream" else "a file on the phone") + " at ${startS.toInt()} s, ${if (play) "playing" else "paused"}")
         waiting = null
         mediaReady = false
@@ -794,7 +794,10 @@ object Engine {
         if (sub.isNotEmpty()) b.setSubtitleConfigurations(listOf(
             MediaItem.SubtitleConfiguration.Builder(Uri.parse(Api.url(sub))).setMimeType(MimeTypes.TEXT_VTT).setId("adplayer-sub")
                 .setSelectionFlags(androidx.media3.common.C.SELECTION_FLAG_DEFAULT).setLanguage("und").build()))
-            .setMediaMetadata(MediaMetadata.Builder().setTitle(title).setArtist(artist).build())
+        // its name (and picture) for the car, the lock screen and the notification - always, not only with subtitles (the
+        // car had no name to show for a film's or episode's audio, and closed its controls)
+        if (mediaId.isNotEmpty()) b.setMediaId(mediaId)
+        b.setMediaMetadata(MediaMetadata.Builder().setTitle(title).setDisplayTitle(title).setArtist(artist).setArtworkUri(art).build())
             .setLiveConfiguration(MediaItem.LiveConfiguration.Builder().setMinPlaybackSpeed(1f).setMaxPlaybackSpeed(1f).build())
         if (url.contains(".m3u8")) b.setMimeType(MimeTypes.APPLICATION_M3U8)
         exo.setMediaItem(b.build(), (startS * 1000).toLong().coerceAtLeast(0L))
@@ -814,7 +817,7 @@ object Engine {
         val me = Loc(id, label, tgPos != null)
         loc = me; mode = Mode.AUDIO
         if (!me.tg) noteLast("ad:$id", label)
-        if (hold) holdPlace(label)
+        if (hold) holdPlace(label, id)
         if (off != null) {                                  // downloaded: play it from the phone
             me.title = off.title; me.hasNext = off.hasNext; me.runtime = off.runtime; me.local = true
             me.resumeS = tgPos ?: at ?: if (resume) (if (off.posAt > 0 || hint <= 0) off.pos else hint) else 0.0
@@ -839,6 +842,7 @@ object Engine {
             if (loc !== me) return@launchSafe
             if (d.err().isNotEmpty() && d.s("id").isEmpty()) { say(d.err()); loc = null; mode = Mode.NONE; return@launchSafe }
             me.title = d.s("title").ifEmpty { label }
+            waiting?.let { w -> if (me.title.isNotEmpty() && w.title?.toString() != me.title) { waiting = w.buildUpon().setTitle(me.title).setDisplayTitle(me.title).build(); tick++ } }
             me.hasNext = d.b("has_next")
             me.hasAd = d.boolOrNull("has_ad") != false
             me.runtime = d.d("runtime_ticks") / 1e7
@@ -880,7 +884,8 @@ object Engine {
             me.progress = 100; me.seeking = false; tick++
             // (paused from the car or the lock screen while it got ready: it stays paused)
             val go = !me.tg && (waiting == null || exo.playWhenReady)
-            playUrl(d.s("url"), me.title, if (me.hasAd) "Audio description" else "Soundtrack", max(0.0, me.resumeS - me.off), go)
+            playUrl(d.s("url"), me.title, if (me.hasAd) "Audio description" else "Soundtrack", max(0.0, me.resumeS - me.off), go,
+                art = ArtProvider.uri("/api/play/img/${me.item}/Primary"), mediaId = "ad:${me.item}")
             me.ready = true
             if (!me.tg) fetchWhole(me)
             if (!me.tg) say((if (!me.hasAd) "$NO_AD " else "") + "Playing ${me.title} on this phone" + (if (me.resumeS > 5) " from ${fmtTime(me.resumeS)}" else "") + ".")
@@ -940,10 +945,14 @@ object Engine {
         private set
 
     @androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
-    private fun holdPlace(title: String) {
+    private fun holdPlace(title0: String, item: String) {
+        // (the car sends only which it is: its name from the car's own list, or "Getting the audio ready" until the PC
+        // says - never nothing, or the car shows nothing)
+        val title = title0.ifEmpty { CarLibrary.titleOf("ad:$item") }.ifEmpty { "Getting the audio ready…" }
         carLog("shows '$title' as Getting the audio ready (silence)")
         waiting = MediaMetadata.Builder().setTitle(title).setDisplayTitle(title)
-            .setArtist("Getting the audio ready…").setSubtitle("Getting the audio ready…").build()
+            .setArtist("Getting the audio ready…").setSubtitle("Getting the audio ready…")
+            .setArtworkUri(ArtProvider.uri("/api/play/img/$item/Primary")).build()
         mediaReady = false
         exo.setMediaSource(androidx.media3.exoplayer.source.SilenceMediaSource.Factory().setDurationUs(6L * 3600 * 1_000_000).createMediaSource())
         exo.prepare()

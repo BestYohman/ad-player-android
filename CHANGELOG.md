@@ -2,6 +2,10 @@
 
 Each version below is a release on GitHub (Releases, "v1.8.0" and so on). The newest is also "AD Player (latest)".
 
+## 1.54.5 - 2026-12-16
+- Android Auto: a film's or episode's audio now has its name and poster in the car, so the car's controls stay up. They were sent only when there were subtitles - never for the audio - and the car closed its controls for something with no name. Picked in the car, its name shows straight away while the audio gets ready.
+- The lock screen and the notification show the name of a video without subtitles too.
+
 ## 1.54.4 - 2026-12-15
 - Android Auto: the record of what the car asks and is told starts as soon as the car looks at the app or picks something, and says the app's version.
 

@@ -26,6 +26,12 @@ import kotlinx.coroutines.launch
  */
 @OptIn(UnstableApi::class)
 class CarLibrary : MediaLibrarySession.Callback {
+    companion object {
+        /** The names of what the car has been shown (it sends back only which one was picked). */
+        private val names = HashMap<String, String>()
+        fun titleOf(mediaId: String): String = synchronized(names) { names[mediaId] ?: "" }
+    }
+
 
     // how the car lays out what's in a folder: a list (episodes, books) or a grid (posters)
     private val LIST = 1
@@ -104,6 +110,7 @@ class CarLibrary : MediaLibrarySession.Callback {
                 if (needPc && (Prefs.token.isEmpty() || Api.base().isEmpty())) listOf(note(null))
                 else children(parentId).also { if (needPc) cache[parentId] = now to it }
             } catch (e: Exception) { listOf(note(e)) }
+            synchronized(names) { list.forEach { m -> m.mediaMetadata.title?.toString()?.takeIf { it.isNotEmpty() }?.let { names[m.mediaId] = it } } }
             f.set(LibraryResult.ofItemList(ImmutableList.copyOf(list), params))
         }
         return f
@@ -201,7 +208,7 @@ class CarLibrary : MediaLibrarySession.Callback {
             ?: return Futures.immediateFailedFuture(IllegalArgumentException("Nothing chosen"))
         val q = first.requestMetadata.searchQuery
         if (first.mediaId.isEmpty() && q != null) return startThen { Engine.playFromSearch(q.toString()) }
-        return startThen { Engine.playForCar(first.mediaId, first.mediaMetadata.title?.toString() ?: "") }
+        return startThen { Engine.playForCar(first.mediaId, first.mediaMetadata.title?.toString()?.ifEmpty { null } ?: titleOf(first.mediaId)) }
     }
 
     /** The headset's or the car's Play with nothing loaded (after the phone restarted, say): the last book or
