@@ -129,8 +129,9 @@ object Engine {
     private val carLines = mutableListOf<String>()
     private var carFlushing = false
     fun carSeen(on: Boolean, who: String) {
+        if (on && carOn) return
         if (on) carOn = true else { carOn = false; carOffAt = SystemClock.elapsedRealtime() }
-        carLog(if (on) "the car connected ($who)" else "the car disconnected ($who)", force = true)
+        carLog(if (on) "the car connected ($who) - app ${Update.mine}" else "the car disconnected ($who)", force = true)
     }
     fun carLog(msg: String, force: Boolean = false) {
         if (!force && !carOn && SystemClock.elapsedRealtime() - carOffAt > 600_000) return
@@ -147,7 +148,7 @@ object Engine {
                 while (true) {
                     val batch = synchronized(carLines) { carLines.take(40) }
                     if (batch.isEmpty()) break
-                    val ok = try { Api.post("/api/play/clientlog", mapOf("app" to "Android app", "msg" to batch.joinToString("\n"))); true }
+                    val ok = try { Api.post("/api/play/clientlog", mapOf("app" to "Android app ${Update.mine}", "msg" to batch.joinToString("\n"))); true }
                         catch (e: Exception) { false }
                     if (!ok) { delay(15_000); continue }
                     synchronized(carLines) { repeat(batch.size) { if (carLines.isNotEmpty()) carLines.removeAt(0) } }
@@ -1228,6 +1229,7 @@ object Engine {
 
     /** Starts "ad:<item>" (just the audio description) or "book:<id>"; true once it's playing. */
     suspend fun playForCar(mediaId: String, title: String): Boolean {
+        carSeen(true, "it chose something")
         carLog("the car chose $mediaId '$title'")
         if (tg != null) tgLeave(true)
         val id = mediaId.substringAfter(':')

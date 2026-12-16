@@ -81,6 +81,7 @@ class CarLibrary : MediaLibrarySession.Callback {
     override fun onGetLibraryRoot(
         session: MediaLibrarySession, browser: MediaSession.ControllerInfo, params: LibraryParams?
     ): ListenableFuture<LibraryResult<MediaItem>> {
+        if (isCar(browser)) Engine.carSeen(true, browser.packageName)
         // the phone's "carry on" card after a restart asks for just the last thing played
         if (params?.isRecent == true) return Futures.immediateFuture(LibraryResult.ofItem(folder("last", "AD Player"), params))
         val p = LibraryParams.Builder().setExtras(style(LIST, LIST)).build()

@@ -2,6 +2,9 @@
 
 Each version below is a release on GitHub (Releases, "v1.8.0" and so on). The newest is also "AD Player (latest)".
 
+## 1.54.4 - 2026-12-15
+- Android Auto: the record of what the car asks and is told starts as soon as the car looks at the app or picks something, and says the app's version.
+
 ## 1.54.3 - 2026-12-15
 - TV (and phone): pressing Play no longer flashes up the small player for a moment before the full-screen player opens.
 - Android Auto: what the car asks for and what the phone tells it (and any playback errors or the sound being taken) go to the PC's log while the car is connected, to find what still closes the car's controls when the audio starts.
