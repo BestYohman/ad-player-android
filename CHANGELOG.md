@@ -2,6 +2,9 @@
 
 Each version below is a release on GitHub (Releases, "v1.8.0" and so on). The newest is also "AD Player (latest)".
 
+## 1.56.1 - 2026-12-16
+- History and Stats without sight: in Settings, next to Titles in lists.
+
 ## 1.56.0 - 2026-12-16
 - Now playing (no vision): read top to bottom - its name first, then the chapter, how it's going and where it is, and the time left (and when it ends); the buttons after that, then who's playing together.
 - Playing together: one Stop - whoever controls it is asked whether it's just them or everyone; the separate Leave button is gone.

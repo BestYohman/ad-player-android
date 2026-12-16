@@ -75,6 +75,7 @@ import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.role
@@ -99,6 +100,7 @@ import androidx.media3.ui.PlayerView
 import coil.ImageLoader
 import coil.compose.AsyncImage
 import kotlinx.coroutines.launch
+import kotlin.math.roundToInt
 
 /** Pictures come from the PC with the sign-in attached. */
 object Img {
@@ -466,6 +468,8 @@ private fun AccountSection() {
         )
         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             OutlinedButton(onClick = { Engine.signOut() }) { Text("Sign out") }
+            OutlinedButton(onClick = { Engine.push(Engine.View("history", title = "History")) }) { Text("History - what you played, day by day") }
+            OutlinedButton(onClick = { Engine.push(Engine.View("stats", title = "Stats")) }) { Text("Stats - a week, a month or a year") }
             OutlinedButton(onClick = { Engine.push(Engine.View("lists_prefs", title = "Titles in lists")) }) { Text("Titles in lists") }
             OutlinedButton(onClick = { Engine.push(Engine.View("sound_prefs", title = "Sound")) }) { Text("Sound") }
             var tga by remember { mutableStateOf(false) }
@@ -737,6 +741,105 @@ private fun AboutView(item: Item) {
     if (dlAsk) DownloadChoices(item) { dlAsk = false }
 }
 
+/** Settings, History: what you played, a day at a time. */
+@Composable
+private fun HistoryNv() {
+    // a day at a time (a heading each): each title once with its time; choose one for its sittings
+    var days by remember { mutableStateOf(listOf<JSONObject>()) }
+    var before by remember { mutableStateOf("") }
+    var more by remember { mutableStateOf(false) }
+    var err by remember { mutableStateOf("") }
+    var loading by remember { mutableStateOf(true) }
+    var open by remember { mutableStateOf(setOf<String>()) }
+    val sc = rememberCoroutineScope()
+    fun load(fresh: Boolean) {
+        sc.launch {
+            loading = true
+            try {
+                val d = Api.get("/api/play/history?days=14" + if (!fresh && before.isNotEmpty()) "&before=$before" else "")
+                val l = d.optJSONArray("days").objs()
+                days = if (fresh) l else days + l
+                before = d.s("before"); more = d.b("more"); err = d.err()
+            } catch (e: Exception) { err = "Couldn't get the history." }
+            loading = false
+        }
+    }
+    LaunchedEffect(Unit) { load(true) }
+    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        if (err.isNotEmpty()) Text(err)
+        if (loading && days.isEmpty()) Text("Loading…")
+        if (!loading && days.isEmpty() && err.isEmpty()) Text("Nothing played yet.")
+        days.forEach { day ->
+            Heading(day.s("label") + if (day.s("total").isNotEmpty()) " - " + day.s("total") else "")
+            day.optJSONArray("items").objs().forEachIndexed { i, it ->
+                val k = day.s("day") + ":" + i
+                val isOpen = k in open
+                Column(Modifier.fillMaxWidth()
+                    .clickable(onClickLabel = if (isOpen) "hide the times" else "hear the times") { open = if (isOpen) open - k else open + k }
+                    .semantics(mergeDescendants = true) { stateDescription = if (isOpen) "Expanded" else "Collapsed" }
+                    .padding(vertical = 8.dp)) {
+                    Text(it.s("title"), fontWeight = FontWeight.Bold)
+                    Text(it.s("what") + ": " + it.s("line"))
+                }
+                if (isOpen) it.optJSONArray("sessions").objs().forEach { x -> Text(x.s("text"), Modifier.padding(start = 16.dp, bottom = 4.dp)) }
+            }
+        }
+        if (more) OutlinedButton(onClick = { if (!loading) load(false) }, modifier = Modifier.fillMaxWidth()) { Text(if (loading) "Loading…" else "Earlier days") }
+    }
+}
+
+@Composable
+private fun StatsNv() {
+    // a week, a month or a year (and the ones before): the time, then books, films and TV with the most played
+    var range by remember { mutableStateOf("month") }
+    var at by remember { mutableStateOf("") }
+    var d by remember { mutableStateOf<JSONObject?>(null) }
+    var err by remember { mutableStateOf("") }
+    LaunchedEffect(range, at) {
+        err = ""
+        try { val r = Api.get("/api/play/stats?range=$range" + if (at.isNotEmpty()) "&at=$at" else ""); d = r; err = r.err() }
+        catch (e: Exception) { err = "Couldn't get the stats." }
+    }
+    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        Column(Modifier.selectableGroup()) {
+            listOf("week" to "A week", "month" to "A month", "year" to "A year").forEach { (k, l) ->
+                Row(Modifier.fillMaxWidth().selectable(selected = range == k, role = Role.RadioButton) { range = k; at = "" }.padding(vertical = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically) {
+                    RadioButton(selected = range == k, onClick = null)
+                    Text(l, Modifier.padding(start = 8.dp))
+                }
+            }
+        }
+        val x = d
+        if (err.isNotEmpty()) Text(err)
+        if (x == null) { if (err.isEmpty()) Text("Loading…"); return@Column }
+        Heading(x.s("label") + " - " + x.s("total") + " played")
+        listOf("books" to "Books", "films" to "Films", "tv" to "TV shows").forEach { (k, name) ->
+            val y = x.optJSONObject(k) ?: JSONObject()
+            Heading("$name: " + y.s("line").ifEmpty { "None" })
+            y.optJSONArray("top").objs().forEachIndexed { i, t -> Text("${i + 1}. " + t.s("title") + " - " + t.s("line")) }
+        }
+        val tog = x.optJSONArray("together").objs()
+        if (tog.isNotEmpty()) { Heading("Played together"); tog.forEach { t -> Text("With " + t.s("with") + ": " + t.s("line")) } }
+        val hl = x.optJSONArray("highlights")
+        if (hl != null && hl.length() > 0) { Heading("Highlights"); for (i in 0 until hl.length()) Text(hl.optString(i)) }
+        val by = x.optJSONArray("chart").objs().filter { it.optDouble("books") + it.optDouble("films") + it.optDouble("tv") > 0 }
+        if (by.isNotEmpty()) {
+            Heading(if (range == "year") "Each month" else "Each day")
+            fun fm(m: Double): String { val t = m.roundToInt(); return if (t >= 60) "${t / 60} h" + (if (t % 60 > 0) " ${t % 60} m" else "") else "$t m" }
+            by.forEach { c ->
+                val parts = listOfNotNull(c.optDouble("books").takeIf { it > 0 }?.let { "books " + fm(it) },
+                    c.optDouble("films").takeIf { it > 0 }?.let { "films " + fm(it) }, c.optDouble("tv").takeIf { it > 0 }?.let { "TV " + fm(it) })
+                Text(c.s("label") + ": " + parts.joinToString(", "))
+            }
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            OutlinedButton(onClick = { at = x.s("prev") }) { Text("Before") }
+            if (x.s("next").isNotEmpty()) OutlinedButton(onClick = { at = x.s("next") }) { Text("After") }
+        }
+    }
+}
+
 /** Settings: what a title in a list has, and what choosing one does - books, and shows and movies. */
 @Composable
 private fun ListsPrefs() {
@@ -856,6 +959,8 @@ private fun LazyGridScope.listSection(landSpan: Int) {
     if (v.kind == "about") { v.item?.let { full { AboutView(it) } }; return }
     if (v.kind == "lists_prefs") { full { ListsPrefs() }; return }
     if (v.kind == "sound_prefs") { full { SoundPrefs() }; return }
+    if (v.kind == "history") { full { HistoryNv() }; return }
+    if (v.kind == "stats") { full { StatsNv() }; return }
     if (list == null) { full { Text("Loading…") }; return }
     if (Engine.listError.isNotEmpty()) { full { Text(Engine.listError) }; return }
     if (list.isEmpty()) { full { Text(noneText(v.kind)) }; return }

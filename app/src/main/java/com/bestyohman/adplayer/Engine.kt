@@ -455,7 +455,7 @@ object Engine {
         items = null
         listError = ""
         if (v.kind == "detail") { items = emptyList(); loadSeasons(v, gen); return }
-        if (v.kind == "downloads" || v.kind == "about" || v.kind == "lists_prefs" || v.kind == "sound_prefs") { items = emptyList(); return }
+        if (v.kind == "downloads" || v.kind == "about" || v.kind == "lists_prefs" || v.kind == "sound_prefs" || v.kind == "history" || v.kind == "stats") { items = emptyList(); return }
         scope.launch {
             try {
                 val url = if (v.kind.startsWith("books_"))
