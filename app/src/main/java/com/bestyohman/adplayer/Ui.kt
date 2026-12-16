@@ -153,15 +153,12 @@ private fun StopAllDialog() {
     val after = Engine.askStopAll ?: return
     AlertDialog(
         onDismissRequest = { Engine.askStopAll = null },
-        title = { Text("Stop for everyone?") },
-        text = { Text("The others stop too. To stop only on this phone, choose Leave.") },
-        confirmButton = { TextButton(onClick = { Engine.askStopAll = null; Engine.cmd("stop"); after() }) { Text("Stop for everyone") } },
-        dismissButton = {
-            Row {
-                TextButton(onClick = { Engine.askStopAll = null; Engine.tgLeave(false); after() }) { Text("Leave") }
-                TextButton(onClick = { Engine.askStopAll = null }) { Text("Cancel") }
-            }
-        }
+        title = { Text("Stop for just you, or for everyone?") },
+        text = { Column {
+            TextButton(onClick = { Engine.askStopAll = null; Engine.tgLeave(false); after() }, modifier = Modifier.fillMaxWidth()) { Text("Just me - the others carry on") }
+            TextButton(onClick = { Engine.askStopAll = null; Engine.cmd("stop"); after() }, modifier = Modifier.fillMaxWidth()) { Text("Everyone") }
+        } },
+        confirmButton = { TextButton(onClick = { Engine.askStopAll = null }) { Text("Cancel") } }
     )
 }
 
@@ -578,17 +575,24 @@ fun NowPlaying() {
     var speedOpen by remember { mutableStateOf(false) }
     var sleepOpen by remember { mutableStateOf(false) }
     Section {
-        Heading("Now playing")
-        Engine.npEp?.let { e -> OutlinedButton(onClick = { Engine.seasonGo(e) }, modifier = Modifier.fillMaxWidth()) { Text(e.backLabel) } }
-        PlayStateLine(st.paused, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        // read top to bottom: what it is, the chapter, how it's going and where it is, the time left - then the buttons
+        val local = Engine.mode != Engine.Mode.NONE
+        if (local) {
+            val (title, chapter, where, left) = Engine.playHeader()
+            Heading(title, big = true)
+            if (chapter.isNotEmpty()) Text(chapter)
+            Text(where, Modifier.semantics { liveRegion = LiveRegionMode.Polite })
+            if (left.isNotEmpty()) Text(left, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        } else {
+            Heading("Now playing")
+            PlayStateLine(st.paused, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
         if (st.video && Engine.vd != null) VideoView(Modifier.fillMaxWidth().aspectRatio(16f / 9f).clip(RoundedCornerShape(8.dp)))
-        Text(st.text, Modifier.padding(vertical = 8.dp))
-        if (Engine.tg != null) TogetherBox(MaterialTheme.colorScheme.onSurface, MaterialTheme.colorScheme.onSurfaceVariant,
-            MaterialTheme.colorScheme.outline, Modifier.padding(bottom = 8.dp))
+        if (!local) Text(st.text, Modifier.padding(vertical = 8.dp))
         val b = mutableListOf<Triple<String, Boolean, () -> Unit>>()
         b.add(Triple(if (st.paused) "Play" else "Pause", true, { Engine.cmd("playpause") }))
-        b.add(Triple(Engine.stopLabel, false, { Engine.stopPressed() }))
-        if (Engine.tgShared) b.add(Triple("Leave - the others carry on", false, { Engine.tgLeave(false) }))
+        // one Stop: playing together, whoever controls it is asked - just them, or everyone
+        b.add(Triple("Stop", false, { Engine.stopPressed() }))
         b.add(Triple("Back 30 seconds", false, { Engine.cmd("back30") }))
         b.add(Triple("Forward 30 seconds", false, { Engine.cmd("fwd30") }))
         if (st.book && st.hasPrev) b.add(Triple("Previous chapter", false, { Engine.cmd("prev") }))
@@ -638,8 +642,12 @@ fun NowPlaying() {
             OutlinedButton(onClick = { Engine.fullscreen = true }, modifier = Modifier.fillMaxWidth()) { Text("Full screen") }
             QualityButton()
         }
+        // who's playing together, after the buttons
+        if (Engine.tg != null) TogetherBox(MaterialTheme.colorScheme.onSurface, MaterialTheme.colorScheme.onSurfaceVariant,
+            MaterialTheme.colorScheme.outline, Modifier.padding(vertical = 8.dp))
         if (Engine.tg == null && Engine.isPhone && (Engine.vd != null || Engine.loc != null || Engine.bk != null))
             OutlinedButton(onClick = { Engine.npTogether() }, modifier = Modifier.fillMaxWidth()) { Text("Play together") }
+        Engine.npEp?.let { e -> OutlinedButton(onClick = { Engine.seasonGo(e) }, modifier = Modifier.fillMaxWidth()) { Text(e.backLabel) } }
         OutlinedButton(onClick = { Engine.browse = true }, modifier = Modifier.fillMaxWidth()) { Text("Find something else") }
     }
 }

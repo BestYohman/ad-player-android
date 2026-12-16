@@ -2,6 +2,10 @@
 
 Each version below is a release on GitHub (Releases, "v1.8.0" and so on). The newest is also "AD Player (latest)".
 
+## 1.56.0 - 2026-12-16
+- Now playing (no vision): read top to bottom - its name first, then the chapter, how it's going and where it is, and the time left (and when it ends); the buttons after that, then who's playing together.
+- Playing together: one Stop - whoever controls it is asked whether it's just them or everyone; the separate Leave button is gone.
+
 ## 1.55.0 - 2026-12-16
 - History (in Settings): what you played, a day at a time - each title once with its time that day; tap it for when, how long, on which device and who with. (Needs the PC's 2.80.0.)
 - Stats (in Settings): a week, a month or a year, and the ones before - the time played with a chart, books, films and TV with the most played, time played together, and highlights.

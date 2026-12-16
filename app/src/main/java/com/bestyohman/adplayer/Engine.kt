@@ -2414,6 +2414,24 @@ object Engine {
         val adOff: Boolean = false, val tv: Boolean = false, val video: Boolean = false
     )
 
+    /** Now playing, read top to bottom: its name, the chapter (a book), how it's going and where it is, and the time left.
+     *  Playing together too (the shared place). */
+    fun playHeader(): List<String> {
+        @Suppress("UNUSED_VARIABLE") val t0 = tick
+        val st = status()
+        val b = bk
+        val title = b?.title?.let { t -> t + if (b.author.isNotEmpty()) ", by ${b.author}" else "" } ?: vd?.title ?: loc?.title ?: st.title
+        val (pos, total) = if (tg != null && mediaReady) mTime() to (tg?.last?.d("runtime")?.takeIf { it > 0 } ?: (b?.duration ?: loc?.runtime ?: 0.0)) else posDur()
+        val chapter = if (b != null && b.chapters.isNotEmpty()) chName(b.chapters, chapterAt(pos)) else ""
+        val state = if (st.paused) "Paused." else "Playing."
+        val where = if (pos > 0 || total > 0) " ${fmtTime(pos)} in" + (if (total > 0) ", of ${fmtTime(total)}" else "") + "." else ""
+        val left = if (total > 0) {
+            val l = max(0.0, total - pos)
+            "Time left: ${fmtTime(l)}." + if (!st.paused) " Ends at " + java.text.DateFormat.getTimeInstance(java.text.DateFormat.SHORT).format(java.util.Date(System.currentTimeMillis() + (l * 1000).toLong())) + "." else ""
+        } else ""
+        return listOf(title, chapter, state + where, left)
+    }
+
     /** Where it's at and how long it is, in seconds (what plays on this phone; 0 to 0 otherwise). */
     fun posDur(): Pair<Double, Double> {
         @Suppress("UNUSED_VARIABLE") val t0 = tick
@@ -3508,9 +3526,9 @@ object Engine {
     /** Playing together with someone else in it now (nobody else yet, or they've all left: Stop just stops). */
     val tgShared: Boolean get() { tick; return tg?.last?.optJSONArray("others").strs().isNotEmpty() && tgCan }
 
-    /** What the Stop button says: playing together, "Stop for everyone" for the one who controls it (with others in it),
-     *  "Leave" for anyone else. */
-    val stopLabel: String get() { tick; return if (tg == null) "Stop" else if (!tgCan) "Leave" else if (tgShared) "Stop for everyone" else "Stop" }
+    /** What the Stop button says: just Stop (playing together, whoever controls it is then asked: just them, or everyone;
+     *  anyone else stops just themselves). */
+    val stopLabel: String get() { tick; return "Stop" }
 
     /** Stop, from the app's own buttons: playing together with others, she's asked first (it stops them too). */
     var askStopAll by mutableStateOf<(() -> Unit)?>(null)
