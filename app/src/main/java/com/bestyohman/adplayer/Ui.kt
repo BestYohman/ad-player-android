@@ -585,7 +585,7 @@ fun NowPlaying() {
             val (title, chapter, where, left) = Engine.playHeader()
             Heading(title, big = true)
             if (chapter.isNotEmpty()) Text(chapter)
-            Text(where, Modifier.semantics { liveRegion = LiveRegionMode.Polite })
+            Text(where)          // (to the second, not read out each time - Play, Pause and skips say where it is)
             if (left.isNotEmpty()) Text(left, color = MaterialTheme.colorScheme.onSurfaceVariant)
         } else {
             Heading("Now playing")

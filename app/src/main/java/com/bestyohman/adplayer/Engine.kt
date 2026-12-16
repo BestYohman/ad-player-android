@@ -2424,10 +2424,10 @@ object Engine {
         val (pos, total) = if (tg != null && mediaReady) mTime() to (tg?.last?.d("runtime")?.takeIf { it > 0 } ?: (b?.duration ?: loc?.runtime ?: 0.0)) else posDur()
         val chapter = if (b != null && b.chapters.isNotEmpty()) chName(b.chapters, chapterAt(pos)) else ""
         val state = if (st.paused) "Paused." else "Playing."
-        val where = if (pos > 0 || total > 0) " ${fmtTime(pos)} in" + (if (total > 0) ", of ${fmtTime(total)}" else "") + "." else ""
+        val where = if (pos > 0 || total > 0) " ${fmtTimeS(pos)} in" + (if (total > 0) ", of ${fmtTime(total)}" else "") + "." else ""
         val left = if (total > 0) {
             val l = max(0.0, total - pos)
-            "Time left: ${fmtTime(l)}." + if (!st.paused) " Ends at " + java.text.DateFormat.getTimeInstance(java.text.DateFormat.SHORT).format(java.util.Date(System.currentTimeMillis() + (l * 1000).toLong())) + "." else ""
+            "Time left: ${fmtTimeS(l)}." + if (!st.paused) " Ends at " + java.text.DateFormat.getTimeInstance(java.text.DateFormat.SHORT).format(java.util.Date(System.currentTimeMillis() + (l * 1000).toLong())) + "." else ""
         } else ""
         return listOf(title, chapter, state + where, left)
     }
@@ -2810,7 +2810,7 @@ object Engine {
         val off = if (rd && t.iseqLoaded == t.last.i("iseq") && tgHasClock(t, t.last) && tgGoing(t, t.last) && exo.isPlaying)
             mapOf("off" to String.format(java.util.Locale.US, "%.3f", mTime() - tgTarget(t, t.last))) else emptyMap()
         try {
-            val d = Api.post("/api/play/together/beat", off + mapOf("cid" to Prefs.cid, "room" to t.room,
+            val d = Api.postQuick("/api/play/together/beat", off + mapOf("cid" to Prefs.cid, "room" to t.room,
                 "pos" to (if (rd) mTime() else 0.0).toString(), "ready" to if (rd) "1" else "0",
                 "buf" to if (mBuf()) "1" else "0", "iseq" to t.iseqLoaded.toString(),
                 // which skip this phone has got to, and whether it is still loading there (everyone waits for it)

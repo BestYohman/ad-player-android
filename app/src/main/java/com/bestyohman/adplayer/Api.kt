@@ -69,6 +69,17 @@ fun JSONArray?.strs(): List<String> =
 fun enc(s: String): String = URLEncoder.encode(s, "UTF-8")
 
 /** "1 hour 5 minutes", like the web player says it. */
+/** To the second, for Now playing: "1 hour 5 minutes 12 seconds". */
+fun fmtTimeS(sec: Double): String {
+    val s = maxOf(0, sec.toInt())
+    val h = s / 3600; val m = s % 3600 / 60; val x = s % 60
+    val p = mutableListOf<String>()
+    if (h > 0) p.add("$h hour" + if (h > 1) "s" else "")
+    if (m > 0 || h > 0) p.add("$m minute" + if (m != 1) "s" else "")
+    p.add("$x second" + if (x != 1) "s" else "")
+    return p.joinToString(" ")
+}
+
 fun fmtTime(sec: Double): String {
     val s = maxOf(0, sec.toInt())
     val h = s / 3600; val m = s % 3600 / 60
@@ -207,6 +218,14 @@ object Api {
         exec(Request.Builder().url(url(path)).post(fb.build()).build())
     }
 
+    /** Gives up after 5 seconds - playing together's beat, once a second: a connection that dropped mustn't hold the
+     *  next ones up (the PC hears nothing meanwhile and carries on without this phone). */
+    suspend fun postQuick(path: String, form: Map<String, String>): JSONObject = withContext(Dispatchers.IO) {
+        val fb = FormBody.Builder()
+        form.forEach { (k, v) -> fb.add(k, v) }
+        exec(Request.Builder().url(url(path)).post(fb.build()).build(), quick = true)
+    }
+
     suspend fun postJson(path: String, body: JSONObject): JSONObject = withContext(Dispatchers.IO) {
         exec(Request.Builder().url(url(path)).post(body.toString().toRequestBody("application/json; charset=utf-8".toMediaType())).build())
     }
@@ -234,12 +253,18 @@ object Api {
      *  address typed in and checks again which to use. */
     @Volatile var onHomeFailed: ((String) -> Unit)? = null
 
-    private fun exec(req: Request): JSONObject {
+    private val quickHttp: OkHttpClient by lazy { http.newBuilder().callTimeout(5, TimeUnit.SECONDS).build() }
+    private val quickHomeHttp: OkHttpClient by lazy { homeHttp.newBuilder().callTimeout(5, TimeUnit.SECONDS).build() }
+
+    private fun exec(req: Request, quick: Boolean = false): JSONObject {
         val home = active
         val onHome = home.isNotEmpty() && home != normalize(Prefs.server) && req.url.toString().startsWith(home)
         val resp = try {
-            (if (onHome) homeHttp else http).newCall(req).execute()
+            (if (quick) (if (onHome) quickHomeHttp else quickHttp) else if (onHome) homeHttp else http).newCall(req).execute()
         } catch (e: IOException) {
+            // (a quick one that took too long: just this one given up - the home address isn't counted as gone for it)
+            if (quick && e is java.io.InterruptedIOException && e !is java.net.SocketTimeoutException)
+                throw ApiError("The PC took too long to answer.")
             if (onHome) {
                 // the home address didn't answer: the phone has left home (or its Wi-Fi is fading) - the address
                 // typed in from now on, and this request again there (a GET, or one that never reached the PC)
@@ -249,7 +274,7 @@ object Api {
                 val unsent = e is java.net.ConnectException || e is java.net.NoRouteToHostException ||
                     (e is java.net.SocketTimeoutException && (e.message ?: "").contains("connect", true))
                 if (away.isNotEmpty() && (req.method == "GET" || unsent))
-                    return exec(req.newBuilder().url(away + req.url.toString().removePrefix(home)).build())
+                    return exec(req.newBuilder().url(away + req.url.toString().removePrefix(home)).build(), quick)
             }
             throw ApiError("Couldn't reach the PC. Check the address, and that the phone is online.")
         } catch (e: IllegalArgumentException) {
