@@ -123,6 +123,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.disabled
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.role
@@ -484,6 +485,8 @@ private fun PageContent(p: Page, openDrawer: () -> Unit) {
         "books" -> BooksPage(p, openDrawer)
         "book" -> BookPage(p, openDrawer)
         "settings" -> SettingsPage(p, openDrawer)
+        "history" -> HistoryPage(openDrawer)
+        "stats" -> StatsPage(openDrawer)
         "nowplaying" -> NowPlayingPage(p, openDrawer)
         else -> HomePage(p, false, openDrawer)
     }
@@ -2360,6 +2363,8 @@ private fun SettingsPage(p: Page, openDrawer: () -> Unit) {
                     if (Engine.devHelp.isNotEmpty()) item { Text(Engine.devHelp, color = ESub, fontSize = 13.sp, modifier = Modifier.padding(horizontal = 24.dp, vertical = 2.dp)) }
                     item { card("Downloads", "What's on this phone, and how it downloads", Ic.Download) { W.go(Page("settings", "downloads")) } }
                     item { card("Favorites", "Shows and movies you marked", Ic.HeartFull) { W.go(Page("favorites")) } }
+                    item { card("History", "What you played, day by day", Ic.Restart) { W.go(Page("history")) } }
+                    item { card("Stats", "Your week, month or year: books, films and TV", Ic.Chart) { W.go(Page("stats")) } }
                     item { card("Audio description", (if (Engine.startAd()) "Start with audio description" else "Start with the usual sound track") +
                         (if (Engine.soundLang().isNotEmpty()) ", in " + Engine.soundLangLabel() else "") + " · requests", Ic.Ear) { W.go(Page("settings", "ad")) } }
                     // whoever runs the server: its own settings page, inside the app
@@ -2425,6 +2430,157 @@ private fun NowPlayingPage(p: Page, openDrawer: () -> Unit) {
                 }
             }
             item { if (playing) NowPlaying() else Text("Nothing is playing.", color = ESub) }
+        }
+    }
+}
+
+
+// ------------------------------------------------------------------------------------------- history and stats
+/** What you played, a day at a time (newest first): each title once with its time that day; tap it for its sittings
+ *  (when, how long, on which device, who with). */
+@Composable
+private fun HistoryPage(openDrawer: () -> Unit) {
+    var days by remember { mutableStateOf(listOf<JSONObject>()) }
+    var before by remember { mutableStateOf("") }
+    var more by remember { mutableStateOf(false) }
+    var err by remember { mutableStateOf("") }
+    var loading by remember { mutableStateOf(true) }
+    var open by remember { mutableStateOf(setOf<String>()) }
+    val sc = rememberCoroutineScope()
+    fun load(fresh: Boolean) {
+        sc.launch {
+            loading = true
+            try {
+                val d = Api.get("/api/play/history?days=14" + if (!fresh && before.isNotEmpty()) "&before=$before" else "")
+                val l = d.optJSONArray("days").objs()
+                days = if (fresh) l else days + l
+                before = d.s("before"); more = d.b("more"); err = d.err()
+            } catch (e: Exception) { err = "Couldn't get the history." }
+            loading = false
+        }
+    }
+    LaunchedEffect(Unit) { load(true) }
+    Column(Modifier.fillMaxSize()) {
+        TopBar("History", openDrawer)
+        LazyColumn(contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 170.dp)) {
+            if (err.isNotEmpty()) item { Text(err, color = ESub) }
+            if (loading && days.isEmpty()) item { Text("Loading…", color = ESub) }
+            if (!loading && days.isEmpty() && err.isEmpty()) item { Text("Nothing played yet.", color = ESub) }
+            days.forEach { day ->
+                item(key = "d" + day.s("day")) {
+                    Text(day.s("label") + (if (day.s("total").isNotEmpty()) " - " + day.s("total") else ""), color = EFg, fontSize = 20.sp,
+                        fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 18.dp, bottom = 6.dp).semantics { heading() })
+                }
+                day.optJSONArray("items").objs().forEachIndexed { i, it ->
+                    val k = day.s("day") + ":" + i
+                    item(key = k) {
+                        val isOpen = k in open
+                        Column(Modifier.fillMaxWidth().padding(vertical = 4.dp).clip(RoundedCornerShape(12.dp)).background(ECard)
+                            .then(if (Look.low) Modifier.border(Look.line, ELine, RoundedCornerShape(12.dp)) else Modifier)
+                            .clickable(onClickLabel = if (isOpen) "hide when" else "show when") { open = if (isOpen) open - k else open + k }
+                            .semantics { stateDescription = if (isOpen) "Open" else "" }
+                            .padding(14.dp)) {
+                            Text(it.s("title"), color = EFg, fontWeight = FontWeight.Bold, fontSize = 17.sp)
+                            Text(it.s("what") + ": " + it.s("line"), color = ESub, fontSize = 15.sp)
+                            if (isOpen) it.optJSONArray("sessions").objs().forEach { x ->
+                                Text(x.s("text"), color = EFg, fontSize = 15.sp, modifier = Modifier.padding(top = 6.dp))
+                            }
+                        }
+                    }
+                }
+            }
+            if (more) item { Box(Modifier.padding(vertical = 12.dp)) { WebBtn(if (loading) "Loading…" else "Earlier days") { if (!loading) load(false) } } }
+        }
+    }
+}
+
+/** A week, a month or a year (and the ones before): the time played with a chart, books, films and TV with the most
+ *  played, played together, and highlights. */
+@Composable
+private fun StatsPage(openDrawer: () -> Unit) {
+    var range by remember { mutableStateOf("month") }
+    var at by remember { mutableStateOf("") }
+    var d by remember { mutableStateOf<JSONObject?>(null) }
+    var err by remember { mutableStateOf("") }
+    LaunchedEffect(range, at) {
+        err = ""
+        try { val r = Api.get("/api/play/stats?range=$range" + if (at.isNotEmpty()) "&at=$at" else ""); d = r; err = r.err() }
+        catch (e: Exception) { err = "Couldn't get the stats." }
+    }
+    Column(Modifier.fillMaxSize()) {
+        TopBar("Stats", openDrawer)
+        LazyColumn(contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 170.dp)) {
+            item {
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    listOf("week" to "Week", "month" to "Month", "year" to "Year").forEach { (k, l) ->
+                        WebBtn(l, main = range == k, label = l + if (range == k) ", chosen" else "") { range = k; at = "" }
+                    }
+                }
+            }
+            val x = d
+            if (err.isNotEmpty()) item { Text(err, color = ESub, modifier = Modifier.padding(top = 12.dp)) }
+            if (x == null) { if (err.isEmpty()) item { Text("Loading…", color = ESub, modifier = Modifier.padding(top = 12.dp)) }; return@LazyColumn }
+            item {
+                Row(Modifier.padding(top = 10.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    WebBtn("‹ Before", label = "Before") { at = x.s("prev") }
+                    if (x.s("next").isNotEmpty()) WebBtn("After ›", label = "After") { at = x.s("next") }
+                }
+                Text(x.s("label") + " - " + x.s("total") + " played", color = EFg, fontSize = 22.sp, fontWeight = FontWeight.Bold,
+                    modifier = Modifier.padding(top = 14.dp).semantics { heading() })
+            }
+            item { StatsChart(x.optJSONArray("chart").objs(), range) }
+            listOf("books" to "Books", "films" to "Films", "tv" to "TV shows").forEach { (k, name) ->
+                val y = x.optJSONObject(k) ?: JSONObject()
+                item {
+                    Text("$name: " + y.s("line").ifEmpty { "None" }, color = EFg, fontSize = 18.sp, fontWeight = FontWeight.SemiBold,
+                        modifier = Modifier.padding(top = 16.dp, bottom = 4.dp).semantics { heading() })
+                    y.optJSONArray("top").objs().forEachIndexed { i, t -> Text("${i + 1}. " + t.s("title") + " - " + t.s("line"), color = EFg, fontSize = 15.sp, modifier = Modifier.padding(vertical = 2.dp)) }
+                }
+            }
+            val tog = x.optJSONArray("together").objs()
+            if (tog.isNotEmpty()) item {
+                Text("Played together", color = EFg, fontSize = 18.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(top = 16.dp, bottom = 4.dp).semantics { heading() })
+                tog.forEach { t -> Text("With " + t.s("with") + ": " + t.s("line"), color = EFg, fontSize = 15.sp, modifier = Modifier.padding(vertical = 2.dp)) }
+            }
+            val hl = x.optJSONArray("highlights")
+            if (hl != null && hl.length() > 0) item {
+                Text("Highlights", color = EFg, fontSize = 18.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(top = 16.dp, bottom = 4.dp).semantics { heading() })
+                for (i in 0 until hl.length()) Text(hl.optString(i), color = EFg, fontSize = 15.sp, modifier = Modifier.padding(vertical = 2.dp))
+            }
+        }
+    }
+}
+
+/** Bars for each day (each month in a year): books, films and TV in their colours; each read out as its times. */
+@Composable
+private fun StatsChart(bars: List<JSONObject>, range: String) {
+    if (bars.isEmpty()) return
+    val max = bars.maxOf { it.optDouble("books") + it.optDouble("films") + it.optDouble("tv") }.coerceAtLeast(1.0)
+    val cBooks = Color(0xFF5AC8FA); val cFilms = Color(0xFFFF9F0A); val cTv = Color(0xFF30D158)
+    fun fm(m: Double): String { val t = m.roundToInt(); return if (t >= 60) "${t / 60} h" + (if (t % 60 > 0) " ${t % 60} m" else "") else "$t m" }
+    Column(Modifier.padding(top = 12.dp)) {
+        Row(Modifier.fillMaxWidth().height(150.dp), horizontalArrangement = Arrangement.spacedBy(3.dp), verticalAlignment = Alignment.Bottom) {
+            bars.forEach { b ->
+                val bk = b.optDouble("books"); val fl = b.optDouble("films"); val tv = b.optDouble("tv")
+                val parts = listOfNotNull(if (bk > 0) "books ${fm(bk)}" else null, if (fl > 0) "films ${fm(fl)}" else null, if (tv > 0) "TV ${fm(tv)}" else null)
+                Column(Modifier.weight(1f).fillMaxHeight().clearAndSetSemantics { contentDescription = b.s("label") + ": " + parts.joinToString(", ").ifEmpty { "nothing" } },
+                    verticalArrangement = Arrangement.Bottom) {
+                    listOf(tv to cTv, fl to cFilms, bk to cBooks).forEach { (v, c) ->
+                        if (v > 0) Box(Modifier.fillMaxWidth().height((150.0 * v / max).coerceAtLeast(1.0).dp).background(c))
+                    }
+                }
+            }
+        }
+        // the labels (a month: every fifth day)
+        Row(Modifier.fillMaxWidth().clearAndSetSemantics { }, horizontalArrangement = Arrangement.spacedBy(3.dp)) {
+            bars.forEachIndexed { i, b ->
+                Text(if (range != "month" || i % 5 == 0) b.s("label") else "", color = ESub, fontSize = 10.sp, maxLines = 1, modifier = Modifier.weight(1f))
+            }
+        }
+        Row(Modifier.padding(top = 6.dp).clearAndSetSemantics { }, verticalAlignment = Alignment.CenterVertically) {
+            listOf("Books" to cBooks, "Films" to cFilms, "TV" to cTv).forEach { (l, c) ->
+                Box(Modifier.size(11.dp).clip(RoundedCornerShape(3.dp)).background(c)); Text(" $l   ", color = ESub, fontSize = 13.sp)
+            }
         }
     }
 }

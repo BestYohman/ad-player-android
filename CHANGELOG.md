@@ -2,6 +2,11 @@
 
 Each version below is a release on GitHub (Releases, "v1.8.0" and so on). The newest is also "AD Player (latest)".
 
+## 1.55.0 - 2026-12-16
+- History (in Settings): what you played, a day at a time - each title once with its time that day; tap it for when, how long, on which device and who with. (Needs the PC's 2.80.0.)
+- Stats (in Settings): a week, a month or a year, and the ones before - the time played with a chart, books, films and TV with the most played, time played together, and highlights.
+- Admins: anyone's history and stats in Admin, Server.
+
 ## 1.54.5 - 2026-12-16
 - Android Auto: a film's or episode's audio now has its name and poster in the car, so the car's controls stay up. They were sent only when there were subtitles - never for the audio - and the car closed its controls for something with no name. Picked in the car, its name shows straight away while the audio gets ready.
 - The lock screen and the notification show the name of a video without subtitles too.
