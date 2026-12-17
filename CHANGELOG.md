@@ -2,6 +2,9 @@
 
 Each version below is a release on GitHub (Releases, "v1.8.0" and so on). The newest is also "AD Player (latest)".
 
+## 1.57.1 - 2026-12-17
+- Settings without sight: Downloads - what's on this phone (play or remove each), and the three download settings (remove once finished, Wi-Fi only, the next episode on Wi-Fi), as in Full vision.
+
 ## 1.57.0 - 2026-12-16
 - Now playing (no vision): where it is and the time left go to the second ("1 hour 5 minutes 12 seconds in"), up to date every second - and that line isn't read out each time it changes (Play, Pause and skips say where it is).
 - Playing together: a dropped connection no longer holds this phone up for up to 2 minutes - each update gives up after 5 seconds and the next one goes.

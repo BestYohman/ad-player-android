@@ -41,6 +41,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
+import androidx.compose.material3.Switch
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -450,6 +451,27 @@ private fun FindSection() {
     }
 }
 
+/** A download setting without sight: one TalkBack stop - its name, what it does, on or off. (The same settings as
+ *  Full vision's Downloads: on is "1"; Wi-Fi only is on unless turned off.) */
+@Composable
+private fun DlSwitch(title: String, sub: String, key: String, def: String) {
+    var on by remember { mutableStateOf(Prefs.str(key, def) == "1") }
+    Row(
+        Modifier.fillMaxWidth().heightIn(min = 56.dp)
+            .toggleable(value = on, role = Role.Switch) {
+                on = it; Prefs.put(key, if (it) "1" else if (def == "1") "0" else "")
+                Engine.say("$title: ${if (it) "on" else "off"}.")
+            }.padding(vertical = 6.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Column(Modifier.weight(1f).padding(end = 12.dp)) {
+            Text(title, fontWeight = FontWeight.SemiBold)
+            Text(sub, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        Switch(checked = on, onCheckedChange = null)
+    }
+}
+
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun AccountSection() {
@@ -479,6 +501,15 @@ private fun AccountSection() {
             if (ServerSettings.allowed) OutlinedButton(onClick = { ServerSettings.open = true }) { Text("Server settings") }
             if (Admin.allowed) OutlinedButton(onClick = { Admin.show() }) { Text("Admin") }
         }
+        // downloads: what's on this phone (Play and Remove each), and how it downloads - as in Full vision
+        Text("Downloads", style = MaterialTheme.typography.titleMedium,
+            modifier = Modifier.padding(top = 16.dp, bottom = 4.dp).semantics { heading() })
+        OutlinedButton(onClick = { Engine.openList("downloads", title = "Downloads") }, modifier = Modifier.fillMaxWidth()) {
+            Text("What's on this phone - play or remove downloads")
+        }
+        DlSwitch("Remove downloads once finished", "A downloaded episode, movie or book is deleted from the phone when it has played to the end.", "dl_remove_done", "")
+        DlSwitch("Download on Wi-Fi only", "Downloads wait while the phone is on mobile data, and carry on on Wi-Fi.", "dl_wifi_only", "1")
+        DlSwitch("Download the next episode on Wi-Fi", "When a downloaded episode ends, the next one is downloaded (on Wi-Fi only).", "dl_next_wifi", "")
         Text("How you see the screen", style = MaterialTheme.typography.titleMedium,
             modifier = Modifier.padding(top = 16.dp, bottom = 4.dp).semantics { heading() })
         Column(Modifier.selectableGroup()) {
