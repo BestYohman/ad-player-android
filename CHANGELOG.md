@@ -2,6 +2,9 @@
 
 Each version below is a release on GitHub (Releases, "v1.8.0" and so on). The newest is also "AD Player (latest)".
 
+## 1.58.0 - 2026-12-17
+- Playing together: the app keeps running in the background from starting or joining until you leave - also while it waits for the others, so the sound starts on this phone the moment it starts for them (before, Android froze the app while nothing played, and it only caught up when opened again). A quiet notification says what's playing together and how it's going, with Leave.
+
 ## 1.57.1 - 2026-12-17
 - Settings without sight: Downloads - what's on this phone (play or remove each), and the three download settings (remove once finished, Wi-Fi only, the next episode on Wi-Fi), as in Full vision.
 

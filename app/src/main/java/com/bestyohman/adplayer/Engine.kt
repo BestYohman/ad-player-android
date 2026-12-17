@@ -2756,6 +2756,8 @@ object Engine {
         if (adopt) { t.iseq = d.i("iseq"); t.iseqLoaded = t.iseq; t.readyIseq = t.iseq }      // what plays here already is it
         skips = 0; stalls = 0
         tg = t
+        // keeps the app running in the background until it's left - waiting for the others too (nothing plays yet then)
+        if (!isTv) TogetherKeep.start(Dlna.ctx())
         TogetherNote.cancelAll(); invites = emptyList()
         browse = false
         tgApply(d)
