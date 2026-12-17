@@ -292,11 +292,8 @@ private fun Controls(v: Engine.Vid, info: Item?, act: MainActivity, touch: () ->
             }
             if (sub.isNotEmpty()) Text(sub, color = Color(0xFFBDBDBD), fontSize = 17.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
             Text(title, color = Color.White, fontSize = if (land) 24.sp else 30.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            if (Engine.tg != null) Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 2.dp)) {
-                Icon(Ic.Group, null, tint = EGreen, modifier = Modifier.size(18.dp))
-                Text(" " + Engine.tg!!.last.s("status").ifEmpty { "Playing together" }, color = EGreen, fontSize = 14.sp)
-            }
-            PlayStateLine(!exo.playWhenReady, color = Color(0xFFBDBDBD), size = 14.sp)
+            // (playing together, this says how it's going - "Paused by Jen." - once)
+            PlayStateLine(!exo.playWhenReady, color = if (Engine.tg != null) EGreen else Color(0xFFBDBDBD), size = 14.sp)
             Slider(
                 value = shownPos.toFloat(), valueRange = 0f..dur.toFloat(),
                 onValueChange = { dragging = true; dragTo = it; touch() },

@@ -571,7 +571,12 @@ fun QualityButton() {
 /** "Playing" / "Paused": TalkBack says it when it changes (a polite live region). */
 @Composable
 fun PlayStateLine(paused: Boolean, modifier: Modifier = Modifier, color: Color = Color.Unspecified, size: TextUnit = TextUnit.Unspecified) {
-    Text(if (paused) "Paused" else "Playing", modifier.semantics { liveRegion = LiveRegionMode.Polite }, color = color, fontSize = size)
+    // playing together, how it's going in its place ("Paused by you." / "Paused by Jen." / "Playing with Jen.") - once,
+    // not a "Paused" here and the same again under the buttons; alone, just Playing or Paused
+    @Suppress("UNUSED_VARIABLE") val tick = Engine.tick
+    val tgSt = Engine.tg?.last?.s("status").orEmpty()
+    Text(tgSt.ifEmpty { if (paused) "Paused" else "Playing" }, modifier.semantics { liveRegion = LiveRegionMode.Polite }, color = color, fontSize = size,
+        fontWeight = if (tgSt.isNotEmpty()) FontWeight.Bold else null)
 }
 
 /** Browsing while something plays: a small bar with its picture, Play / Pause, and back to Now playing. */

@@ -2,6 +2,9 @@
 
 Each version below is a release on GitHub (Releases, "v1.8.0" and so on). The newest is also "AD Player (latest)".
 
+## 1.58.1 - 2026-12-17
+- The player (book and video): playing together, how it's going ("Paused by you.", "Paused by Jen.", "Playing with Jen.") is said once, in place of Paused or Playing under the time left - not again under the buttons. Playing alone, just Paused or Playing.
+
 ## 1.58.0 - 2026-12-17
 - Playing together: the app keeps running in the background from starting or joining until you leave - also while it waits for the others, so the sound starts on this phone the moment it starts for them (before, Android froze the app while nothing played, and it only caught up when opened again). A quiet notification says what's playing together and how it's going, with Leave.
 

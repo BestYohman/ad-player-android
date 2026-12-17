@@ -165,7 +165,6 @@ fun AudioScreen(act: MainActivity) {
                         if (book && ci >= 0) Text("${clock(total - pos)} left in the book" + (if (b!!.sleep != "off") " · sleep timer on" else ""),
                             color = ESub, fontSize = 15.sp, modifier = Modifier.padding(top = 4.dp))
                         PlayStateLine(paused, Modifier.padding(top = 4.dp), color = ESub, size = 15.sp)
-                        if (Engine.tg != null) TogetherBox(EFg, ESub, ELine, Modifier.fillMaxWidth().padding(top = 8.dp), compact = true)
                     }
                 }
                 Spacer(Modifier.height(14.dp))
@@ -284,7 +283,8 @@ fun AudioScreen(act: MainActivity) {
                 Small(Ic.Settings, "Settings") { dialog = "settings" }
             }
             // playing together: under the buttons (they stay where they are)
-            if (Engine.tg != null) TogetherBox(EFg, ESub, ELine, Modifier.fillMaxWidth().padding(bottom = 14.dp))
+            // (how it's going is said under the time left - not again here)
+            if (Engine.tg != null) TogetherBox(EFg, ESub, ELine, Modifier.fillMaxWidth().padding(bottom = 14.dp), status = false)
             }
             }
         }

@@ -113,7 +113,7 @@ object TogetherNote {
 /** What's going on while playing together: one line (who paused it, too), what each phone is doing, and Invite. */
 @kotlin.OptIn(ExperimentalLayoutApi::class)
 @Composable
-fun TogetherBox(fg: Color, sub: Color, line: Color, modifier: Modifier = Modifier, compact: Boolean = false) {
+fun TogetherBox(fg: Color, sub: Color, line: Color, modifier: Modifier = Modifier, compact: Boolean = false, status: Boolean = true) {
     // (drawn again with each answer from the PC: what it shows isn't kept anywhere Compose watches by itself - without
     //  this it stayed on the first answer, "Loading on this device...", until the app was left and opened again)
     @Suppress("UNUSED_VARIABLE") val tick = Engine.tick
@@ -121,7 +121,7 @@ fun TogetherBox(fg: Color, sub: Color, line: Color, modifier: Modifier = Modifie
     val d = t.last
     Column(modifier) {
         val st = d.s("status")
-        if (st.isNotEmpty()) Text(st, color = fg, fontSize = 16.sp, fontWeight = FontWeight.Bold,
+        if (status && st.isNotEmpty()) Text(st, color = fg, fontSize = 16.sp, fontWeight = FontWeight.Bold,
             modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite })
         if (compact) return@Column
         val ppl = d.optJSONArray("people").objs()
