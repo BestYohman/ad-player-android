@@ -238,18 +238,30 @@ class SessionPlayer(p: Player) : ForwardingPlayer(p) {
         val base = super.getMediaMetadata()
         val c = chap() ?: return base
         val b = Engine.bk ?: return base
-        val name = c.title.trim()
+        // two lines in the car (Android Auto's player cuts the rest off): the book's name without its edition in
+        // brackets; then the chapter's number, how far into the whole book, and its name last - so on a narrow screen
+        // only the name is cut ("Chapter 5 of 30 · 1h 2m of 17h · An Excess of Phlegm"). The bar is the chapter's time.
         val chs = b.chapters
-        val known = chs.getOrNull(c.i)?.known == true
-        val chapter = when {
-            known -> Engine.chName(chs, c.i).removeSuffix(".")
-            name.isEmpty() -> "Chapter ${c.i + 1} of ${c.n}"
-            Regex("^(chapter|ch\\.?|part)\\s*\\d+", RegexOption.IGNORE_CASE).containsMatchIn(name) -> "$name (${c.i + 1} of ${c.n})"
-            else -> "Chapter ${c.i + 1} of ${c.n}: $name"
-        }
-        val line = "$chapter · ${short(Engine.bookPos())} of ${short(b.duration)} played"
-        return base.buildUpon().setTitle(b.title).setDisplayTitle(b.title)
+        val ch = chs.getOrNull(c.i)
+        // (the PC sends names without the book's own "Chapter Five - "; a book downloaded before may still have it)
+        val name = Regex("^(?i)(?:chapter|ch\\.?)\\s+[\\w-]+\\s*[-–—:]\\s*").replace(c.title.trim(), "").trim()
+        val numbered = ch?.known != true || ch?.num != null
+        val number = if (numbered) Engine.chShort(chs, c.i).ifEmpty { "Chapter ${c.i + 1} of ${c.n}" } else name
+        val own = if (!numbered || Regex("^chapter\\s+\\d+$", RegexOption.IGNORE_CASE).matches(name)) "" else name
+        val line = listOf(number, "${short(Engine.bookPos())} of ${short(b.duration)}", own).filter { it.isNotEmpty() }.joinToString(" · ")
+        val title = carTitle(b.title)
+        return base.buildUpon().setTitle(title).setDisplayTitle(title)
             .setArtist(line).setSubtitle(line).setAlbumTitle(b.title).setAlbumArtist(b.author).build()
+    }
+
+    /** The book's name for the car: without "(Full-Cast Edition) (Unabridged)" and the like at its end. */
+    private fun carTitle(t: String): String {
+        var s = t.trim()
+        while (true) {
+            val n = Regex("\\s*[(\\[][^()\\[\\]]*[)\\]]\\s*$").replace(s, "").trim()
+            if (n == s || n.isEmpty()) return s
+            s = n
+        }
     }
 
     /** Short for a car screen: "2h 13m", "41m". */

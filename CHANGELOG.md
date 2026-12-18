@@ -2,6 +2,10 @@
 
 Each version below is a release on GitHub (Releases, "v1.8.0" and so on). The newest is also "AD Player (latest)".
 
+## 1.59.0 - 2026-12-17
+- Android Auto: two lines that fit - the book's name without its edition in brackets, then "Chapter 5 of 30 · 1h 2m of 17h · An Excess of Phlegm" (the chapter's name last, so only it is cut on a narrow screen). The bar is the time in the chapter.
+- Chapters are named without the book's own numbering ("Chapter Five - An Excess of Phlegm" is "An Excess of Phlegm", with "Chapter 5 of 30" said by the app).
+
 ## 1.58.1 - 2026-12-17
 - The player (book and video): playing together, how it's going ("Paused by you.", "Paused by Jen.", "Playing with Jen.") is said once, in place of Paused or Playing under the time left - not again under the buttons. Playing alone, just Paused or Playing.
 
