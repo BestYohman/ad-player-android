@@ -601,6 +601,7 @@ object Engine {
 
     class Loc(val item: String, var title: String, val tg: Boolean) {
         var ready = false; var progress = 0; var hasNext = false; var hasAd = true
+        var away = false                // the PC says this phone is away from home (the audio quality setting applies)
         var resumeS = 0.0; var runtime = 0.0; var job = ""; var seeking = false; var local = false
         /** Playing together: made on the go from this second of the video (the player's time starts there). */
         var off = 0.0
@@ -760,6 +761,7 @@ object Engine {
         var sleep = "off"; var sleepAt = 0L; var sleepPos = -1.0
         var offline = false             // playing the copy downloaded onto the phone
         var stereo = false              // the PC's stereo copy (the book's own sound didn't play here)
+        var away = false                // the PC says this phone is away from home (the audio quality setting applies)
     }
 
     var loc by mutableStateOf<Loc?>(null)
@@ -835,13 +837,16 @@ object Engine {
         launchSafe {
             flushPlaces()
             // the soundtrack is asked for only when playing together or when she chose one without AD
-            val ask = mapOf("item" to id, "fmt" to "hls", "any" to if (me.tg || any) "1" else "0") +
+            val abr = if (me.tg) "" else aqAsk("ad:$id")
+            val ask = mapOf("item" to id, "fmt" to "hls", "any" to if (me.tg || any) "1" else "0", "can" to ffmpegCodecs()) +
+                (if (abr.isNotEmpty()) mapOf("abr" to abr) else emptyMap()) +
                 // playing together: made on the go from where everyone is - not the whole video first
                 (if (me.tg) mapOf("live" to "1", "from" to (tgPos ?: 0.0).toString()) else emptyMap())
             var d = Api.post("/api/play/listen/prepare", ask)
             if (loc !== me) return@launchSafe
             if (d.err().isNotEmpty() && d.s("id").isEmpty()) { say(d.err()); loc = null; mode = Mode.NONE; return@launchSafe }
             me.title = d.s("title").ifEmpty { label }
+            me.away = d.b("away")
             waiting?.let { w -> if (me.title.isNotEmpty() && w.title?.toString() != me.title) { waiting = w.buildUpon().setTitle(me.title).setDisplayTitle(me.title).build(); tick++ } }
             me.hasNext = d.b("has_next")
             me.hasAd = d.boolOrNull("has_ad") != false
@@ -1025,6 +1030,52 @@ object Engine {
     var quality by mutableStateOf(qualityKey(Prefs.str("quality", "auto")))
     var onMobileData = false
     private val stallTimes = mutableListOf<Long>()
+    // Audio quality away from home (kept on this device): "auto", "orig" or a bitrate in kbps - books and a show's audio
+    // description. Sent to the PC as abr; it's used only away from home (at home always the original sound). Auto: the
+    // original, and one step lower for the rest of that book or show when it keeps stopping to load (aqStep, for aqFor).
+    val audioQualities = listOf("auto" to "Auto", "orig" to "Original", "256" to "256 kbps", "192" to "192 kbps",
+        "128" to "128 kbps", "96" to "96 kbps", "64" to "64 kbps")
+    private val aqRates = listOf("256", "192", "128", "96", "64")
+    var audioQuality by mutableStateOf(Prefs.str("aquality", "auto").let { q -> if (audioQualities.any { it.first == q }) q else "auto" })
+    private var aqStep = ""; private var aqFor = ""
+    fun setAudioQuality(q: String) {
+        audioQuality = q; Prefs.put("aquality", q)
+        say("Audio quality away from home: " + (audioQualities.firstOrNull { it.first == q }?.second ?: q) + ". Used from the next book or show.")
+    }
+    fun audioQualityLabel(): String = audioQualities.firstOrNull { it.first == audioQuality }?.second ?: "Auto"
+    /** What's asked of the PC for this book or show ("" = the original). */
+    private fun aqAsk(forId: String): String = when (audioQuality) {
+        "orig" -> ""
+        "auto" -> { if (aqFor != forId) { aqFor = forId; aqStep = "" }; aqStep }
+        else -> audioQuality
+    }
+    private var aqStallSince = 0L
+
+    /** A book or a show's audio stopping to load for 8 seconds, away from home, on Auto: one step lower from where it is. */
+    private fun watchAudioStalls() {
+        val b = bk; val l = loc
+        val away = (mode == Mode.BOOK && b != null && b.ready && b.away && !b.offline && !b.tg) ||
+            (mode == Mode.AUDIO && l != null && l.ready && l.away && !l.local && !l.tg)
+        if (!away || audioQuality != "auto" || tg != null) { aqStallSince = 0L; return }
+        val now = System.currentTimeMillis()
+        val stuck = exo.playWhenReady && exo.playbackState == Player.STATE_BUFFERING && now - lastSeekAt > 4000
+        if (!stuck) { aqStallSince = 0L; return }
+        if (aqStallSince == 0L) { aqStallSince = now; return }
+        if (now - aqStallSince < 8000) return
+        aqStallSince = 0L
+        val next = if (aqStep.isEmpty()) aqRates[0] else aqRates.getOrNull(aqRates.indexOf(aqStep) + 1) ?: return
+        aqStep = next
+        if (mode == Mode.BOOK && b != null) {
+            val at = bookPos()
+            say("The connection is slow - playing the book at $next kbps.")
+            bookStartPhone(b.id, b.title, false, at)
+        } else if (l != null) {
+            val at = l.off + exo.currentPosition / 1000.0
+            say("The connection is slow - playing the audio at $next kbps.")
+            listenStart(l.item, l.title, false, at = at, any = !l.hasAd)
+        }
+    }
+
     private var stallSince = 0L
     private var lastSeekAt = 0L
 
@@ -1127,6 +1178,7 @@ object Engine {
             val at = bookPos()
             say(if (b.offline) "The downloaded copy of ${b.title} didn't play on this phone - playing it from the PC instead."
                 else "${b.title} didn't play as it is - playing the PC's stereo copy instead.")
+            if (isTv) carLog("TV: ${b.title} didn't play as it is (${error.errorCodeName}: ${error.message ?: ""}${error.cause?.message?.let { " - $it" } ?: ""}) - the PC's stereo copy instead", force = true)
             bookStartPhone(b.id, b.title, false, at, online = true)
             return
         }
@@ -1372,7 +1424,10 @@ object Engine {
             // downloaded: start straight away from the phone's copy (where it was left on the phone), then catch up
             // with Audiobookshelf's place in the background instead of waiting for the PC first
             if (off == null) flushPlaces()
-            val b = if (off != null) null else Api.get("/api/play/books/book?id=${enc(id)}&can=${if (online) "" else ffmpegCodecs()}")
+            val abr = aqAsk("book:$id")
+            val b = if (off != null) null else Api.get("/api/play/books/book?id=${enc(id)}&can=${if (online) "" else ffmpegCodecs()}" +
+                (if (abr.isNotEmpty()) "&abr=$abr" else ""))
+            me.away = b?.b("away") == true
             if (bk !== me) return@launchSafe
             if (b != null && b.err().isNotEmpty() && off == null) { say(b.err()); bk = null; mode = Mode.NONE; return@launchSafe }
             val art: Uri
@@ -1801,6 +1856,7 @@ object Engine {
         tick++
         if (waiting != null && (mode != Mode.AUDIO || loc?.ready != false)) dropWait()
         watchStalls()
+        watchAudioStalls()
         if (tick % 5 == 0) tvHere()
         // a TV the phone passes a stream on to: its place kept, and the next episode, with the app in the background too
         if (pd != null && tick % 5 == 0 && !(foreground && screen == "main" && isPDlna)) launchSafe { pdTick() }

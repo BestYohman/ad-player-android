@@ -2215,6 +2215,7 @@ fun SightScreen() {
 private fun SettingsPage(p: Page, openDrawer: () -> Unit) {
     var castOpen by remember { mutableStateOf(false) }
     var qOpen by remember { mutableStateOf(false) }
+    var aqOpen by remember { mutableStateOf(false) }
     var dOpen by remember { mutableStateOf(false) }
     var tvdOpen by remember { mutableStateOf(false) }
     var adOpen by remember { mutableStateOf(false) }
@@ -2330,6 +2331,7 @@ private fun SettingsPage(p: Page, openDrawer: () -> Unit) {
                     if (Engine.isTv) item { row("Sound delay (playing together)", Engine.tvDelayLabel() + " - for a surround system that's heard late") { tvdOpen = true } }
                     else item { row("Headphone delay (playing together)", Engine.delays.firstOrNull { it.first == Engine.headphoneDelay }?.second ?: Engine.headphoneDelay) { dOpen = true } }
                     item { row("Video quality", Engine.qualityLabel()) { qOpen = true } }
+                    item { row("Audio quality away from home", Engine.audioQualityLabel() + " - books and audio description; at home always the original") { aqOpen = true } }
                     item { row("Who can control playing together", if (Engine.tgAllowList.isEmpty()) "Only you, when you start it" else "You, and always: " + Engine.tgAllowList.joinToString(", ")) { tgaOpen = true } }
                 }
                 "downloads" -> {
@@ -2390,6 +2392,7 @@ private fun SettingsPage(p: Page, openDrawer: () -> Unit) {
     }
     if (castOpen) PlayOnDialog { castOpen = false }
     if (qOpen) ChoiceDialog("Video quality", Engine.qualities, Engine.quality, { Engine.chooseQuality(it) }, { qOpen = false })
+    if (aqOpen) ChoiceDialog("Audio quality away from home", Engine.audioQualities, Engine.audioQuality, { Engine.setAudioQuality(it) }, { aqOpen = false })
     if (dOpen) ChoiceDialog("Headphone delay (playing together)", Engine.delays, Engine.headphoneDelay, { Engine.chooseDelay(it) }, { dOpen = false })
     if (tvdOpen) ChoiceDialog("This TV's sound delay (playing together)", Engine.tvDelays, Engine.tvDelayNow, { Engine.chooseTvDelay(it) }, { tvdOpen = false })
     if (tgaOpen) TgAllowDialog { tgaOpen = false }

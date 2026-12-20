@@ -418,6 +418,7 @@ private fun WhereSection() {
             }
         }
         if (Engine.dev == "__video") QualityButton()
+        if (Engine.isPhone) AudioQualityButton()
         if (Engine.tg != null) DelayButton()
     }
 }
@@ -567,6 +568,13 @@ fun QualityButton() {
     var open by remember { mutableStateOf(false) }
     OutlinedButton(onClick = { open = true }, modifier = Modifier.fillMaxWidth()) { Text("Video quality: " + Engine.qualityLabel()) }
     if (open) ChoiceDialog("Video quality", Engine.qualities, Engine.quality, { Engine.chooseQuality(it) }, { open = false })
+}
+
+@Composable
+fun AudioQualityButton() {
+    var open by remember { mutableStateOf(false) }
+    OutlinedButton(onClick = { open = true }, modifier = Modifier.fillMaxWidth()) { Text("Audio quality away from home: " + Engine.audioQualityLabel()) }
+    if (open) ChoiceDialog("Audio quality away from home", Engine.audioQualities, Engine.audioQuality, { Engine.setAudioQuality(it) }, { open = false })
 }
 
 /** "Playing" / "Paused": TalkBack says it when it changes (a polite live region). */

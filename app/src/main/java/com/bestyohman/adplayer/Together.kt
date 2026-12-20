@@ -287,6 +287,47 @@ object NetStats : AnalyticsListener {
     @Volatile var passthrough = false
     override fun onAudioTrackInitialized(eventTime: AnalyticsListener.EventTime, audioTrackConfig: androidx.media3.exoplayer.audio.AudioSink.AudioTrackConfig) {
         passthrough = !androidx.media3.common.util.Util.isEncodingLinearPcm(audioTrackConfig.encoding)
+        // a TV: what sound it got and what it did with it, in the PC's log (why a book played in stereo couldn't be told)
+        if (Engine.isTv) {
+            val ch = Integer.bitCount(audioTrackConfig.channelConfig)
+            tvLog("sound: $soundIn - " + if (passthrough) "passed straight on to the soundbar (${encName(audioTrackConfig.encoding)})"
+                else "played here as $ch-channel sound" + (if (decoder.isNotEmpty()) " (decoded by $decoder)" else ""))
+        }
+    }
+    /** What sound is coming in, and what decodes it (for the TV's log line). */
+    @Volatile private var soundIn = "?"
+    @Volatile private var decoder = ""
+    override fun onAudioInputFormatChanged(eventTime: AnalyticsListener.EventTime, format: androidx.media3.common.Format,
+                                           decoderReuseEvaluation: androidx.media3.exoplayer.DecoderReuseEvaluation?) {
+        soundIn = (format.sampleMimeType ?: "?").removePrefix("audio/") +
+            (if (format.channelCount > 0) ", ${format.channelCount} channels" else "") +
+            (if (format.bitrate > 0) ", ${format.bitrate / 1000} kbps" else "")
+    }
+    override fun onAudioDecoderInitialized(eventTime: AnalyticsListener.EventTime, decoderName: String, initializedTimestampMs: Long, initializationDurationMs: Long) {
+        decoder = decoderName
+    }
+    override fun onAudioSinkError(eventTime: AnalyticsListener.EventTime, audioSinkError: Exception) {
+        if (Engine.isTv) tvLog("sound error (the soundbar / sound output): ${audioSinkError.message ?: audioSinkError.javaClass.simpleName} - with $soundIn")
+    }
+    override fun onAudioCodecError(eventTime: AnalyticsListener.EventTime, audioCodecError: Exception) {
+        if (Engine.isTv) tvLog("sound error (decoding): ${audioCodecError.message ?: audioCodecError.javaClass.simpleName} - with $soundIn")
+    }
+    private var lastTv = ""; private var lastTvAt = 0L
+    private fun tvLog(msg: String) {
+        val now = System.currentTimeMillis()
+        if (msg == lastTv && now - lastTvAt < 60_000) return       // (once, not again for every seek)
+        lastTv = msg; lastTvAt = now
+        Engine.carLog("TV $msg", force = true)
+    }
+    private fun encName(e: Int): String = when (e) {
+        androidx.media3.common.C.ENCODING_AC3 -> "Dolby Digital"
+        androidx.media3.common.C.ENCODING_E_AC3 -> "Dolby Digital Plus"
+        androidx.media3.common.C.ENCODING_E_AC3_JOC -> "Dolby Digital Plus with Atmos"
+        androidx.media3.common.C.ENCODING_AC4 -> "Dolby AC-4"
+        androidx.media3.common.C.ENCODING_DOLBY_TRUEHD -> "Dolby TrueHD"
+        androidx.media3.common.C.ENCODING_DTS -> "DTS"
+        androidx.media3.common.C.ENCODING_DTS_HD -> "DTS-HD"
+        else -> "encoding $e"
     }
     fun bytesPerSec(windowMs: Long = 5000): Long {
         val now = System.currentTimeMillis()

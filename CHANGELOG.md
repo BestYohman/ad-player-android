@@ -2,6 +2,11 @@
 
 Each version below is a release on GitHub (Releases, "v1.8.0" and so on). The newest is also "AD Player (latest)".
 
+## 1.60.0 - 2026-12-20
+- Settings: Audio quality away from home - for audiobooks and listening to a show's audio description: Auto, Original, or 256 / 192 / 128 / 96 / 64 kbps. At home it's always the original sound. Auto plays the original, and one step lower for the rest of that book or show only if it keeps stopping to load (needs the PC's 2.88.0).
+- Listening to a show's audio description: its own sound track as it is (Dolby too), not always made into 128 kbps.
+- TV: what sound each book or video gets, and whether it goes straight on to the soundbar or is played as stereo, is written in the PC's log - and why, if a book falls back to the stereo copy.
+
 ## 1.59.2 - 2026-12-20
 - Playing together: pausing (or pulling out the headphones) while it waits for the others to catch up stays paused - it could start again on the loudspeaker; if getting the room's show or book ready fails, it tries again (up to three times) instead of waiting on "getting ready" until the next one.
 - Listening while the PC can't be reached: every minute is sent once it can be (some could be lost or sent twice).
