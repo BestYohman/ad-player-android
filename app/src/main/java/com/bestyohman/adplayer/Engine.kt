@@ -134,7 +134,9 @@ object Engine {
         carLog(if (on) "the car connected ($who) - app ${Update.mine}" else "the car disconnected ($who)", force = true)
     }
     fun carLog(msg: String, force: Boolean = false) {
-        if (!force && !carOn && SystemClock.elapsedRealtime() - carOffAt > 600_000) return
+        // (in the car, playing together, and on a TV playing something: what the player does, for the PC's log - where a
+        // pause or a skip came from can be told)
+        if (!force && !carOn && SystemClock.elapsedRealtime() - carOffAt > 600_000 && tg == null && !(isTv && mode != Mode.NONE)) return
         val at = java.text.SimpleDateFormat("HH:mm:ss", java.util.Locale.US).format(java.util.Date())
         synchronized(carLines) { carLines.add("$at $msg"); while (carLines.size > 300) carLines.removeAt(0) }
         carFlush()
@@ -148,7 +150,7 @@ object Engine {
                 while (true) {
                     val batch = synchronized(carLines) { carLines.take(40) }
                     if (batch.isEmpty()) break
-                    val ok = try { Api.post("/api/play/clientlog", mapOf("app" to "Android app ${Update.mine}", "msg" to batch.joinToString("\n"))); true }
+                    val ok = try { Api.post("/api/play/clientlog", mapOf("app" to (if (isTv) "Android TV app " else "Android app ") + Update.mine, "msg" to batch.joinToString("\n"))); true }
                         catch (e: Exception) { false }
                     if (!ok) { delay(15_000); continue }
                     synchronized(carLines) { repeat(batch.size) { if (carLines.isNotEmpty()) carLines.removeAt(0) } }
@@ -1495,7 +1497,10 @@ object Engine {
                     val t = me.tracks[j]
                     val f = Downloads.bookPart(me.id, j, t.url)
                     if (f.exists() && f.length() > 1000) continue
-                    if (Downloads.fetch(Api.url(t.url), f) == null) break
+                    val t0 = SystemClock.elapsedRealtime()
+                    carLog("book: fetching part $j onto the phone (playing part $cur)")
+                    if (Downloads.fetch(Api.url(t.url), f) == null) { carLog("book: part $j didn't arrive - it plays from the PC"); break }
+                    carLog("book: part $j on the phone - %.1f MB in %.0f s".format(java.util.Locale.US, f.length() / 1048576.0, (SystemClock.elapsedRealtime() - t0) / 1000.0))
                     if (bk !== me) return@launch
                     if (j != exo.currentMediaItemIndex && j < exo.mediaItemCount) exo.replaceMediaItem(j, bookItem(me, j, art, true))
                 }
@@ -1808,9 +1813,14 @@ object Engine {
         }
     }
 
+    private var bufStartAt = 0L
     val playerListener = object : Player.Listener {
         override fun onPlaybackStateChanged(state: Int) {
-            carLog("player: ${stateName(state)}" + (if (waiting != null) " (the silence while it gets ready)" else "") + " - ${mode.name.lowercase()}, playing ${exo.isPlaying}")
+            val now = SystemClock.elapsedRealtime()
+            val took = if (state == Player.STATE_READY && bufStartAt > 0) " - after %.1f s loading".format(java.util.Locale.US, (now - bufStartAt) / 1000.0) else ""
+            bufStartAt = if (state == Player.STATE_BUFFERING) now else 0L
+            val ahead = if (state == Player.STATE_BUFFERING) ", %.0f s loaded ahead".format(java.util.Locale.US, exo.totalBufferedDuration / 1000.0) else ""
+            carLog("player: ${stateName(state)}" + (if (waiting != null) " (the silence while it gets ready)" else "") + " - ${mode.name.lowercase()}, playing ${exo.isPlaying}$ahead$took")
             if (waiting != null) { tick++; return }          // (the silence while it gets ready)
             if (state == Player.STATE_READY) {
                 if (recoverTries > 0 && mediaReady) say("Back again.")
@@ -1846,7 +1856,8 @@ object Engine {
         }
         override fun onTracksChanged(tracks: androidx.media3.common.Tracks) { applyPick(tracks) }
         override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
-            carLog("player: now '${mediaItem?.mediaMetadata?.title ?: ""}' (${mediaItem?.mediaId ?: "none"}" + (if (exo.isCurrentMediaItemLive) ", live" else "") + ", reason $reason)")
+            carLog("player: now '${mediaItem?.mediaMetadata?.title ?: ""}' (${mediaItem?.mediaId ?: "none"}" + (if (exo.isCurrentMediaItemLive) ", live" else "") +
+                (if (mediaItem?.localConfiguration?.uri?.scheme == "file") ", from the phone" else if (mediaItem != null) ", from the PC" else "") + ", reason $reason)")
         }
         override fun onPositionDiscontinuity(oldPosition: Player.PositionInfo, newPosition: Player.PositionInfo, reason: Int) {
             if (reason == Player.DISCONTINUITY_REASON_SEEK) lastSeekAt = System.currentTimeMillis()
@@ -2885,6 +2896,9 @@ object Engine {
     private suspend fun tgBeat(t: Tg) {
         val rd = mReady()
         val t0 = mono()
+        val told = "ready $rd, loading ${!rd || exo.playbackState == Player.STATE_BUFFERING}, stuck ${mBuf()}, playing ${exo.isPlaying}, held ${t.held || t.localHold}" +
+            (if (mode == Mode.BOOK) ", part ${exo.currentMediaItemIndex} " + (if (exo.currentMediaItem?.localConfiguration?.uri?.scheme == "file") "from the phone" else "from the PC") else "")
+        if (told != tgTold) { tgTold = told; carLog("together: tells the others: $told") }
         // how far ahead (+) or behind (-) of the others this phone is, by the room's clock
         val off = if (rd && t.iseqLoaded == t.last.i("iseq") && tgHasClock(t, t.last) && tgGoing(t, t.last) && exo.isPlaying)
             mapOf("off" to String.format(java.util.Locale.US, "%.3f", mTime() - tgTarget(t, t.last))) else emptyMap()
@@ -2975,6 +2989,7 @@ object Engine {
     private var stuck = false
     private var skips = 0
     private var stalls = 0
+    private var tgTold = ""
 
     /** Still loading for more than a second (a quick hiccup isn't reported). Also learns how long a skip takes here. */
     private fun mBuf(): Boolean {
@@ -3003,7 +3018,19 @@ object Engine {
         }
         if (mode == Mode.BOOK) bookSeek(t) else exo.seekTo((max(0.0, t) * 1000).toLong())
     }
-    private fun mRate(r: Double) { if (abs(exo.playbackParameters.speed - r) > 0.001) exo.setPlaybackSpeed(r.toFloat()) }
+    private fun mRate(r: Double) {
+        if (abs(exo.playbackParameters.speed - r) > 0.001) {
+            exo.setPlaybackSpeed(r.toFloat())
+            val t = tg
+            val now = SystemClock.elapsedRealtime()
+            if (t != null && (abs(r - rateSaid) >= 0.005 && now - rateSaidAt > 5000 || (r == 1.0) != (rateSaid == 1.0))) {
+                rateSaid = r; rateSaidAt = now
+                val diff = if (mReady() && tgHasClock(t, t.last)) mTime() - tgTarget(t, t.last) else 0.0
+                carLog("together: plays at %.3fx (%.2f s %s the room)".format(java.util.Locale.US, r, abs(diff), if (diff < 0) "behind" else "ahead of"))
+            }
+        }
+    }
+    private var rateSaid = 1.0; private var rateSaidAt = 0L
     /** Play, timing how long it takes to really get going (from paused only). */
     private fun tgPlay(t: Tg) {
         if (!exo.playWhenReady) { t.playCall = SystemClock.elapsedRealtime(); t.playFrom = mTime() }
@@ -3056,13 +3083,13 @@ object Engine {
                 // joining while the others are playing (or back after losing signal): it goes a little ahead of them -
                 // by how long loading takes it there - and waits for them at that spot, so it starts with them in one go
                 val lead = min(8.0, max(1.0 + 6 * t.rtt, tgSeekCost * 1.3 + 0.3 + t.rtt))
-                tgSeekTo(t, target + lead * base); t.waitingAhead = true
+                tgSeekTo(t, target + lead * base, "joining: %.1f s behind the room - goes %.1f s ahead of it to load, and waits there".format(java.util.Locale.US, -diff, lead)); t.waitingAhead = true
                 mRate(base)
                 if (exo.playWhenReady) exo.pause()
                 return
             }
             // (the room waits while every phone gets there, then all start at the same moment)
-            if (abs(diff) > 0.5) tgSeekTo(t, target)
+            if (abs(diff) > 0.5) tgSeekTo(t, target, "a skip for everyone: %.1f s from the room's place".format(java.util.Locale.US, diff))
             mRate(base)
             if (go) tgPlay(t) else exo.pause()
             return
@@ -3074,7 +3101,7 @@ object Engine {
             val g = d.d("go_at")
             if (tgHasClock(t, d) && g > 0 && !t.held) {
                 // ready at the place, and started at the moment everyone starts (the room set it a little ahead)
-                if (abs(diff) > 0.15) tgSeekTo(t, target)
+                if (abs(diff) > 0.15) tgSeekTo(t, target, "ready to start: %.2f s from the room's place".format(java.util.Locale.US, diff))
                 if (t.goAt != g) {
                     t.goJob?.cancel(); t.goAt = g
                     // (told to play early by how long this player takes to get going)
@@ -3087,7 +3114,7 @@ object Engine {
                 }
             } else {
                 t.goJob?.cancel(); t.goJob = null; t.goAt = 0.0
-                if (diff > 0.25) tgSeekTo(t, target)                // paused: back to where the room is (never forward)
+                if (diff > 0.25) tgSeekTo(t, target, "paused: %.2f s ahead of the room - back to it".format(java.util.Locale.US, diff))                // paused: back to where the room is (never forward)
             }
             return
         }
@@ -3101,7 +3128,7 @@ object Engine {
         //  the soundbar can't be: a TV that isn't leading waits when it is a third of a second ahead)
         val aheadAt = if (isTv && !lead) 0.3 else 1.0
         if ((diff > aheadAt && (!lead || diff > 5.0)) || (t.waitingAhead && diff > 0.05)) {
-            if (!t.waitingAhead) { t.waitingAhead = true; skips++ }
+            if (!t.waitingAhead) { t.waitingAhead = true; skips++; carLog("together: %.2f s ahead of the others - waits for them".format(java.util.Locale.US, diff)) }
             if (exo.playWhenReady) exo.pause()
             mRate(base)
             if (t.aheadJob?.isActive != true) t.aheadJob = scope.launch {
@@ -3135,9 +3162,10 @@ object Engine {
     }
 
     private fun tgStopTimers(t: Tg) { t.goJob?.cancel(); t.aheadJob?.cancel(); t.goJob = null; t.aheadJob = null; t.goAt = 0.0 }
-    private fun tgSeekTo(t: Tg, pos: Double) {
+    private fun tgSeekTo(t: Tg, pos: Double, why: String = "") {
         val n = SystemClock.elapsedRealtime()
         if (n - t.lastSeek < 1200) return
+        carLog("together: goes to ${fmtTime(pos)}" + (if (why.isNotEmpty()) " - $why" else ""))
         t.lastSeek = n; t.seekAt = mono(); mSeek(pos)
     }
 
