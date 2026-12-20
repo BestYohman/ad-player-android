@@ -57,6 +57,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
@@ -1088,6 +1089,9 @@ private fun act(label: String, f: () -> Unit) = CustomAccessibilityAction(label)
 /** The row's other buttons: on the screen, but not each a TalkBack stop - they're the row's actions. */
 private val actionsOnly = Modifier.clearAndSetSemantics { }
 
+/** ...and not stops for a keyboard or a TV remote either (they were landed on, and said nothing). */
+private val noKeys = Modifier.focusProperties { canFocus = false }
+
 /** Which download: the video (three sizes) or just the audio description. */
 @Composable
 fun DownloadChoices(item: Item, onClose: () -> Unit) {
@@ -1318,7 +1322,7 @@ private fun SimpleRow(item: Item, v: Engine.View) {
                 val lab = "Bookmark: ${item.label}, at ${item.at}" + if (item.j.s("chapter").isNotEmpty() && !item.label.contains(item.j.s("chapter"))) ", in ${item.j.s("chapter")}" else ""
                 val remove: () -> Unit = { Engine.removeBookmark(item.book, item.start); Engine.load(false) }
                 RowButton(lab, acts(act("Remove the bookmark", remove))) { Engine.playBookmark(item.book, item.bookTitle, item.start) }
-                OutlinedButton(onClick = remove, modifier = actionsOnly) { Text("Remove") }
+                OutlinedButton(onClick = remove, modifier = actionsOnly.then(noKeys)) { Text("Remove") }
             }
             "Chapter" -> {
                 val n = (item.id.substringAfter("|").toIntOrNull() ?: 0) + 1
@@ -1361,7 +1365,7 @@ private fun SimpleRow(item: Item, v: Engine.View) {
                     if (Engine.opensAbout("books")) Engine.openAbout(item) else Engine.bookPlay(item, true, null)
                 }
                 if (ch.isNotEmpty()) FlowRow(actionsOnly, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    ch.forEach { (l, f) -> OutlinedButton(onClick = f) { Text(l) } }
+                    ch.forEach { (l, f) -> OutlinedButton(onClick = f, modifier = noKeys) { Text(l) } }
                 }
             }
             "Series" -> {
@@ -1379,7 +1383,7 @@ private fun SimpleRow(item: Item, v: Engine.View) {
                     if (Engine.opensAbout("video")) Engine.openAbout(item) else Engine.push(Engine.View("seasons", item.id, "${item.label} seasons"))
                 }
                 if (ch.isNotEmpty()) FlowRow(actionsOnly, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    ch.forEach { (l, f) -> OutlinedButton(onClick = f) { Text(l) } }
+                    ch.forEach { (l, f) -> OutlinedButton(onClick = f, modifier = noKeys) { Text(l) } }
                 }
             }
             "Season" -> {
@@ -1396,7 +1400,7 @@ private fun SimpleRow(item: Item, v: Engine.View) {
                     Engine.push(Engine.View("episodes", item.id, v.title.removeSuffix(" seasons") + ", " + item.label))
                 }
                 if (ch.isNotEmpty()) FlowRow(actionsOnly, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    ch.forEach { (l, f) -> OutlinedButton(onClick = f) { Text(l) } }
+                    ch.forEach { (l, f) -> OutlinedButton(onClick = f, modifier = noKeys) { Text(l) } }
                 }
             }
             else -> {
@@ -1426,7 +1430,7 @@ private fun SimpleRow(item: Item, v: Engine.View) {
                     if (vid && Engine.opensAbout("video")) Engine.openAbout(item) else Engine.start(item, item.resume.isNotEmpty())
                 }
                 if (ch.isNotEmpty()) FlowRow(actionsOnly, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    ch.forEach { (l, f) -> OutlinedButton(onClick = f) { Text(l) } }
+                    ch.forEach { (l, f) -> OutlinedButton(onClick = f, modifier = noKeys) { Text(l) } }
                 }
             }
         }

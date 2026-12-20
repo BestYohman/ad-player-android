@@ -2,6 +2,13 @@
 
 Each version below is a release on GitHub (Releases, "v1.8.0" and so on). The newest is also "AD Player (latest)".
 
+## 1.59.2 - 2026-12-20
+- Playing together: pausing (or pulling out the headphones) while it waits for the others to catch up stays paused - it could start again on the loudspeaker; if getting the room's show or book ready fails, it tries again (up to three times) instead of waiting on "getting ready" until the next one.
+- Listening while the PC can't be reached: every minute is sent once it can be (some could be lost or sent twice).
+- Books: a piece of a book cut off at just the wrong moment downloads again instead of getting stuck, and two downloads of the same piece can't mix it up.
+- No vision: the Remove and chapter buttons beside a row are no longer silent stops for a keyboard or TV remote (they're the row's TalkBack actions).
+- Video sideways: Audio and subtitles is in the buttons, as it is upright.
+
 ## 1.59.1 - 2026-12-19
 - Books: a book you finish stays finished (stopping at the end saved the place once more, and the book was marked not finished).
 - Playing together: invitations pop up again (since 1.58.0 they could come in quietly); a partner ask's notification stays until you answer it; a video that reloads keeps the room's sound track and subtitles.

@@ -1603,35 +1603,50 @@ object Engine {
 
     /** A piece listened while the PC couldn't be reached: joined to the one before when it carries straight on (same
      *  book, same day, within 10 minutes). */
-    private fun noteOfflineListen(c: JSONObject) {
+    // The first ones being sent to the PC right now: not added to (the minutes added were lost when they were taken off
+    // as sent), and not taken off the front for room. One sending at a time.
+    private val listensLock = Any()
+    private var listensSending = 0
+    private val listensFlush = kotlinx.coroutines.sync.Mutex()
+
+    private fun noteOfflineListen(c: JSONObject) = synchronized(listensLock) {
         val a = offlineListens()
-        val last = if (a.length() > 0) a.optJSONObject(a.length() - 1) else null
+        val last = if (a.length() > listensSending) a.optJSONObject(a.length() - 1) else null
         val sameDay = { x: Double, y: Double -> java.text.SimpleDateFormat("yyyyMMdd", java.util.Locale.US).let { f -> f.format(java.util.Date((x * 1000).toLong())) == f.format(java.util.Date((y * 1000).toLong())) } }
         if (last != null && last.s("item") == c.s("item") && c.d("start") - last.d("end") < 600 && sameDay(last.d("start"), c.d("end"))
             && abs(c.d("from") - last.d("to")) < 120) {
             last.put("end", c.d("end")).put("to", c.d("to")).put("listened", last.d("listened") + c.d("listened"))
         } else {
             a.put(c)
-            while (a.length() > 500) a.remove(0)
+            while (a.length() > 500 && listensSending == 0) a.remove(0)
         }
         Prefs.put("offline_listens", a.toString())
     }
 
     /** The listening noted while the PC couldn't be reached, sent to it (each kept until the PC has answered for it). */
     suspend fun flushOfflineListens() {
-        val a = offlineListens()
-        if (a.length() == 0) return
-        var sent = 0
-        for (i in 0 until a.length()) {
-            val c = a.optJSONObject(i) ?: continue
-            val form = listOf("item", "start", "end", "listened", "from", "to").associateWith { c.opt(it)?.toString() ?: "" }
-            try { Api.post("/api/play/books/listened", form) } catch (e: Exception) { break }   // (can't reach it: next time)
-            sent++
+        if (!listensFlush.tryLock()) return                 // (already sending: those go with it, the rest next time)
+        try {
+            val a = synchronized(listensLock) { offlineListens().also { listensSending = it.length() } }
+            if (a.length() == 0) return
+            var sent = 0
+            for (i in 0 until a.length()) {
+                val c = a.optJSONObject(i)
+                if (c != null) {
+                    val form = listOf("item", "start", "end", "listened", "from", "to").associateWith { c.opt(it)?.toString() ?: "" }
+                    try { Api.post("/api/play/books/listened", form) } catch (e: Exception) { break }   // (can't reach it: next time)
+                }
+                sent++
+            }
+            synchronized(listensLock) {
+                val now = offlineListens()
+                val keep = org.json.JSONArray(); for (i in sent until now.length()) keep.put(now.opt(i))
+                Prefs.put("offline_listens", keep.toString())
+            }
+        } finally {
+            synchronized(listensLock) { listensSending = 0 }
+            listensFlush.unlock()
         }
-        if (sent == 0) return
-        val now = offlineListens()
-        val keep = org.json.JSONArray(); for (i in sent until now.length()) keep.put(now.opt(i))
-        Prefs.put("offline_listens", keep.toString())
     }
 
     // ---------------------------------------------------------------- places: the newest one wins
@@ -1695,7 +1710,7 @@ object Engine {
         mediaReady = false
         fullscreen = false
         if (!keep) try { exo.stop(); exo.clearMediaItems() } catch (e: Exception) { }
-        if (!quiet) say("Stopped.")
+        if (!quiet) { tg?.loadPending = false; say("Stopped.") }    // (stopped on purpose: not loaded again)
     }
 
     private fun onEnded() {
@@ -2499,6 +2514,9 @@ object Engine {
 
     // ---------------------------------------------------------------- playing together
     class Tg(val room: String) {
+        // loading the room's item: when it started, how many tries (a failed load is tried again - it waited for the
+        // room's next item, on "getting ready")
+        var loadPending = false; var loadAt = 0.0; var loadTries = 0
         var kind = ""; var role = ""; var iseq = 0; var iseqLoaded = 0; var msgSeq = 0; var jseq = 0; var waitingAhead = false
         var last = JSONObject(); var rtt = 0.15
         var readyIseq = -1          // the item the PC has heard this phone is ready with (it then says where to go)
@@ -2858,14 +2876,21 @@ object Engine {
         val ms = d.i("msg_seq")
         if (ms != t.msgSeq) { t.msgSeq = ms; if (d.s("msg").isNotEmpty() && d.s("msg_by") != Prefs.cid) say(d.s("msg")) }
         val iseq = d.i("iseq")
-        if (iseq != t.iseq) { t.iseq = iseq; tgLoad(d) }
-        else if (t.iseqLoaded == iseq && mReady()) tgSync(d)
+        if (iseq != t.iseq) { t.iseq = iseq; t.loadTries = 0; tgLoad(d) }
+        else if (t.iseqLoaded == iseq && mReady()) { t.loadPending = false; tgSync(d) }
+        else if (t.iseqLoaded == iseq && t.loadPending && mono() - t.loadAt > 10 &&
+            (mode == Mode.NONE || mono() - t.loadAt > 90)) {
+            // it didn't load (the PC busy, the connection dropped as it started): tried again, three times
+            if (t.loadTries < 3) { t.loadTries++; say("Trying again to get it ready."); tgLoad(d) }
+            else { t.loadPending = false; say("Couldn't get it ready here. Leave playing together and join again to try once more.") }
+        }
         tick++
     }
 
     private fun tgLoad(d: JSONObject) {
         val t = tg ?: return
         val seq = d.i("iseq")
+        t.loadPending = true; t.loadAt = mono()
         when {
             t.kind == "book" -> bookStartPhone(d.s("item"), d.s("title"), false, d.d("pos"), noplay = true)
             t.role == "video" -> videoStart(d.s("item"), d.s("title"), false, d.d("pos"))
@@ -3025,7 +3050,9 @@ object Engine {
             if (t.aheadJob?.isActive != true) t.aheadJob = scope.launch {
                 delay(max(0L, ((diff / base - tgPlayLat) * 1000).toLong()))
                 t.aheadJob = null
-                if (tg === t && tgGoing(t, t.last) && mTime() - tgTarget(t, t.last) <= 0.1 + tgPlayLat) { t.waitingAhead = false; tgPlay(t) }
+                // (not if paused here meanwhile - Pause, headphones out: it played on the loudspeaker - or not ready)
+                if (tg === t && !t.held && !t.localHold && mReady() && tgGoing(t, t.last) &&
+                    mTime() - tgTarget(t, t.last) <= 0.1 + tgPlayLat) { t.waitingAhead = false; tgPlay(t) }
             }
             return
         }
@@ -3393,6 +3420,7 @@ object Engine {
     /** The headphones came out (or the sound was taken) while playing together: a pause for everyone. */
     private fun tgPauseHere() {
         val t = tg ?: return
+        t.aheadJob?.cancel(); t.aheadJob = null
         if (!tgCan) { t.localHold = true; exo.pause(); say("Paused here only - ${t.last.s("owner").ifEmpty { "someone else" }} controls playing together. Press Play to catch up."); return }
         t.held = true; t.heldAsk = SystemClock.elapsedRealtime()
         tgControl("pause", emptyMap(), "Paused for everyone.")

@@ -2,6 +2,8 @@ package com.bestyohman.adplayer
 
 import android.content.Context
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import okhttp3.Request
 import java.io.File
@@ -11,6 +13,15 @@ import java.io.IOException
 /** The listener's whole audio track, kept on the phone (the last few), so it plays without the network. */
 object Downloads {
     private lateinit var dir: File
+
+    // One download of a file at a time (the piece played and the one fetched ahead could both write the same part,
+    // and it came out mixed up): the second waits, then finds it done.
+    private val busy = java.util.concurrent.ConcurrentHashMap<String, Mutex>()
+    private suspend fun <T> one(f: File, block: suspend () -> T): T = busy.getOrPut(f.path) { Mutex() }.withLock { block() }
+
+    /** The PC's answer to "the rest from here" when the part already holds it all (or more): the part was finished but
+     *  not yet named as done, or isn't this file - it was asked for that way at every try, and never finished. */
+    private const val PAST_END = 416
 
     fun init(c: Context) {
         if (::dir.isInitialized) return
@@ -24,7 +35,7 @@ object Downloads {
     }
 
     /** Downloads [url] as [name] (carrying on where it stopped if the connection dropped). Null if it didn't finish. */
-    suspend fun get(url: String, name: String): File? = withContext(Dispatchers.IO) {
+    suspend fun get(url: String, name: String): File? = one(File(dir, name)) { withContext(Dispatchers.IO) {
         val f = File(dir, name)
         if (f.exists() && f.length() > 1000) { f.setLastModified(System.currentTimeMillis()); return@withContext f }
         val tmp = File(dir, "$name.part")
@@ -33,6 +44,7 @@ object Downloads {
             val rb = Request.Builder().url(url)
             if (have > 0) rb.header("Range", "bytes=$have-")
             Api.http.newCall(rb.build()).execute().use { r ->
+                if (r.code == PAST_END) { tmp.delete(); return@withContext null }    // (starts again next time)
                 if (!r.isSuccessful) return@withContext null
                 val body = r.body ?: return@withContext null
                 val append = have > 0 && r.code == 206
@@ -45,10 +57,10 @@ object Downloads {
         } catch (e: IOException) {
             null                       // the part kept so far is used next time
         }
-    }
+    } }
 
     /** Downloads [url] to [f] (carrying on where it stopped). Null if it didn't finish. */
-    suspend fun fetch(url: String, f: File): File? = withContext(Dispatchers.IO) {
+    suspend fun fetch(url: String, f: File): File? = one(f) { withContext(Dispatchers.IO) {
         if (f.exists() && f.length() > 1000) { f.setLastModified(System.currentTimeMillis()); return@withContext f }
         f.parentFile?.mkdirs()
         val tmp = File(f.parentFile, f.name + ".part")
@@ -57,6 +69,7 @@ object Downloads {
             val rb = Request.Builder().url(url)
             if (have > 0) rb.header("Range", "bytes=$have-")
             Api.http.newCall(rb.build()).execute().use { r ->
+                if (r.code == PAST_END) { tmp.delete(); return@withContext null }    // (starts again next time)
                 if (!r.isSuccessful) return@withContext null
                 val body = r.body ?: return@withContext null
                 FileOutputStream(tmp, have > 0 && r.code == 206).use { out -> body.byteStream().copyTo(out, 64 * 1024) }
@@ -64,7 +77,7 @@ object Downloads {
             if (tmp.length() < 1000 || !tmp.renameTo(f)) return@withContext null
             f
         } catch (e: IOException) { null }
-    }
+    } }
 
     /** A book's pieces, kept on the phone while it's played (the piece it's on, and the next few). */
     fun bookDir(bookId: String): File = File(dir.parentFile, "bookparts/" + bookId.replace(Regex("[^\\w-]"), "_"))

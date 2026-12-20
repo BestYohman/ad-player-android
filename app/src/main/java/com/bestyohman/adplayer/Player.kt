@@ -321,6 +321,8 @@ private fun Controls(v: Engine.Vid, info: Item?, act: MainActivity, touch: () ->
             }
             Row(Modifier.fillMaxWidth().padding(top = if (land) 2.dp else 10.dp), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
                 if (v.hasNext || ep) Btn(Ic.Next, "Next episode") { Engine.cmd("next"); touch() }
+                // (sideways had no way to the sound track and subtitles - only upright did)
+                if (Engine.tg == null) Btn(Ic.Subtitles, "Audio and subtitles") { W.trk = v.item }
                 if (!Engine.isTv) Btn(Ic.Lock, "Lock the controls") { lock() }      // (a remote has no way to unlock)
                 Btn(Ic.Speed, "Speed") { if (Engine.tg != null) Engine.say("The speed stays the same while playing together.") else openDialog("speed") }
                 Btn(Ic.Settings, "Settings") { openDialog("settings") }
