@@ -1038,7 +1038,7 @@ object Engine {
     private val aqRates = listOf("256", "192", "128", "96", "64")
     var audioQuality by mutableStateOf(Prefs.str("aquality", "auto").let { q -> if (audioQualities.any { it.first == q }) q else "auto" })
     private var aqStep = ""; private var aqFor = ""
-    fun setAudioQuality(q: String) {
+    fun chooseAudioQuality(q: String) {
         audioQuality = q; Prefs.put("aquality", q)
         say("Audio quality away from home: " + (audioQualities.firstOrNull { it.first == q }?.second ?: q) + ". Used from the next book or show.")
     }

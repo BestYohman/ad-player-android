@@ -2392,7 +2392,7 @@ private fun SettingsPage(p: Page, openDrawer: () -> Unit) {
     }
     if (castOpen) PlayOnDialog { castOpen = false }
     if (qOpen) ChoiceDialog("Video quality", Engine.qualities, Engine.quality, { Engine.chooseQuality(it) }, { qOpen = false })
-    if (aqOpen) ChoiceDialog("Audio quality away from home", Engine.audioQualities, Engine.audioQuality, { Engine.setAudioQuality(it) }, { aqOpen = false })
+    if (aqOpen) ChoiceDialog("Audio quality away from home", Engine.audioQualities, Engine.audioQuality, { Engine.chooseAudioQuality(it) }, { aqOpen = false })
     if (dOpen) ChoiceDialog("Headphone delay (playing together)", Engine.delays, Engine.headphoneDelay, { Engine.chooseDelay(it) }, { dOpen = false })
     if (tvdOpen) ChoiceDialog("This TV's sound delay (playing together)", Engine.tvDelays, Engine.tvDelayNow, { Engine.chooseTvDelay(it) }, { tvdOpen = false })
     if (tgaOpen) TgAllowDialog { tgaOpen = false }
