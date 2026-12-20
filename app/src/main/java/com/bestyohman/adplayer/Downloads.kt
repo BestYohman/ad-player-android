@@ -82,13 +82,22 @@ object Downloads {
     /** A book's pieces, kept on the phone while it's played (the piece it's on, and the next few). */
     fun bookDir(bookId: String): File = File(dir.parentFile, "bookparts/" + bookId.replace(Regex("[^\\w-]"), "_"))
 
-    fun bookPart(bookId: String, i: Int, url: String): File =
-        File(bookDir(bookId), "$i." + url.substringAfterLast('.', "mp3").substringBefore('?').take(4))
+    /** A piece of a book on the phone - named after its address, which says which file of the book it's from and at
+     *  what quality: an upgraded book, or another quality, never plays an old piece (it was "6.m4a" whatever it held,
+     *  and a book upgraded to Atmos played its old pieces in stereo up to where it hadn't fetched yet). */
+    fun bookPart(bookId: String, i: Int, url: String): File {
+        val h = java.security.MessageDigest.getInstance("SHA-1").digest(url.toByteArray()).take(6).joinToString("") { "%02x".format(it) }
+        return File(bookDir(bookId), "$i-$h." + url.substringBefore('?').substringAfterLast('.', "mp3").take(4))
+    }
 
-    /** Only the book being played keeps its pieces. */
-    fun keepOnlyBook(bookId: String) {
+    /** Only the book being played keeps its pieces - and only the pieces it has now (not an older file's or quality's). */
+    fun keepOnlyBook(bookId: String, urls: List<String> = emptyList()) {
         val keep = bookDir(bookId)
         keep.parentFile?.listFiles()?.forEach { if (it != keep) it.deleteRecursively() }
+        if (urls.isNotEmpty()) {
+            val names = urls.mapIndexed { i, u -> bookPart(bookId, i, u).name }.toSet()
+            keep.listFiles()?.forEach { if (it.name.removeSuffix(".part") !in names) it.delete() }
+        }
     }
 
     private fun prune() {

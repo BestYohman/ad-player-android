@@ -1452,11 +1452,10 @@ object Engine {
             if (pos >= me.duration - 2) pos = 0.0
             val i = trackAt(me, pos)
             if (off == null) {
-                // the piece it starts in is on the phone before it plays (then the next ones while it plays)
-                Downloads.keepOnlyBook(id)
-                if (Downloads.fetch(Api.url(me.tracks[i].url), Downloads.bookPart(id, i, me.tracks[i].url)) == null && bk === me)
-                    say("The connection is slow - playing ${me.title} straight from the PC.")
-                if (bk !== me) return@launchSafe
+                // the piece it starts in plays straight from the PC at once (it waited for the whole piece first - 55 MB
+                // for a book in Atmos, half a minute before it played, longer playing together); the next ones are fetched
+                // onto the phone while it plays, and play from there
+                Downloads.keepOnlyBook(id, me.tracks.map { it.url })
             }
             val list = me.tracks.mapIndexed { j, t -> bookItem(me, j, art, off == null) }
             mediaReady = false
@@ -1490,7 +1489,9 @@ object Engine {
         scope.launch {
             while (bk === me) {
                 val cur = exo.currentMediaItemIndex.coerceIn(0, me.tracks.size - 1)
-                for (j in cur..min(cur + 2, me.tracks.size - 1)) {
+                // (the next two: the one playing comes straight from the PC unless it's on the phone already - not fetched
+                // a second time alongside)
+                for (j in (cur + 1)..min(cur + 2, me.tracks.size - 1)) {
                     val t = me.tracks[j]
                     val f = Downloads.bookPart(me.id, j, t.url)
                     if (f.exists() && f.length() > 1000) continue

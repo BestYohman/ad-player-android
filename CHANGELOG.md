@@ -2,6 +2,10 @@
 
 Each version below is a release on GitHub (Releases, "v1.8.0" and so on). The newest is also "AD Player (latest)".
 
+## 1.60.1 - 2026-12-20
+- Audiobooks start in a second or two: the part it starts in plays straight from the PC, not after all 10 minutes of it are on the phone (half a minute for a book in Atmos, longer playing together); the next parts are still fetched onto the phone while it plays.
+- Audiobooks: a book that's been upgraded (to an Atmos edition, say), or played at another quality, no longer plays the parts kept on the phone from before - they belonged to the old file (it played in stereo up to where it hadn't fetched yet).
+
 ## 1.60.0 - 2026-12-20
 - Settings: Audio quality away from home - for audiobooks and listening to a show's audio description: Auto, Original, or 256 / 192 / 128 / 96 / 64 kbps. At home it's always the original sound. Auto plays the original, and one step lower for the rest of that book or show only if it keeps stopping to load (needs the PC's 2.88.0).
 - Listening to a show's audio description: its own sound track as it is (Dolby too), not always made into 128 kbps.
