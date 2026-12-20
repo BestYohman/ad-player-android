@@ -266,7 +266,10 @@ object Dlna {
         val r = cur
         if (method != "GET" && method != "HEAD") { reply(out, 405, "Method Not Allowed"); return }
         val stream = r != null && path == r.path
-        val cover = r != null && (path.startsWith("/api/play/books/cover/") || path.startsWith("/api/play/img/"))
+        // (a cover or picture only: no "..", "%", "?" or "\\" - "/api/play/img/../../" would reach the rest of the PC,
+        // signed in as this person, for anyone on the Wi-Fi while it casts)
+        val cover = r != null && (path.startsWith("/api/play/books/cover/") || path.startsWith("/api/play/img/")) &&
+            Regex("^/api/play/(books/cover|img)/[A-Za-z0-9_\\-]+(/[A-Za-z0-9_\\-]+)*$").matches(path)
         if (!stream && !cover) { reply(out, 404, "Not Found"); return }
         if (stream) r!!.requests++
         val rb = Request.Builder().url(if (stream) r!!.upstream else Api.url(path))

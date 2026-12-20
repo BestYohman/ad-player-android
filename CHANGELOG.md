@@ -2,6 +2,14 @@
 
 Each version below is a release on GitHub (Releases, "v1.8.0" and so on). The newest is also "AD Player (latest)".
 
+## 1.59.1 - 2026-12-19
+- Books: a book you finish stays finished (stopping at the end saved the place once more, and the book was marked not finished).
+- Playing together: invitations pop up again (since 1.58.0 they could come in quietly); a partner ask's notification stays until you answer it; a video that reloads keeps the room's sound track and subtitles.
+- Downloads: one added just as the last one finished starts straight away (it could wait until the app was opened again); a download that stops for lack of space starts cleanly next time.
+- TalkBack: each switch in Settings is one stop with its name and whether it's on; a tap on a playing video shows the controls and never hides them (Unlock too).
+- Casting to a TV: the phone passes on only the stream and its cover, nothing else from the PC.
+- Your sign-in goes only to your own server's address exactly, not to one that only starts the same.
+
 ## 1.59.0 - 2026-12-17
 - Android Auto: two lines that fit - the book's name without its edition in brackets, then "Chapter 5 of 30 · 1h 2m of 17h · An Excess of Phlegm" (the chapter's name last, so only it is cut on a narrow screen). The bar is the time in the chapter.
 - Chapters are named without the book's own numbering ("Chapter Five - An Excess of Phlegm" is "An Excess of Phlegm", with "Chapter 5 of 30" said by the app).

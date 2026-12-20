@@ -1080,7 +1080,8 @@ object Engine {
         val pos = exo.currentPosition / 1000.0
         val play = exo.playWhenReady
         launchSafe {
-            val d = videoPrepare(v.item, mbps, if (v.tg) (null to null) else (v.aidx to v.sidx), together = v.tg)
+            // (playing together: the room's sound track and subtitles - not this person's own, as the first load has it)
+            val d = videoPrepare(v.item, mbps, if (v.tg) (tg?.aidx to tg?.sidx) else (v.aidx to v.sidx), together = v.tg)
             if (vd !== v) return@launchSafe
             if (d.err().isNotEmpty()) { say(d.err()); return@launchSafe }
             v.tok = d.s("tok"); v.mbps = d.d("mbps")
@@ -1681,8 +1682,9 @@ object Engine {
         }
     }
 
-    fun stopPhone(quiet: Boolean, keep: Boolean = false) {
-        if (mode != Mode.NONE) savePlace()
+    /** save false: the place was just saved as finished - not saved again as "not finished" (for a book that unfinished it). */
+    fun stopPhone(quiet: Boolean, keep: Boolean = false, save: Boolean = true) {
+        if (mode != Mode.NONE && save) savePlace()
         if (!keep) waiting = null
         val v = vd
         if (v != null && v.tok.isNotEmpty()) scope.launch { try { Api.post("/api/play/video/stop", mapOf("tok" to v.tok)) } catch (e: Exception) { } }
@@ -1715,19 +1717,19 @@ object Engine {
                     }
                     if (Prefs.str("dl_remove_done") == "1") scope.launch { delay(2000); Offline.remove(saved) }
                 }
-                if (!more) { stopPhone(true); forgetLast(); say("Finished $title."); return }
+                if (!more) { stopPhone(true, save = false); forgetLast(); say("Finished $title."); return }
                 launchSafe {
                     // the video: simply the next episode; just the audio: the next one with audio description
                     val d = Api.get("/api/play/listen/next?item=${enc(item)}" + (if (video) "&kind=video" else ""))
                     val nx = d.optJSONObject("item")
-                    if (nx == null) { stopPhone(true); forgetLast(); say("That was the last episode."); return@launchSafe }
+                    if (nx == null) { stopPhone(true, save = false); forgetLast(); say("That was the last episode."); return@launchSafe }
                     val n = Item(nx)
                     say("Next: ${n.label}.")
                     if (video) videoStart(n.id, n.label, false) else listenStart(n.id, n.label, false)
                 }
             }
             Mode.BOOK -> {
-                val b = bk; val t = b?.title ?: ""; savePlace(true); stopPhone(true); forgetLast(); say("Finished $t.")
+                val b = bk; val t = b?.title ?: ""; savePlace(true); stopPhone(true, save = false); forgetLast(); say("Finished $t.")
                 val saved = b?.let { Offline.done(it.id, "book") }
                 if (saved != null && Prefs.str("dl_remove_done") == "1") scope.launch { delay(2000); Offline.remove(saved) }
             }
@@ -3650,7 +3652,7 @@ object Engine {
             if (tg != null) return
             val rs = d.optJSONArray("rooms").objs().filter { it.s("id") !in invNo }
             invites = rs
-            TogetherNote.keepOnly(rs.map { it.s("id") }.toSet())
+            TogetherNote.keepOnly(rs.map { it.s("id") }.toSet(), partnerAsks.map { it.s("id") }.toSet())
             for (r in rs) {
                 if (seenInvites.add(r.s("id") + if (r.b("invited")) ":i" else "")) {     // (again when an invitation comes for a room already listed)
                     if (foreground) say(inviteLine(r) + " The Join button is at the top.")

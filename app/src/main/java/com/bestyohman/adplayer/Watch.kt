@@ -2252,11 +2252,22 @@ private fun SettingsPage(p: Page, openDrawer: () -> Unit) {
             trailing?.invoke()
         }
     }
+    // one TalkBack stop: its name, what it does, on or off (was the words, then a separate unnamed "Off, switch")
     @Composable fun switchRow(title: String, sub: String, key: String, def: String, onVal: String) {
         var on by remember { mutableStateOf(Prefs.str(key, def) == onVal) }
         val off = if (onVal == "1" && def == "1") "0" else ""
-        row(title, sub, trailing = { Switch(checked = on, onCheckedChange = { on = it; Prefs.put(key, if (it) onVal else off) }) }) {
-            on = !on; Prefs.put(key, if (on) onVal else off)
+        Row(
+            Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 5.dp).clip(RoundedCornerShape(16.dp)).background(ECard)
+                .border(1.dp, ELine, RoundedCornerShape(16.dp))
+                .toggleable(value = on, role = Role.Switch) { on = it; Prefs.put(key, if (it) onVal else off) }
+                .padding(horizontal = 16.dp, vertical = 14.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Column(Modifier.weight(1f).padding(end = 12.dp)) {
+                Text(title, color = EFg, fontSize = 17.sp, fontWeight = FontWeight.Bold)
+                if (sub.isNotEmpty()) Text(sub, color = ESub, fontSize = 14.sp)
+            }
+            Switch(checked = on, onCheckedChange = null)
         }
     }
     val section = p.id

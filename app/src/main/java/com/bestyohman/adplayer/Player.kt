@@ -152,7 +152,8 @@ fun PlayerScreen(act: MainActivity) {
             .focusable()
             .pointerInput(Unit) {
             detectTapGestures(
-                onTap = { shown = !shown; touch() },
+                // (with TalkBack, a tap on the picture only shows the controls - it hid them all, Unlock too)
+                onTap = { shown = if (am?.isTouchExplorationEnabled == true) true else !shown; touch() },
                 onDoubleTap = { o -> if (!locked) { Engine.cmd(if (o.x < size.width / 2) "back30" else "fwd30"); shown = true; touch() } }
             )
         }

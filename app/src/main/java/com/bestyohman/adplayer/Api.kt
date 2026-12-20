@@ -7,6 +7,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import okhttp3.FormBody
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.RequestBody.Companion.toRequestBody
@@ -119,7 +120,16 @@ object Api {
 
     /** Only these get the sign-in: the address typed in, and a home address once it has proved it's this PC. */
     private fun known(url: String): Boolean =
-        listOf(normalize(Prefs.server), active).any { it.isNotEmpty() && url.startsWith(it) }
+        listOf(normalize(Prefs.server), active).any { it.isNotEmpty() && sameOrigin(url, it) }
+
+    /** The same place exactly: "https://pc.example" isn't "https://pc.example.other.com" or another port - not only
+     *  starting the same. */
+    fun sameOrigin(url: String, base: String): Boolean {
+        val a = url.toHttpUrlOrNull() ?: return false
+        val b = base.toHttpUrlOrNull() ?: return false
+        return a.scheme == b.scheme && a.host.equals(b.host, ignoreCase = true) && a.port == b.port &&
+            a.encodedPath.startsWith(b.encodedPath.trimEnd('/'))
+    }
 
     /** Keeps what the PC says about itself: which PC it is and its home-network addresses. */
     fun rememberServer(me: JSONObject) {

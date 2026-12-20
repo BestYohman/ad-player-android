@@ -84,7 +84,7 @@ fun ServerSettingsScreen() {
                                 // only the server's own pages open here; anything else opens in the phone's browser
                                 override fun shouldOverrideUrlLoading(view: WebView, req: WebResourceRequest): Boolean {
                                     val target = req.url.toString()
-                                    if (target.startsWith(Api.base())) return false
+                                    if (Api.sameOrigin(target, Api.base())) return false
                                     try { ctx.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, req.url)) } catch (e: Exception) { }
                                     return true
                                 }

@@ -21,7 +21,8 @@ import android.os.PowerManager
  *  what it is and how it's going, with Leave. */
 class TogetherKeep : Service() {
     companion object {
-        private const val CHANNEL = "together"
+        // its own channel, quiet: not the invitations' (heads-up) - Android keeps a channel's loudness as first made
+        private const val CHANNEL = "together_on"
         private const val ID = 4209
         private const val LEAVE = "com.bestyohman.adplayer.TOGETHER_LEAVE"
 

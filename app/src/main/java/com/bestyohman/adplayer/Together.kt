@@ -72,7 +72,7 @@ import java.util.Locale
 
 /** A phone notification for a play together invitation (while the app is in the background). */
 object TogetherNote {
-    private const val CHANNEL = "together"
+    private const val CHANNEL = "together"      // (invitations, heads-up: the ongoing one has a channel of its own)
     private val posted = mutableSetOf<String>()
     private fun nm() = PlayerHolder.app.getSystemService(NotificationManager::class.java)
 
@@ -80,8 +80,13 @@ object TogetherNote {
         try {
             val c = PlayerHolder.app
             val nm = nm()
-            if (Build.VERSION.SDK_INT >= 26 && nm.getNotificationChannel(CHANNEL) == null)
-                nm.createNotificationChannel(NotificationChannel(CHANNEL, "Play together invitations", NotificationManager.IMPORTANCE_HIGH))
+            if (Build.VERSION.SDK_INT >= 26) {
+                // (made quiet by 1.58's "Playing together" notification when that came first: made again, heads-up)
+                val ch = nm.getNotificationChannel(CHANNEL)
+                if (ch != null && ch.importance == NotificationManager.IMPORTANCE_LOW && ch.name == "Playing together") nm.deleteNotificationChannel(CHANNEL)
+                if (nm.getNotificationChannel(CHANNEL) == null)
+                    nm.createNotificationChannel(NotificationChannel(CHANNEL, "Play together invitations", NotificationManager.IMPORTANCE_HIGH))
+            }
             val open = PendingIntent.getActivity(c, room.hashCode(), Intent(c, MainActivity::class.java)
                 .setData(Uri.parse("adplayer://invite?room=$room")).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP),
                 PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
@@ -106,8 +111,11 @@ object TogetherNote {
 
     fun cancel(room: String) { try { nm().cancel(room.hashCode()); posted.remove(room) } catch (e: Exception) { } }
     fun cancelAll() { posted.toList().forEach { cancel(it) } }
-    /** Rooms that have ended: their notifications go. */
-    fun keepOnly(rooms: Set<String>) { posted.filter { it !in rooms }.forEach { cancel(it) } }
+    /** Rooms that have ended, and partner asks answered or taken back: their notifications go (a partner ask's
+     *  is kept while it's still asked - it went within seconds, taken for a room that had ended). */
+    fun keepOnly(rooms: Set<String>, asks: Set<String>) {
+        posted.filter { if (it.startsWith("pa:")) it.removePrefix("pa:") !in asks else it !in rooms }.forEach { cancel(it) }
+    }
 }
 
 /** What's going on while playing together: one line (who paused it, too), what each phone is doing, and Invite. */

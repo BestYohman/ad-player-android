@@ -102,14 +102,25 @@ object Fetch {
     /** The network changed (home Wi-Fi / away): try straight away instead of waiting out the pause. */
     fun networkChanged() { nudge = true }
 
+    /** The worker's running (set and cleared with the queue's lock: a download added just as the worker finds nothing
+     *  left starts a new one - it waited in the queue until the app was opened again). */
+    private var running = false
+
     @Synchronized
-    private fun next(): Work? = queue.firstOrNull { !it.cancelled && !it.st.done && it.st.failed.isEmpty() }
+    private fun next(): Work? {
+        val w = queue.firstOrNull { !it.cancelled && !it.st.done && it.st.failed.isEmpty() }
+        if (w == null) running = false
+        return w
+    }
 
     @Synchronized
     private fun finished(w: Work) { queue.remove(w) }
 
     private fun run() {
-        if (worker?.isActive == true) return
+        synchronized(this) {
+            if (running) return
+            running = true
+        }
         if (::app.isInitialized) FetchService.start(app)
         worker = Engine.scope.launch(Dispatchers.IO) {
             try {
@@ -122,6 +133,7 @@ object Fetch {
                     }                                     // a failed one stays until the Downloads page has seen it
                 }
             } finally {
+                synchronized(this@Fetch) { running = false }
                 if (::app.isInitialized) FetchService.stop(app)
             }
         }
@@ -162,13 +174,15 @@ object Fetch {
                     val body = r.body ?: throw IOException("no data")
                     val append = have > 0 && r.code == 206
                     val len = body.contentLength()
-                    if (!append) {
-                        val v = r.header("ETag")?.takeIf { !it.startsWith("W/") } ?: r.header("Last-Modified") ?: ""
-                        try { if (v.isNotEmpty()) tag.writeText(v) else tag.delete() } catch (e: Exception) { }
-                    }
                     val free = try { part.parentFile?.usableSpace ?: -1L } catch (e: Exception) { -1L }
                     if (len > 0 && free >= 0 && free + (if (append) 0L else have) < len + 20_000_000L) {
                         w.st.failed = "not enough space on the phone (needs ${Offline.size(len)})"; return
+                    }
+                    // (the new file's tag kept only now, as it starts again from the beginning: kept before the space
+                    // check, the old part was then taken for the new file's beginning, and the two ran together)
+                    if (!append) {
+                        val v = r.header("ETag")?.takeIf { !it.startsWith("W/") } ?: r.header("Last-Modified") ?: ""
+                        try { if (v.isNotEmpty()) tag.writeText(v) else tag.delete() } catch (e: Exception) { }
                     }
                     w.st.got = if (append) have else 0L
                     w.st.total = if (len > 0) w.st.got + len else 0L
