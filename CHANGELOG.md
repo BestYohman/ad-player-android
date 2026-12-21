@@ -2,6 +2,9 @@
 
 Each version below is a release on GitHub (Releases, "v1.8.0" and so on). The newest is also "AD Player (latest)".
 
+## 1.60.3 - 2026-12-20
+- Audiobooks: one download at a time - the next part is fetched onto the phone only once the part playing has loaded its start from the PC, and a part that starts playing before it's on the phone isn't downloaded a second time alongside (on slow Wi-Fi the two at once could make it pause and skip, and slowed everyone's play together).
+
 ## 1.60.2 - 2026-12-20
 - Play together: what the phone or TV does is written in the PC's log - what it tells the others, where it goes and why, when it waits for the others, speed changes, stops to load and how long they last, each book part fetched onto it and how long that took, and whether the part playing is from the phone or the PC. A TV writes what it plays the same way.
 

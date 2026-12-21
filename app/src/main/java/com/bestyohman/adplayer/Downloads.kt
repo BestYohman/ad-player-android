@@ -60,7 +60,8 @@ object Downloads {
     } }
 
     /** Downloads [url] to [f] (carrying on where it stopped). Null if it didn't finish. */
-    suspend fun fetch(url: String, f: File): File? = one(f) { withContext(Dispatchers.IO) {
+    /** [stop]: asked between chunks - true stops it (what it has is kept, and the next fetch carries on from there). */
+    suspend fun fetch(url: String, f: File, stop: () -> Boolean = { false }): File? = one(f) { withContext(Dispatchers.IO) {
         if (f.exists() && f.length() > 1000) { f.setLastModified(System.currentTimeMillis()); return@withContext f }
         f.parentFile?.mkdirs()
         val tmp = File(f.parentFile, f.name + ".part")
@@ -72,7 +73,16 @@ object Downloads {
                 if (r.code == PAST_END) { tmp.delete(); return@withContext null }    // (starts again next time)
                 if (!r.isSuccessful) return@withContext null
                 val body = r.body ?: return@withContext null
-                FileOutputStream(tmp, have > 0 && r.code == 206).use { out -> body.byteStream().copyTo(out, 64 * 1024) }
+                var stopped = false
+                FileOutputStream(tmp, have > 0 && r.code == 206).use { out ->
+                    val inp = body.byteStream(); val buf = ByteArray(64 * 1024)
+                    while (true) {
+                        if (stop()) { stopped = true; break }
+                        val n = inp.read(buf); if (n < 0) break
+                        out.write(buf, 0, n)
+                    }
+                }
+                if (stopped) return@withContext null
             }
             if (tmp.length() < 1000 || !tmp.renameTo(f)) return@withContext null
             f

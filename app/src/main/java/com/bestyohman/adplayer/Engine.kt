@@ -1486,6 +1486,9 @@ object Engine {
             .build()
     }
 
+    /** The book part playing (kept for the part fetch, which can't ask the player from its own thread). */
+    @Volatile private var bkPlaying = -1
+
     /** While a book plays: the next pieces are fetched onto the phone, and played from there. */
     private fun bookPrefetch(me: Bk, art: Uri) {
         scope.launch {
@@ -1497,9 +1500,18 @@ object Engine {
                     val t = me.tracks[j]
                     val f = Downloads.bookPart(me.id, j, t.url)
                     if (f.exists() && f.length() > 1000) continue
+                    // (one download at a time: not while the part playing is still loading its start from the PC - on a
+                    // slow Wi-Fi the two at once held up the playing part and everyone's connection to the PC)
+                    if (exo.currentMediaItem?.localConfiguration?.uri?.scheme != "file" && exo.isLoading && exo.totalBufferedDuration < 30_000) break
                     val t0 = SystemClock.elapsedRealtime()
                     carLog("book: fetching part $j onto the phone (playing part $cur)")
-                    if (Downloads.fetch(Api.url(t.url), f) == null) { carLog("book: part $j didn't arrive - it plays from the PC"); break }
+                    bkPlaying = exo.currentMediaItemIndex
+                    // (stopped if it starts playing first - it plays from the PC then, and isn't fetched a second time
+                    // alongside; the next one is fetched instead)
+                    if (Downloads.fetch(Api.url(t.url), f) { bk !== me || bkPlaying >= j } == null) {
+                        if (bk === me && bkPlaying >= j) { carLog("book: part $j started playing before it was on the phone - it plays from the PC; fetching it stopped"); continue }
+                        carLog("book: part $j didn't arrive - it plays from the PC"); break
+                    }
                     carLog("book: part $j on the phone - %.1f MB in %.0f s".format(java.util.Locale.US, f.length() / 1048576.0, (SystemClock.elapsedRealtime() - t0) / 1000.0))
                     if (bk !== me) return@launch
                     if (j != exo.currentMediaItemIndex && j < exo.mediaItemCount) exo.replaceMediaItem(j, bookItem(me, j, art, true))
@@ -1856,6 +1868,7 @@ object Engine {
         }
         override fun onTracksChanged(tracks: androidx.media3.common.Tracks) { applyPick(tracks) }
         override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
+            bkPlaying = exo.currentMediaItemIndex
             carLog("player: now '${mediaItem?.mediaMetadata?.title ?: ""}' (${mediaItem?.mediaId ?: "none"}" + (if (exo.isCurrentMediaItemLive) ", live" else "") +
                 (if (mediaItem?.localConfiguration?.uri?.scheme == "file") ", from the phone" else if (mediaItem != null) ", from the PC" else "") + ", reason $reason)")
         }
