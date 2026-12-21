@@ -5,6 +5,7 @@ Each version below is a release on GitHub (Releases, "v1.8.0" and so on). The ne
 ## 1.61.0 - 2026-12-21
 - Shows and seasons only partly described say how much - "5 percent described" - in the lists (TalkBack reads it too) and on a show's page; a season with none says "no audio description".
 - Search (shows and movies) has filters under the search box: only with audio description (on each time the app opens), what to look for (shows, movies or episodes), not watched, and genre.
+- No vision, a book playing: Stop comes just before Previous chapter, and Add a bookmark here and Bookmarks right after the chapter buttons.
 - New with audio description: a show's new episodes are one card - the show and how many new episodes have description (the last 2 weeks); choosing it lists just those episodes. Movies stay one by one.
 
 ## 1.60.4 - 2026-12-21

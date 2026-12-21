@@ -641,12 +641,22 @@ fun NowPlaying() {
         if (!local) Text(st.text, Modifier.padding(vertical = 8.dp))
         val b = mutableListOf<Triple<String, Boolean, () -> Unit>>()
         b.add(Triple(if (st.paused) "Play" else "Pause", true, { Engine.cmd("playpause") }))
-        // one Stop: playing together, whoever controls it is asked - just them, or everyone
-        b.add(Triple("Stop", false, { Engine.stopPressed() }))
+        // one Stop: playing together, whoever controls it is asked - just them, or everyone (a book: after the 30
+        // seconds, just before Previous chapter; then the chapter buttons, and the bookmarks right after them)
+        val stop = Triple("Stop", false, { Engine.stopPressed() })
+        if (!st.book) b.add(stop)
         b.add(Triple("Back 30 seconds", false, { Engine.cmd("back30") }))
         b.add(Triple("Forward 30 seconds", false, { Engine.cmd("fwd30") }))
+        if (st.book) b.add(stop)
         if (st.book && st.hasPrev) b.add(Triple("Previous chapter", false, { Engine.cmd("prev") }))
         if (st.hasNext) b.add(Triple(if (st.book) "Next chapter" else "Next episode", false, { Engine.cmd("next") }))
+        if (st.book) {
+            b.add(Triple("Add a bookmark here", false, { Engine.addBookmark() }))
+            b.add(Triple("Bookmarks", false, {
+                Engine.browse = true
+                Engine.openList("books_bookmarks", st.bookId, st.title.ifEmpty { "Book" } + " bookmarks")
+            }))
+        }
         if (st.adOff) b.add(Triple("Turn on audio description", true, { Engine.cmd("ad") }))
         if (st.tv && Engine.tg == null) {
             b.add(Triple("Volume down", false, { Engine.cmd("voldown") }))
@@ -666,11 +676,6 @@ fun NowPlaying() {
                 Engine.browse = true
                 Engine.openList("books_chapters", st.bookId, st.title.ifEmpty { "Book" } + " chapters")
             }, modifier = Modifier.fillMaxWidth()) { Text("Chapters") }
-            OutlinedButton(onClick = { Engine.addBookmark() }, modifier = Modifier.fillMaxWidth()) { Text("Add a bookmark here") }
-            OutlinedButton(onClick = {
-                Engine.browse = true
-                Engine.openList("books_bookmarks", st.bookId, st.title.ifEmpty { "Book" } + " bookmarks")
-            }, modifier = Modifier.fillMaxWidth()) { Text("Bookmarks") }
             val phone = Engine.isPhone || Engine.tg != null
             val sp = if (Engine.tg != null) Engine.tg!!.last.d("rate").let { if (it > 0) it.toFloat() else 1f } else Prefs.bookSpeed
             if (phone) {
