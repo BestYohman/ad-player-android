@@ -10,6 +10,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import kotlinx.coroutines.delay
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
@@ -78,6 +79,9 @@ import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.semantics.ProgressBarRangeInfo
+import androidx.compose.ui.semantics.progressBarRangeInfo
+import androidx.compose.ui.semantics.setProgress
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.role
@@ -147,6 +151,16 @@ fun AppRoot(act: MainActivity) {
             }
         }
         StopAllDialog()
+        // Android 16 on: what the app says, on a line TalkBack reads when it changes (see Engine.say)
+        if (android.os.Build.VERSION.SDK_INT >= 36) {
+            Box(Modifier.fillMaxSize(), contentAlignment = Alignment.BottomCenter) {
+                Text(Engine.spoken, color = Color.Transparent, fontSize = 1.sp,
+                    modifier = Modifier.semantics {
+                        liveRegion = LiveRegionMode.Polite
+                        contentDescription = Engine.spoken + if (Engine.spokenSeq % 2 == 0) "" else " "
+                    })
+            }
+        }
     }
     }
 }
@@ -585,7 +599,18 @@ fun PlayStateLine(paused: Boolean, modifier: Modifier = Modifier, color: Color =
     // not a "Paused" here and the same again under the buttons; alone, just Playing or Paused
     @Suppress("UNUSED_VARIABLE") val tick = Engine.tick
     val tgSt = Engine.tg?.last?.s("status").orEmpty()
-    Text(tgSt.ifEmpty { if (paused) "Paused" else "Playing" }, modifier.semantics { liveRegion = LiveRegionMode.Polite }, color = color, fontSize = size,
+    val shown = tgSt.ifEmpty { if (paused) "Paused" else "Playing" }
+    // playing together, said only once it has stayed so a moment - it talks over what's playing, so the short
+    // in-betweens (someone catching up, getting to a new place, loading) aren't said unless they last
+    var said by remember { mutableStateOf(shown) }
+    LaunchedEffect(shown) {
+        if (tgSt.isNotEmpty()) {
+            val brief = shown.startsWith("Waiting for") || shown.startsWith("Loading")
+            delay(if (brief) 6000 else 1500)
+        }
+        said = shown
+    }
+    Text(shown, modifier.semantics { liveRegion = LiveRegionMode.Polite; contentDescription = said }, color = color, fontSize = size,
         fontWeight = if (tgSt.isNotEmpty()) FontWeight.Bold else null)
 }
 
@@ -631,7 +656,17 @@ fun NowPlaying() {
             val (title, chapter, where, left) = Engine.playHeader()
             Heading(title, big = true)
             if (chapter.isNotEmpty()) Text(chapter)
-            Text(where)          // (to the second, not read out each time - Play, Pause and skips say where it is)
+            // (to the second, not read out each time - Play, Pause and skips say where it is); with TalkBack, swiping
+            // up or down on it goes forward or back 30 seconds, and it says where it is: "14 minutes 20 seconds of 48 minutes"
+            val (hp, ht) = Engine.headerPos()
+            Text(where, Modifier.semantics {
+                if (ht > 0) {
+                    val at = hp.coerceIn(0.0, ht)
+                    progressBarRangeInfo = ProgressBarRangeInfo(at.toFloat(), 0f..ht.toFloat())
+                    stateDescription = "${fmtTimeS(at)} of ${fmtTime(ht)}"
+                    setProgress { v -> Engine.cmd(if (v >= at) "fwd30" else "back30"); true }
+                }
+            })
             if (left.isNotEmpty()) Text(left, color = MaterialTheme.colorScheme.onSurfaceVariant)
         } else {
             Heading("Now playing")

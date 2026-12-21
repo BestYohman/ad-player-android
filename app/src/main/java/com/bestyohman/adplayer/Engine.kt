@@ -165,8 +165,14 @@ object Engine {
         message = t
         // "Playing." / "Paused.": said by the "Playing" / "Paused" line on the screen (a polite live region)
         if (t == "Playing." || t == "Paused.") return
+        // Android 16 on: said by a line on the screen that TalkBack reads when it changes (the old way of telling
+        // TalkBack is on its way out); before that, told to TalkBack straight
+        if (android.os.Build.VERSION.SDK_INT >= 36) { spokenSeq++; spoken = t; return }
         announcer?.invoke(t)
     }
+    /** What TalkBack is to say next (Android 16 on), and a count so the same words twice are said twice. */
+    var spoken by mutableStateOf("")
+    var spokenSeq by mutableStateOf(0)
 
     /** Shown, not spoken (a live region on the screen says it). */
     fun show(t: String) { if (t.isNotEmpty()) message = t }
@@ -2530,7 +2536,7 @@ object Engine {
         val st = status()
         val b = bk
         val title = b?.title?.let { t -> t + if (b.author.isNotEmpty()) ", by ${b.author}" else "" } ?: vd?.title ?: loc?.title ?: st.title
-        val (pos, total) = if (tg != null && mediaReady) mTime() to (tg?.last?.d("runtime")?.takeIf { it > 0 } ?: (b?.duration ?: loc?.runtime ?: 0.0)) else posDur()
+        val (pos, total) = headerPos()
         val chapter = if (b != null && b.chapters.isNotEmpty()) chName(b.chapters, chapterAt(pos)) else ""
         val state = if (st.paused) "Paused." else "Playing."
         val where = if (pos > 0 || total > 0) " ${fmtTimeS(pos)} in" + (if (total > 0) ", of ${fmtTime(total)}" else "") + "." else ""
@@ -2539,6 +2545,12 @@ object Engine {
             "Time left: ${fmtTimeS(l)}." + if (!st.paused) " Ends at " + java.text.DateFormat.getTimeInstance(java.text.DateFormat.SHORT).format(java.util.Date(System.currentTimeMillis() + (l * 1000).toLong())) + "." else ""
         } else ""
         return listOf(title, chapter, state + where, left)
+    }
+
+    /** Where it's at and how long it is, as Now playing shows it (playing together too). */
+    fun headerPos(): Pair<Double, Double> {
+        val b = bk
+        return if (tg != null && mediaReady) mTime() to (tg?.last?.d("runtime")?.takeIf { it > 0 } ?: (b?.duration ?: loc?.runtime ?: 0.0)) else posDur()
     }
 
     /** Where it's at and how long it is, in seconds (what plays on this phone; 0 to 0 otherwise). */

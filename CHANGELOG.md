@@ -2,6 +2,11 @@
 
 Each version below is a release on GitHub (Releases, "v1.8.0" and so on). The newest is also "AD Player (latest)".
 
+## 1.61.1 - 2026-12-21
+- No vision: with TalkBack, swiping up or down on the place line in Now playing goes forward or back 30 seconds, and it says where it is ("14 minutes 20 seconds of 48 minutes").
+- Playing together, the status line (paused by, waiting for, playing with) is said only once it has stayed a moment - the short in-betweens (someone catching up or loading) aren't read out over what's playing unless they last.
+- Android 16: what the app says ("Stopped.", skips, messages) goes through a line TalkBack reads, as Android now wants, so it keeps being read out.
+
 ## 1.61.0 - 2026-12-21
 - Shows and seasons only partly described say how much - "5 percent described" - in the lists (TalkBack reads it too) and on a show's page; a season with none says "no audio description".
 - Search (shows and movies) has filters under the search box: only with audio description (on each time the app opens), what to look for (shows, movies or episodes), not watched, and genre.
