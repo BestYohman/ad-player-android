@@ -127,7 +127,20 @@ class KeepLoading(targetBytes: Int) : DefaultLoadControl(
     30_000, 600_000, 2_000, 5_000, targetBytes, false, 15_000, true
 ) {
     override fun shouldContinueLoading(parameters: androidx.media3.exoplayer.LoadControl.Parameters): Boolean =
-        super.shouldContinueLoading(parameters) || parameters.bufferedDurationUs < 4_000_000
+        !nextPartWaits(parameters) && (super.shouldContinueLoading(parameters) || parameters.bufferedDurationUs < 4_000_000)
+
+    /** A book's next part isn't read ahead from the PC while it's being fetched onto the phone (it came twice, both at
+     *  once). With under 20 seconds left to play it is, so there's never a gap when the fetch isn't done in time.
+     *  (Asked on the player's own thread: only what it hands over is looked at.) */
+    private fun nextPartWaits(p: androidx.media3.exoplayer.LoadControl.Parameters): Boolean {
+        if (p.bufferedDurationUs < 20_000_000) return false
+        val i = p.timeline.getIndexOfPeriod(p.mediaPeriodId.periodUid)
+        if (i < 0) return false
+        val w = p.timeline.getPeriod(i, androidx.media3.common.Timeline.Period()).windowIndex
+        if (w <= Engine.bkPlaying) return false
+        val item = p.timeline.getWindow(w, androidx.media3.common.Timeline.Window()).mediaItem
+        return item.mediaId.startsWith("part") && item.localConfiguration?.uri?.scheme != "file"
+    }
 }
 
 /** What this phone or TV can play from a film's own file: its video decoders, the tallest picture, 10-bit HEVC, HDR. */

@@ -2,6 +2,10 @@
 
 Each version below is a release on GitHub (Releases, "v1.8.0" and so on). The newest is also "AD Player (latest)".
 
+## 1.61.2 - 2026-12-21
+- Audiobooks: the next part really is downloaded once - the player no longer reads it ahead from the PC while the app fetches it onto the phone, and the next part waits until the one playing has finished loading.
+- No vision: TalkBack reads the place line in Now playing when you land on it, not over and over while you stay there. Swiping up or down on it still goes forward or back 30 seconds.
+
 ## 1.61.1 - 2026-12-21
 - No vision: with TalkBack, swiping up or down on the place line in Now playing goes forward or back 30 seconds, and it says where it is ("14 minutes 20 seconds of 48 minutes").
 - Playing together, the status line (paused by, waiting for, playing with) is said only once it has stayed a moment - the short in-betweens (someone catching up or loading) aren't read out over what's playing unless they last.

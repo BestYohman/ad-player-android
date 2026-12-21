@@ -1504,11 +1504,13 @@ object Engine {
     }
 
     /** The book part playing (kept for the part fetch, which can't ask the player from its own thread). */
-    @Volatile private var bkPlaying = -1
+    @Volatile var bkPlaying = -1
+        private set
 
     /** While a book plays: the next pieces are fetched onto the phone, and played from there. */
     private fun bookPrefetch(me: Bk, art: Uri) {
         scope.launch {
+            var heldFor = -1; var heldAt = 0L        // the part it waits on before fetching the next one, and since when
             while (bk === me) {
                 val cur = exo.currentMediaItemIndex.coerceIn(0, me.tracks.size - 1)
                 // (the next two: the one playing comes straight from the PC unless it's on the phone already - not fetched
@@ -1517,9 +1519,14 @@ object Engine {
                     val t = me.tracks[j]
                     val f = Downloads.bookPart(me.id, j, t.url)
                     if (f.exists() && f.length() > 1000) continue
-                    // (one download at a time: not while the part playing is still loading its start from the PC - on a
-                    // slow Wi-Fi the two at once held up the playing part and everyone's connection to the PC)
-                    if (exo.currentMediaItem?.localConfiguration?.uri?.scheme != "file" && exo.isLoading && exo.totalBufferedDuration < 30_000) break
+                    // (one download at a time: not while the part playing is still loading from the PC - on a slow Wi-Fi
+                    // the two at once held up the playing part and everyone's connection to the PC; a minute and a half
+                    // at most, with half a minute ready)
+                    if (exo.currentMediaItem?.localConfiguration?.uri?.scheme != "file" && exo.isLoading) {
+                        val t = SystemClock.elapsedRealtime()
+                        if (heldFor != cur) { heldFor = cur; heldAt = t }
+                        if (exo.totalBufferedDuration < 30_000 || t - heldAt < 90_000) break
+                    }
                     val t0 = SystemClock.elapsedRealtime()
                     carLog("book: fetching part $j onto the phone (playing part $cur)")
                     bkPlaying = exo.currentMediaItemIndex

@@ -657,14 +657,15 @@ fun NowPlaying() {
             Heading(title, big = true)
             if (chapter.isNotEmpty()) Text(chapter)
             // (to the second, not read out each time - Play, Pause and skips say where it is); with TalkBack, swiping
-            // up or down on it goes forward or back 30 seconds, and it says where it is: "14 minutes 20 seconds of 48 minutes"
-            val (hp, ht) = Engine.headerPos()
+            // up or down on it goes forward or back 30 seconds. TalkBack reads its words, the time in them, when it's
+            // landed on; what it's told as a slider never changes - TalkBack reads each change of that by itself, so a
+            // place that moves with the time would be talked about every second.
+            val (_, ht) = Engine.headerPos()
             Text(where, Modifier.semantics {
                 if (ht > 0) {
-                    val at = hp.coerceIn(0.0, ht)
-                    progressBarRangeInfo = ProgressBarRangeInfo(at.toFloat(), 0f..ht.toFloat())
-                    stateDescription = "${fmtTimeS(at)} of ${fmtTime(ht)}"
-                    setProgress { v -> Engine.cmd(if (v >= at) "fwd30" else "back30"); true }
+                    progressBarRangeInfo = ProgressBarRangeInfo(50f, 0f..100f)
+                    stateDescription = "swipe up or down to skip"
+                    setProgress { v -> Engine.cmd(if (v >= 50f) "fwd30" else "back30"); true }
                 }
             })
             if (left.isNotEmpty()) Text(left, color = MaterialTheme.colorScheme.onSurfaceVariant)
