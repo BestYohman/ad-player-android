@@ -251,6 +251,7 @@ object W {
     fun open(it: Item) {
         when (it.type) {
             "Series", "Movie", "Season", "Episode" -> go(Page("item", it.id, it.name, it.type))
+            "NewEpisodes" -> go(Page("list", "new_eps", "${it.name}, new with description", "&parent=${enc(it.id)}&since=${it.since}"))
             "BoxSet", "Folder", "CollectionFolder" -> go(Page("children", it.id, it.name))
             "Book" -> go(Page("book", it.id, it.label, it.j.toString()))
             else -> Engine.start(it, it.resume.isNotEmpty())
@@ -892,6 +893,7 @@ fun PosterCard(item: Item, width: Dp, wide: Boolean = false, square: Boolean = f
     val title = if (ep) item.seriesName.ifEmpty { item.name } else item.name.ifEmpty { item.label }
     val subtitle = sub ?: when {
         ep -> item.epTitle()
+        item.type == "NewEpisodes" -> item.newEps()
         item.type == "Series" -> item.years
         item.type == "Book" -> item.author
         else -> item.year
@@ -1094,7 +1096,7 @@ private fun WebRowTitle(text: String, onAll: (() -> Unit)?) {
 
 private data class HomeRow(val kind: String, val title: String, val shape: String, val query: String = "")
 private val HOME_ROWS = listOf(
-    HomeRow("continue", "Continue watching", "land"), HomeRow("recent", "New with audio description", "land"),
+    HomeRow("continue", "Continue watching", "land"), HomeRow("recent", "New with audio description", "land", "&group=1"),
     HomeRow("shows", "New TV shows", "post", "&ad=all&sort=added&desc=1"), HomeRow("movies", "New movies", "post", "&ad=all&sort=added&desc=1"),
     HomeRow("books_continue", "Audiobooks in progress", "sq")
 )
@@ -1207,7 +1209,8 @@ private fun HeroPager(list: List<Pair<Item, String>>) {
 @Composable
 private fun HeroSlide(it: Item, k: String) {
     val ep = it.type == "Episode"
-    val series = it.type == "Series"
+    val ne = it.type == "NewEpisodes"
+    val series = it.type == "Series" || ne
     val art = it.j.s("series_backdrop").ifEmpty { it.backdrop.ifEmpty { it.thumb } }
     val title = if (ep) it.seriesName.ifEmpty { it.name } else it.name
     if (Look.low) {
@@ -1218,7 +1221,7 @@ private fun HeroSlide(it: Item, k: String) {
                 Text((if (k == "continue") "Continue watching" else if (k == "recent") "New with audio description" else "With audio description").uppercase(),
                     color = EFg, fontSize = 13.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = 1.sp)
                 Text(title, color = EFg, fontSize = 24.sp, fontWeight = FontWeight.Bold, lineHeight = 30.sp, modifier = Modifier.semantics { heading() })
-                val bits = (if (ep) listOf(it.epTitle(), it.rt.ifEmpty { it.length }) else listOf(if (series) it.years else it.year, it.rt.ifEmpty { it.length }, it.rating))
+                val bits = (if (ne) listOf(it.newEps()) else if (ep) listOf(it.epTitle(), it.rt.ifEmpty { it.length }) else listOf(if (series) it.years else it.year, it.rt.ifEmpty { it.length }, it.rating))
                     .filter { b -> b.isNotEmpty() } + (if (it.resume.isNotEmpty()) listOf("Resumes at ${it.resume}") else emptyList())
                 if (bits.isNotEmpty()) Text(bits.joinToString(" · "), color = EFg, fontSize = 16.sp)
                 val play = if (series) "Episodes" else if (it.resume.isNotEmpty()) "Resume" else "Play"
@@ -1244,7 +1247,7 @@ private fun HeroSlide(it: Item, k: String) {
             Text(title, color = EFg, fontSize = 34.sp, fontWeight = FontWeight.ExtraBold, lineHeight = 36.sp, maxLines = 2,
                 overflow = TextOverflow.Ellipsis, modifier = Modifier.semantics { heading() })
             FlowRow(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                val bits = (if (ep) listOf(it.epTitle(), it.rt.ifEmpty { it.length }) else listOf(if (series) it.years else it.year, it.rt.ifEmpty { it.length }, it.rating))
+                val bits = (if (ne) listOf(it.newEps()) else if (ep) listOf(it.epTitle(), it.rt.ifEmpty { it.length }) else listOf(if (series) it.years else it.year, it.rt.ifEmpty { it.length }, it.rating))
                     .filter { b -> b.isNotEmpty() }
                 Text(bits.joinToString("  ·  "), color = Color(0xFFD6DBE3), fontSize = 15.sp)
                 if (it.hasAd != false) Text("AD", color = Color(0xFFD6DBE3), fontSize = 11.sp, fontWeight = FontWeight.Black,
@@ -1464,6 +1467,7 @@ private fun MetaRow(info: Item) {
             modifier = style.border(1.dp, EFg, RoundedCornerShape(3.dp)).padding(horizontal = 5.dp, vertical = 1.dp))
         t(info.genres.split(", ").take(2).joinToString(", "))
         if (info.hasAd == false) Text("No audio description", color = EWarn, fontSize = 15.sp, modifier = style)
+        else if (info.adPct > 0) t("${info.adPct}% described")
     }
 }
 
@@ -1927,7 +1931,7 @@ private fun SearchPage(p: Page, openDrawer: () -> Unit) {
     var q by remember { mutableStateOf(p.id) }
     var asked by remember { mutableStateOf(p.id) }
     LaunchedEffect(q) { delay(450); if (q.trim().length >= 2) asked = q.trim() }
-    val (d, err) = rememberData(if (asked.isEmpty()) null else "/api/play/list?kind=search&q=${enc(asked)}")
+    val (d, err) = rememberData(if (asked.isEmpty()) null else "/api/play/list?kind=search${SearchF.kindEnd()}&q=${enc(asked)}" + SearchF.query())
     val (b, _) = rememberData(if (asked.isEmpty()) null else "/api/play/books/list?kind=books_search&q=${enc(asked)}")
     Column(Modifier.fillMaxSize()) {
         TopBar("Search", openDrawer)
@@ -1941,6 +1945,7 @@ private fun SearchPage(p: Page, openDrawer: () -> Unit) {
                 focusedIndicatorColor = Color.Transparent, unfocusedIndicatorColor = Color.Transparent),
             modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp)
         )
+        Box(Modifier.padding(horizontal = 16.dp)) { SearchFilters(showType = true) }
         if (asked.isEmpty()) return@Column
         val list = d?.itemList()
         LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 170.dp)) {

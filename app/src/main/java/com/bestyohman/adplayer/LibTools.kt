@@ -214,3 +214,29 @@ private fun Toggle(label: String, on: Boolean, onSet: (Boolean) -> Unit) {
         Switch(on, onCheckedChange = null, colors = SwitchDefaults.colors(checkedTrackColor = EGreen))
     }
 }
+
+/** Search's filters (shows and movies): only with audio description - on each time the app opens - what to look for,
+ *  not watched, and a genre (those kept for next time). */
+object SearchF {
+    var ad by mutableStateOf(true)
+    var type by mutableStateOf(Prefs.str("srch_type"))
+    var state by mutableStateOf(Prefs.str("srch_state"))
+    var genre by mutableStateOf(Prefs.str("srch_genre"))
+    fun kindEnd(): String = if (type.isEmpty()) "" else "_$type"
+    fun query(): String = (if (ad) "&ad=1" else "") + (if (state.isNotEmpty()) "&state=$state" else "") + (if (genre.isNotEmpty()) "&genre=" + java.net.URLEncoder.encode(genre, "UTF-8") else "")
+    fun save() { Prefs.put("srch_type", type); Prefs.put("srch_state", state); Prefs.put("srch_genre", genre) }
+}
+
+@Composable
+fun SearchFilters(showType: Boolean) {
+    val (opts, _) = rememberData("/api/play/filters?kind=search")
+    val genres = opts?.optJSONArray("genres").strs()
+    Column(Modifier.fillMaxWidth()) {
+        Toggle("Only with audio description", SearchF.ad) { SearchF.ad = it }
+        if (showType) Choice("Look for", listOf("" to "Shows, movies and episodes", "shows" to "Shows", "movies" to "Movies", "episodes" to "Episodes"), SearchF.type) {
+            SearchF.type = it; SearchF.save()
+        }
+        Choice("Watched", listOf("" to "Any", "unplayed" to "Not watched"), SearchF.state) { SearchF.state = it; SearchF.save() }
+        Choice("Genre", listOf("" to "Any") + genres.map { it to it }, SearchF.genre) { SearchF.genre = it; SearchF.save() }
+    }
+}

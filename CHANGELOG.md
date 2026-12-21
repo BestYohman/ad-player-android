@@ -2,6 +2,11 @@
 
 Each version below is a release on GitHub (Releases, "v1.8.0" and so on). The newest is also "AD Player (latest)".
 
+## 1.61.0 - 2026-12-21
+- Shows and seasons only partly described say how much - "5 percent described" - in the lists (TalkBack reads it too) and on a show's page; a season with none says "no audio description".
+- Search (shows and movies) has filters under the search box: only with audio description (on each time the app opens), what to look for (shows, movies or episodes), not watched, and genre.
+- New with audio description: a show's new episodes are one card - the show and how many new episodes have description (the last 2 weeks); choosing it lists just those episodes. Movies stay one by one.
+
 ## 1.60.4 - 2026-12-21
 - Audiobooks: a request to the PC that failed at home no longer loads the part playing again (it paused for a moment, and was half a second behind the others playing together). When the PC's address really changes, a part playing from the phone carries on; only the parts still to come move to the new address.
 

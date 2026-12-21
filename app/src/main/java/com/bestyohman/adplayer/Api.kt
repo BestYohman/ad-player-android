@@ -351,6 +351,13 @@ class Item(val j: JSONObject) {
     val start get() = j.d("start")
     val book get() = j.s("book")
     val bookTitle get() = j.s("book_title")
+    // how much of a show or season has description (-1: all of it, or not known); "New with audio description": a
+    // show's new episodes as one, and from when they're counted
+    val adPct get() = j.optInt("ad_pct", -1)
+    val since get() = j.optLong("since", 0L)
+    /** ", 5 percent described" for a show or season only partly described; ", no audio description" when none of it is. */
+    fun adPart(): String = if (adPct > 0) ", $adPct percent described" else if (hasAd == false || adPct == 0) ", no audio description" else ""
+    fun newEps(): String = "$count new episode" + (if (count == 1) "" else "s") + " with description"
     // requests
     val text get() = j.s("text")
     val date get() = j.s("date")
@@ -359,11 +366,12 @@ class Item(val j: JSONObject) {
 
     /** What TalkBack reads for a card. */
     fun spoken(): String {
+        if (type == "NewEpisodes") return "$label, ${newEps()}"
         val p = mutableListOf(label)
         if (year.isNotEmpty() && type != "Episode") p.add(year)
         if (length.isNotEmpty()) p.add(length)
         if (resume.isNotEmpty()) p.add("resumes at $resume") else if (played) p.add("watched")
-        if (hasAd == false) p.add("no audio description")
+        val ap = adPart(); if (ap.isNotEmpty()) p.add(ap.removePrefix(", "))
         return p.joinToString(", ")
     }
 }

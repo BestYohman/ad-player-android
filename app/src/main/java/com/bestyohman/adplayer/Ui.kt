@@ -439,6 +439,7 @@ private fun FindSection() {
             modifier = Modifier.fillMaxWidth()
         )
         Button(onClick = { Engine.search(q) }, modifier = Modifier.padding(top = 6.dp)) { Text("Search") }
+        if (!books) SearchFilters(showType = false)
         val btns = if (books) listOf(
             "Continue listening" to "books_continue", "All books" to "books_all", "Series" to "books_series", "Authors" to "books_authors"
         ) else listOf(
@@ -1386,7 +1387,7 @@ private fun SimpleRow(item: Item, v: Engine.View) {
                         else -> null
                     }
                 }
-                RowButton(item.label + (if (item.count > 0) ", ${item.count} season" + (if (item.count == 1) "" else "s") else "") + (if (item.hasAd == false) ", no audio description" else ""),
+                RowButton(item.label + (if (item.count > 0) ", ${item.count} season" + (if (item.count == 1) "" else "s") else "") + item.adPart(),
                     acts(*ch.map { act(it.first, it.second) }.toTypedArray())) {
                     if (Engine.opensAbout("video")) Engine.openAbout(item) else Engine.push(Engine.View("seasons", item.id, "${item.label} seasons"))
                 }
@@ -1394,6 +1395,7 @@ private fun SimpleRow(item: Item, v: Engine.View) {
                     ch.forEach { (l, f) -> OutlinedButton(onClick = f, modifier = noKeys) { Text(l) } }
                 }
             }
+            "NewEpisodes" -> RowButton("${item.label}, ${item.newEps()}") { Engine.openItem(item) }
             "Season" -> {
                 val pl = W.isPlayed(item)
                 val ch = Engine.listActs("video").mapNotNull<String, Pair<String, () -> Unit>> { a ->
@@ -1403,7 +1405,7 @@ private fun SimpleRow(item: Item, v: Engine.View) {
                         else -> null
                     }
                 }
-                RowButton(item.label + (if (item.count > 0) ", ${item.count} episode" + (if (item.count == 1) "" else "s") else "") + (if (pl) ", watched" else ""),
+                RowButton(item.label + (if (item.count > 0) ", ${item.count} episode" + (if (item.count == 1) "" else "s") else "") + item.adPart() + (if (pl) ", watched" else ""),
                     acts(*ch.map { act(it.first, it.second) }.toTypedArray())) {
                     Engine.push(Engine.View("episodes", item.id, v.title.removeSuffix(" seasons") + ", " + item.label))
                 }

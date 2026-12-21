@@ -462,7 +462,7 @@ object Engine {
             try {
                 val url = if (v.kind.startsWith("books_"))
                     "/api/play/books/list?kind=${v.kind}&parent=${enc(v.parent)}&q=${enc(v.q)}"
-                else "/api/play/list?kind=${v.kind}&device=${enc(dev)}&parent=${enc(v.parent)}&q=${enc(v.q)}"
+                else "/api/play/list?kind=${v.kind}&device=${enc(dev)}&parent=${enc(v.parent)}&q=${enc(v.q)}" + (if (v.kind.startsWith("search")) SearchF.query() else "")
                 val d = Api.get(url)
                 if (gen != listGen) return@launch
                 if (d.err().isNotEmpty()) { listError = d.err(); items = emptyList(); if (announce) say(d.err()); return@launch }
@@ -576,6 +576,7 @@ object Engine {
         when (it.type) {
             "Series", "Movie" -> push(View("detail", title = it.name, item = it))
             "Season" -> push(View("episodes", it.id, (stack.lastOrNull()?.title ?: "").removeSuffix(" seasons") + ", " + it.label))
+            "NewEpisodes" -> push(View("new_eps", it.id, "${it.label}, new with description", it.since.toString()))
             "BookSeries" -> push(View("books_inseries", it.id, it.label))
             "BookAuthor" -> push(View("books_byauthor", it.id, it.label))
             "Book" -> bookPlay(it, true, null)
