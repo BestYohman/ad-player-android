@@ -1231,7 +1231,9 @@ object Engine {
             if (pick != old || from != null) {
                 Api.active = pick
                 Fetch.networkChanged()                    // downloads carry on at the new address straight away
-                moveMedia(old, pick)
+                // (a request at home that failed, with the home address still the one: nothing to move - the part
+                // playing was loaded again for nothing, and was half a second behind the others playing together)
+                if (pick != old) moveMedia(old, pick)
                 if (screen == "server" && bootError.isNotEmpty()) boot()
             }
             if (mode != Mode.NONE && exo.playerError != null && !recovering) exo.prepare()
@@ -1264,6 +1266,14 @@ object Engine {
             val u = mi.localConfiguration?.uri?.toString() ?: ""
             if (u.startsWith(old)) mi.buildUpon().setUri(new + u.removePrefix(old)).build() else mi
         }
+        // the part playing isn't from the old address (a book part on the phone): it plays on, untouched - only the
+        // parts still to come are pointed at the new address
+        if (items.getOrNull(idx)?.localConfiguration?.uri?.toString()?.startsWith(old) != true) {
+            for (i in items.indices) if (i != idx && moved[i] !== items[i]) exo.replaceMediaItem(i, moved[i])
+            carLog("address: moved to ${new.substringAfter("//").substringBefore('/')} - the part playing carries on")
+            return
+        }
+        carLog("address: moved to ${new.substringAfter("//").substringBefore('/')} - loads what's playing from there")
         mediaReady = false
         exo.setMediaItems(moved, idx, pos)
         exo.prepare()

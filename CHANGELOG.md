@@ -2,6 +2,9 @@
 
 Each version below is a release on GitHub (Releases, "v1.8.0" and so on). The newest is also "AD Player (latest)".
 
+## 1.60.4 - 2026-12-21
+- Audiobooks: a request to the PC that failed at home no longer loads the part playing again (it paused for a moment, and was half a second behind the others playing together). When the PC's address really changes, a part playing from the phone carries on; only the parts still to come move to the new address.
+
 ## 1.60.3 - 2026-12-20
 - Audiobooks: one download at a time - the next part is fetched onto the phone only once the part playing has loaded its start from the PC, and a part that starts playing before it's on the phone isn't downloaded a second time alongside (on slow Wi-Fi the two at once could make it pause and skip, and slowed everyone's play together).
 
