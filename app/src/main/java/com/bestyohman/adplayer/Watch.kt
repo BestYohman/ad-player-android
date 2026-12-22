@@ -1556,6 +1556,20 @@ private fun ActRow(modifier: Modifier = Modifier, content: @Composable (Modifier
         maxItemsInEachRow = if (Look.low) 1 else Int.MAX_VALUE) { content(if (Look.low) Modifier.fillMaxWidth() else Modifier) }
 }
 
+/** A title's buttons: Play and the like, then the small things to do ([ActRow]) under them. A TV: all in one line (a second
+ *  one is low enough to move the page, and the picture with it, as the remote goes down to it). */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun TitleBtns(plays: @Composable () -> Unit, acts: @Composable (Modifier) -> Unit) {
+    val one = Engine.isTv && !Look.low
+    FlowRow(Modifier.fillMaxWidth().padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(10.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp), maxItemsInEachRow = if (Look.low) 1 else Int.MAX_VALUE) {
+        plays()
+        if (one) acts(Modifier)
+    }
+    if (!one) ActRow(Modifier.padding(horizontal = if (Look.low) 16.dp else 8.dp), acts)
+}
+
 /** One of them. [word] is what's under the picture; [label] is all of it, for screen readers; [long] is low vision's button
  *  (words only, as its other buttons). [on]: it's a favorite, watched, downloaded... - the picture is filled and coloured.
  *  [mark]: something waits there (someone asks to be partners). */
@@ -1724,8 +1738,7 @@ private fun DetailPage(p: Page, openDrawer: () -> Unit) {
                         onBtns = it.hasFocus
                     }
                     .padding(top = 16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                  FlowRow(Modifier.fillMaxWidth().padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(10.dp),
-                    verticalArrangement = Arrangement.spacedBy(10.dp), maxItemsInEachRow = if (Look.low) 1 else Int.MAX_VALUE) {
+                  TitleBtns(plays = {
                     val bm = if (Look.low) Modifier.fillMaxWidth() else Modifier
                     if (playable) {
                         WebBtn(if (info.resume.isNotEmpty()) "Resume from ${info.resume}" else "Play", main = true,
@@ -1742,9 +1755,8 @@ private fun DetailPage(p: Page, openDrawer: () -> Unit) {
                         W.go(Page("item", info.seriesId, info.seriesName, "Series"))
                     }
                     if (info.hasAd == false) WebBtn(if (info.requested) "Asked for audio description" else "Ask for audio description", modifier = bm, tall = true) { Engine.askForAd(info) }
-                  }
                   // the rest: a picture and one word each (Play on is the cast button at the top)
-                  ActRow(Modifier.padding(horizontal = if (Look.low || Engine.isTv) 16.dp else 8.dp)) { bm ->
+                  }, acts = { bm ->
                     if (!ep) ActBtn(if (info.favorite) Ic.HeartFull else Ic.Heart, "Favorite", (if (info.favorite) "Remove ${info.label} from favorites" else "Add ${info.label} to favorites"), bm,
                         on = info.favorite, long = if (info.favorite) "Remove from favorites" else "Add to favorites") { Engine.toggleFavorite(info) }
                     if (playable && !Engine.isTv) {
@@ -1764,7 +1776,7 @@ private fun DetailPage(p: Page, openDrawer: () -> Unit) {
                         info.type == "Movie" -> PartnerButton("movie", info.id, info.name, bm)
                     }
                     if (Engine.canDelete(info)) ActBtn(Ic.Trash, "Delete", "Delete ${info.label}…", bm, long = "Delete…") { Engine.deleteStart(info) }
-                  }
+                  })
                 }
             }
             // (a TV: the tagline and what it's about are one stop for the remote, so it can scroll down to them)
@@ -2190,13 +2202,11 @@ private fun BookPage(p: Page, openDrawer: () -> Unit) {
                 @OptIn(ExperimentalLayoutApi::class)
                 Column(Modifier.fillMaxWidth().onFocusChanged { if (it.hasFocus && Engine.isTv) sc.launch { ls.animateScrollToItem(0) } }
                     .padding(top = 16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                  FlowRow(Modifier.fillMaxWidth().padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(10.dp),
-                    verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                  TitleBtns(plays = {
                     WebBtn(if (resume) "Resume" else "Play", main = true, label = (if (resume) "Resume " else "Play ") + title) { Engine.bookPlay(item, true, null) }
                     WebBtn("Play together", label = "Play $title together", tall = true) { Engine.bookPlay(item, true, null, together = true) }
                     if (resume || finished) WebBtn("Start over", label = "Start $title from the beginning", tall = true) { Engine.bookPlay(item, false, 0.0) }
-                  }
-                  ActRow(Modifier.padding(horizontal = if (Look.low || Engine.isTv) 16.dp else 8.dp)) { bm ->
+                  }, acts = { bm ->
                     val saved = Offline.find(item.id, "book")
                     val w = if (saved?.done == true) "Downloaded" else if (saved != null) "Downloading" else "Download"
                     ActBtn(if (saved?.done == true) Ic.DownloadDone else Ic.Download, w, if (saved == null) "Download $title" else "$w. Shows your downloads", bm, on = saved != null) {
@@ -2205,7 +2215,7 @@ private fun BookPage(p: Page, openDrawer: () -> Unit) {
                     ActBtn(Ic.BookmarkLine, "Bookmarks", "Bookmarks", bm) { bmOpen = true }
                     PartnerButton("book", item.id, title, bm)
                     if (Engine.canDelete(item)) ActBtn(Ic.Trash, "Delete", "Delete $title…", bm, long = "Delete…") { Engine.deleteStart(item) }
-                  }
+                  })
                 }
             }
             item { Box(Modifier.padding(top = 8.dp)) { Overview(bd?.s("description") ?: "") } }
