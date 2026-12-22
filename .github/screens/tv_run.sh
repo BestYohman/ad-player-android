@@ -128,7 +128,7 @@ open "kind=item&id=m_magic&extra=Movie&title=Moonlit%20Magic%202"
 sleep 5
 shot tv_05_movie 1
 expect "the movie page starts on Play" "$(focused)" "@(Play*|Resume*)"
-expect "the menu shows at the top while the page hasn't moved" "$(onscreen 'Home, selected')" "yes"
+expect "a movie lights Movies on the menu, wherever it was opened from" "$(onscreen 'Movies, selected')" "yes"
 PLAY_Y=$(python3 - <<'PY'
 import re, xml.etree.ElementTree as ET
 for n in ET.parse("shots/ui.xml").iter("node"):
@@ -139,7 +139,7 @@ PY
 )
 keys 20 12
 shot tv_23_movie_bottom 2
-expect "the menu has gone up with the movie's page" "$(onscreen 'Home, selected')" "no"
+expect "the menu has gone up with the movie's page" "$(onscreen 'Movies, selected')" "no"
 expect "the picture stays behind the bottom of the page" "$(python3 -c "
 try:
     from PIL import Image
@@ -183,11 +183,35 @@ expect "no Play on in the player on a TV" "$(seen 'Play on')" "no"
 adb shell input keyevent 4; sleep 3      # Back stops the video (buttons showing or not)
 shot tv_08_after 2
 expect "Back stops the video (back on the page)" "$(focused)" "@(Play*|Resume*)"
+# an actor: everything they're in; Back returns to the same actor
+keys 20 12; sleep 1
+expect "down reaches an actor" "$(focused)" "*Phil Host*"
+keys 23 1; sleep 3
+shot tv_28_actor 1
+expect "an actor's page lists what they're in" "$(onscreen 'With Phil Host')" "yes"
+expect "an actor's page starts on the first title" "$(focused)" "*Moonlit*"
+keys 4 1; sleep 2
+expect "Back returns to the actor" "$(focused)" "*Phil Host*"
+keys 19 20; keys 20 1
+# Skip intro: the opening is from the start in this test film
+open "kind=item&id=m_west&extra=Movie&title=Dust%20Riders"; sleep 5
+F=$(focused); echo "playing: $F"
+keys 23 1; sleep 7
+shot tv_29_skip_intro 0
+expect "Skip intro shows while the opening plays" "$(onscreen 'Skip intro')" "yes"
+expect "the remote lands on Skip intro" "$(focused)" "Skip intro*"
+adb shell input keyevent 23; sleep 1
+expect "Skip intro has gone after OK" "$(onscreen 'Skip intro')" "no"
+key 19
+expect "the remote's keys still work after it" "$(onscreen 'Pause')" "yes"
+adb shell input keyevent 4; sleep 3
+keys 4 1; sleep 2
 # an episode's page: the show's big picture
 open "kind=item&id=e1&extra=Episode&title=The%20Race%20Begins"
 sleep 5
 shot tv_27_episode 1
 expect "an episode's page starts on Play" "$(focused)" "@(Play*|Resume*)"
+expect "an episode lights Shows on the menu" "$(onscreen 'Shows, selected')" "yes"
 # Back from a title's page (the menu showing there) goes back to the page before, on what the remote was on
 keys 4 1; sleep 2
 expect "Back from a title's page returns to the page before" "$(focused)" "@(Play*|Resume*)"

@@ -226,6 +226,39 @@ fun Modifier.tvGrow(): Modifier {
 @OptIn(ExperimentalComposeUiApi::class)
 fun Modifier.tvRow(): Modifier = if (Engine.isTv) this.focusRestorer() else this
 
+/** A TV in full vision: buttons are ovals as on the menu - dark, white where the remote is, light grey for the one that's
+ *  chosen. (Low vision keeps its own strong colours and outlines.) */
+val tvPills: Boolean get() = Engine.isTv && !Look.low
+val TvPillShape = RoundedCornerShape(50)
+private val TvHere = Color(0xFF70757E)               // light grey: where you are, or what's chosen (white words on it)
+private val TvWhite = Color.White
+private val TvDarkInk = Color(0xFF1F2023)
+
+class TvPill(val src: MutableInteractionSource, val bg: Color, val ink: Color, val line: Color, val focused: Boolean)
+
+/** The colours of a TV button just now (null when this isn't a TV in full vision: the button looks as it always did). */
+@Composable
+fun tvPill(chosen: Boolean = false): TvPill? {
+    if (!tvPills) return null
+    val src = remember { MutableInteractionSource() }
+    val f by src.collectIsFocusedAsState()
+    val t = androidx.compose.animation.core.tween<Color>(150)
+    val bg by androidx.compose.animation.animateColorAsState(if (f) TvWhite else if (chosen) TvHere else EBtn2, t, label = "pill")
+    val ink by androidx.compose.animation.animateColorAsState(if (f) TvDarkInk else if (chosen) TvWhite else EFg, t, label = "pillText")
+    return TvPill(src, bg, ink, if (f) TvWhite else if (chosen) TvHere else ELine, f)
+}
+
+/** Which part of the menu a page belongs to: a show, season or episode is Shows' and a movie Movies', wherever it was
+ *  opened from. A page that belongs to none (an actor's, a list) goes with the one it was opened from. */
+fun tvSection(stack: List<Page>, tab: String): String {
+    for (p in stack.asReversed()) when (p.kind) {
+        "search" -> return "search"
+        "item" -> when (p.extra) { "Series", "Season", "Episode" -> return "shows"; "Movie" -> return "movies" }
+        "book", "books" -> return "books"
+    }
+    return tab
+}
+
 /** The TV's menu along the top, as on the web page on a computer: the logo, the pages, then Play on. It's only shown
  *  while the remote is on it (Up from the top of a page, or Back, brings it). */
 @Composable
@@ -239,13 +272,13 @@ fun TvTopNav() {
         Triple("home", "Home", Ic.Home), Triple("shows", "Shows", Ic.Tv), Triple("movies", "Movies", Ic.Movie),
         Triple("books", "Books", Ic.Headphones), Triple("search", "Search", Ic.Search), Triple("you", "Settings", Ic.Settings)
     )
-    val cur = if (onSearch) "search" else tabs.firstOrNull { it.first == W.tab }?.first ?: "home"
+    val cur = tvSection(W.stack, W.tab).let { s -> tabs.firstOrNull { it.first == s }?.first ?: "home" }
     Row(
         // Down from the menu: into the page - to the card or button the remote was on there, or its first one (not
         // left to the arrows' own search, which can pick something off to one side).
         Modifier.fillMaxWidth().onPreviewKeyEvent { e ->
             if (e.type == KeyEventType.KeyDown && e.key == Key.DirectionDown) { runCatching { TvNav.pageFr.requestFocus() }; true } else false
-        // no dark band behind it (as on a title's page): it sits on the page, its words and pictures outlined in black
+        // no dark band behind it (as on a title's page): it sits on the page, the pages in one dark oval
         }.then(if (Look.low) Modifier.background(EBg) else Modifier)
             .padding(horizontal = 28.dp, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically
@@ -275,7 +308,9 @@ fun TvTopNav() {
             pw.animateTo(r.width, spec)
         }
         val density = androidx.compose.ui.platform.LocalDensity.current
-        Box(contentAlignment = Alignment.CenterStart) {
+        // one dark oval around them all, Home to Settings (as dark as the buttons on a title's page)
+        Box(if (shield) Modifier.clip(TvPillShape).background(EBtn2).border(1.dp, ELine, TvPillShape).padding(4.dp) else Modifier,
+            contentAlignment = Alignment.CenterStart) {
         if (shield && r0 != null) Box(Modifier
             .offset { androidx.compose.ui.unit.IntOffset(px.value.roundToInt(), 0) }
             .size(with(density) { pw.value.toDp() }, with(density) { r0.height.toDp() })
@@ -285,13 +320,13 @@ fun TvTopNav() {
         tabs.forEach { (k, l, ic) ->
             val on = k == cur
             // as on the Shield's own menu: soft grey words; the one the remote is on in the white pill (dark words); the
-            // page that's open in a see-through pill. (Low vision: its own strong colors and the usual outline.)
+            // page that's open in a light grey pill. (Low vision: its own strong colors and the usual outline.)
             val src = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
             val focused by src.collectIsFocusedAsState()
             LaunchedEffect(focused) { if (focused) onKey = k else if (onKey == k) onKey = null }
             val bg by androidx.compose.animation.animateColorAsState(
                 if (!shield) (if (on) EMain else Color.Transparent)
-                else if (on && !focused) Color(0x47FFFFFF) else Color.Transparent, label = "tab")
+                else if (on && !focused) TvHere else Color.Transparent, label = "tab")
             val c by androidx.compose.animation.animateColorAsState(
                 if (!shield) (if (on) EInk else EFg)
                 else if (focused) Color(0xFF1F2023) else if (on) Color.White else Color(0xFFC9CDD4), label = "tabText")
@@ -314,10 +349,9 @@ fun TvTopNav() {
                     .padding(horizontal = 16.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                // (the black edge only on the picture behind - not inside a pill)
-                if (shield && (focused || on)) Icon(ic, null, tint = c, modifier = Modifier.size(20.dp)) else TvOutlinedIcon(ic, c, 20.dp)
+                if (shield) Icon(ic, null, tint = c, modifier = Modifier.size(20.dp)) else TvOutlinedIcon(ic, c, 20.dp)
                 Text(l, color = c, fontSize = 16.sp, fontWeight = if (on || focused) FontWeight.Bold else FontWeight.Medium,
-                    style = if (shield && (focused || on)) androidx.compose.ui.text.TextStyle.Default else tvOutlined(), modifier = Modifier.padding(start = 8.dp))
+                    modifier = Modifier.padding(start = 8.dp))
             }
         }
         }

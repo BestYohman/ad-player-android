@@ -1903,6 +1903,7 @@ object Engine {
 
     private fun everySecond() {
         tick++
+        Intro.tick()
         if (waiting != null && (mode != Mode.AUDIO || loc?.ready != false)) dropWait()
         watchStalls()
         watchAudioStalls()

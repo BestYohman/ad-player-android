@@ -1022,14 +1022,16 @@ private fun InviteCards() {
 
 @Composable
 fun WhitePill(text: String, icon: ImageVector?, modifier: Modifier, dark: Boolean = false, size: Int = 20, onClick: () -> Unit) {
+    val tv = tvPill()
+    val shape = if (tv != null) TvPillShape else RoundedCornerShape(14.dp)
     Row(
-        modifier.then(if (Look.low) Modifier.heightIn(min = 64.dp) else Modifier).clip(RoundedCornerShape(14.dp)).background(if (dark) EBtn2 else EMain)
-            .then(if (dark || Look.low) Modifier.border(if (Look.low) Look.line else 1.dp, if (dark) ELine else EMain, RoundedCornerShape(14.dp)) else Modifier).clickable(onClick = onClick)
+        modifier.then(if (Look.low) Modifier.heightIn(min = 64.dp) else Modifier).clip(shape).background(tv?.bg ?: if (dark) EBtn2 else EMain)
+            .then(if (dark || Look.low || tv != null) Modifier.border(if (Look.low) Look.line else 1.dp, tv?.line ?: if (dark) ELine else EMain, shape) else Modifier).pillClick(tv, onClick)
             .semantics { role = Role.Button }.padding(horizontal = if (Look.low) 20.dp else 16.dp),
         horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically
     ) {
-        if (icon != null) Icon(icon, null, tint = if (dark) EFg else EInk, modifier = Modifier.size(26.dp))
-        Text(text, color = if (dark) EFg else EInk, fontSize = size.sp, fontWeight = if (dark) FontWeight.SemiBold else FontWeight.ExtraBold,
+        if (icon != null) Icon(icon, null, tint = tv?.ink ?: if (dark) EFg else EInk, modifier = Modifier.size(26.dp))
+        Text(text, color = tv?.ink ?: if (dark) EFg else EInk, fontSize = size.sp, fontWeight = if (dark) FontWeight.SemiBold else FontWeight.ExtraBold,
             maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(start = if (icon != null) 8.dp else 0.dp))
     }
 }
@@ -1258,23 +1260,25 @@ private fun HeroSlide(it: Item, k: String) {
             if (it.overview.isNotEmpty()) Text(it.overview, color = Color(0xFFD6DBE3), fontSize = 15.sp, lineHeight = 22.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
             Row(Modifier.padding(top = 6.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 val play = if (series) "Episodes" else if (it.resume.isNotEmpty()) "Resume" else "Play"
+                val tp = tvPill(); val ti = tvPill()                     // (a TV: dark ovals, white where the remote is)
+                val shape = if (tp != null) TvPillShape else RoundedCornerShape(12.dp)
                 Row(
-                    Modifier.weight(1f).height(52.dp).clip(RoundedCornerShape(12.dp)).background(EMain)
-                        .clickable { if (series) W.open(it) else Engine.start(it, it.resume.isNotEmpty()) }
+                    Modifier.weight(1f).height(52.dp).clip(shape).background(tp?.bg ?: EMain).then(if (tp != null) Modifier.border(1.dp, tp.line, shape) else Modifier)
+                        .pillClick(tp) { if (series) W.open(it) else Engine.start(it, it.resume.isNotEmpty()) }
                         .semantics(mergeDescendants = true) { contentDescription = (if (series) "Open " else "$play ") + it.label.ifEmpty { title }; role = Role.Button },
                     horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Icon(Ic.Play, null, tint = EInk, modifier = Modifier.size(22.dp))
-                    Text(play, color = EInk, fontSize = 17.sp, fontWeight = FontWeight.ExtraBold, modifier = Modifier.padding(start = 8.dp))
+                    Icon(Ic.Play, null, tint = tp?.ink ?: EInk, modifier = Modifier.size(22.dp))
+                    Text(play, color = tp?.ink ?: EInk, fontSize = 17.sp, fontWeight = FontWeight.ExtraBold, modifier = Modifier.padding(start = 8.dp))
                 }
                 if (!series) Row(
-                    Modifier.weight(1f).height(52.dp).clip(RoundedCornerShape(12.dp)).background(Color(0x33FFFFFF))
-                        .clickable { if (!ep && it.seriesId.isNotEmpty()) W.go(Page("item", it.seriesId, it.seriesName, "Series")) else W.open(it) }
+                    Modifier.weight(1f).height(52.dp).clip(shape).background(ti?.bg ?: Color(0x33FFFFFF)).then(if (ti != null) Modifier.border(1.dp, ti.line, shape) else Modifier)
+                        .pillClick(ti) { if (!ep && it.seriesId.isNotEmpty()) W.go(Page("item", it.seriesId, it.seriesName, "Series")) else W.open(it) }
                         .semantics(mergeDescendants = true) { contentDescription = "More about $title"; role = Role.Button },
                     horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Icon(Ic.Info, null, tint = EFg, modifier = Modifier.size(22.dp))
-                    Text("More info", color = EFg, fontSize = 17.sp, fontWeight = FontWeight.ExtraBold, modifier = Modifier.padding(start = 8.dp))
+                    Icon(Ic.Info, null, tint = ti?.ink ?: EFg, modifier = Modifier.size(22.dp))
+                    Text("More info", color = ti?.ink ?: EFg, fontSize = 17.sp, fontWeight = FontWeight.ExtraBold, modifier = Modifier.padding(start = 8.dp))
                 }
             }
         }
@@ -1504,17 +1508,25 @@ private fun MoreMenu(item: Item, open: Boolean, onClose: () -> Unit, extra: List
     if (dl) DownloadChoices(item) { dl = false }
 }
 
-/** A button as on the web page: white for the main one, dark with a line round it for the rest. */
+/** Pressed with a tap or the remote's OK; a TV's oval shows where the remote is by its colour, not an outline. */
 @Composable
-fun WebBtn(text: String, main: Boolean = false, label: String? = null, modifier: Modifier = Modifier, onClick: () -> Unit) {
+fun Modifier.pillClick(tv: TvPill?, onClick: () -> Unit): Modifier =
+    if (tv != null) this.clickable(interactionSource = tv.src, indication = null, onClick = onClick) else this.clickable(onClick = onClick)
+
+/** A button as on the web page: white for the main one, dark with a line round it for the rest. On a TV they're all dark
+ *  ovals, white where the remote is (and light grey for a chosen one). */
+@Composable
+fun WebBtn(text: String, main: Boolean = false, label: String? = null, modifier: Modifier = Modifier, chosen: Boolean = false, onClick: () -> Unit) {
+    val tv = tvPill(chosen)
+    val shape = if (tv != null) TvPillShape else RoundedCornerShape(if (Look.low) 14.dp else 12.dp)
     Box(
-        modifier.heightIn(min = if (Look.low) 64.dp else if (main || Engine.isTv) 52.dp else 46.dp).focusRing().clip(RoundedCornerShape(if (Look.low) 14.dp else 12.dp))
-            .background(if (main) EMain else EBtn2)
-            .then(if (main && !Look.low) Modifier else Modifier.border(Look.line, if (main) EMain else ELine, RoundedCornerShape(if (Look.low) 14.dp else 12.dp)))
-            .clickable(onClick = onClick).semantics { role = Role.Button; if (label != null) contentDescription = label }
-            .padding(horizontal = if (main) 26.dp else 16.dp),
+        modifier.heightIn(min = if (Look.low) 64.dp else if (main || Engine.isTv) 52.dp else 46.dp).focusRing(shape).clip(shape)
+            .background(tv?.bg ?: if (main) EMain else EBtn2)
+            .then(if (main && !Look.low && tv == null) Modifier else Modifier.border(Look.line, tv?.line ?: if (main) EMain else ELine, shape))
+            .pillClick(tv, onClick).semantics { role = Role.Button; if (label != null) contentDescription = label }
+            .padding(horizontal = if (main) 26.dp else if (tv != null) 22.dp else 16.dp),
         contentAlignment = Alignment.Center
-    ) { Text(text, color = if (main) EInk else EFg, fontSize = if (main) 17.sp else 16.sp, maxLines = if (Look.low) 2 else Int.MAX_VALUE, overflow = TextOverflow.Ellipsis, fontWeight = if (main) FontWeight.ExtraBold else if (Look.low) FontWeight.Bold else FontWeight.SemiBold) }
+    ) { Text(text, color = tv?.ink ?: if (main) EInk else EFg, fontSize = if (main) 17.sp else 16.sp, maxLines = if (Look.low) 2 else Int.MAX_VALUE, overflow = TextOverflow.Ellipsis, fontWeight = if (main) FontWeight.ExtraBold else if (Look.low) FontWeight.Bold else FontWeight.SemiBold) }
 }
 
 /** A show's, movie's or episode's page, as on the web page: the name, the picture, the buttons, what it's about, the
@@ -1743,7 +1755,11 @@ private fun DetailPage(p: Page, openDrawer: () -> Unit) {
                 item {
                     LazyRow(Modifier.tvRow(), contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
                         items(people) { pp ->
-                            Column(Modifier.width(96.dp).tvReadable().semantics(mergeDescendants = true) {}, horizontalAlignment = Alignment.CenterHorizontally) {
+                            // choosing one: everything they're in (movies and shows, then the episodes they were a guest in)
+                            val open = if (pp.s("id").isEmpty()) Modifier.tvReadable().semantics(mergeDescendants = true) {} else Modifier.tvFocusKey("cast|" + pp.s("id"))
+                                .clip(RoundedCornerShape(14.dp)).clickable(onClickLabel = "see what they're in") { W.go(Page("list", "person", "With " + pp.s("name"), "&parent=" + enc(pp.s("id")))) }
+                                .semantics(mergeDescendants = true) { role = Role.Button }
+                            Column(Modifier.width(if (Engine.isTv) 108.dp else 96.dp).then(open).padding(vertical = if (Engine.isTv) 8.dp else 0.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                                 Box(Modifier.size(84.dp).clip(CircleShape).background(EBtn2), contentAlignment = Alignment.Center) {
                                     if (pp.s("image").isNotEmpty() && Look.posters) AsyncImage(picUrl(pp.s("image"), 240), null, Img.loader, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
                                     else Icon(Ic.Person, null, tint = ESub, modifier = Modifier.size(40.dp))
@@ -1767,13 +1783,15 @@ private fun DetailPage(p: Page, openDrawer: () -> Unit) {
 /** A pressed / not pressed button in a row of choices (seasons, filters), as on the web page. */
 @Composable
 fun Chip(text: String, on: Boolean, radio: Boolean = false, onClick: () -> Unit) {
+    val tv = tvPill(on)
     Box(
-        Modifier.heightIn(min = if (Look.low) 60.dp else 42.dp).focusRing().clip(RoundedCornerShape(if (Look.low) 14.dp else 21.dp)).background(if (on) EMain else EBtn2)
-            .then(if (on && !Look.low) Modifier else Modifier.border(Look.line, if (on) EMain else ELine, RoundedCornerShape(if (Look.low) 14.dp else 21.dp)))
-            .then(if (radio) Modifier.selectable(selected = on, role = Role.RadioButton, onClick = onClick) else Modifier.clickable(onClick = onClick).semantics { role = Role.Button; selected = on })
+        Modifier.heightIn(min = if (Look.low) 60.dp else 42.dp).focusRing().clip(RoundedCornerShape(if (Look.low) 14.dp else 21.dp)).background(tv?.bg ?: if (on) EMain else EBtn2)
+            .then(if (on && !Look.low && tv == null) Modifier else Modifier.border(Look.line, tv?.line ?: if (on) EMain else ELine, RoundedCornerShape(if (Look.low) 14.dp else 21.dp)))
+            .then(if (radio) (if (tv != null) Modifier.selectable(selected = on, interactionSource = tv.src, indication = null, role = Role.RadioButton, onClick = onClick)
+                else Modifier.selectable(selected = on, role = Role.RadioButton, onClick = onClick)) else Modifier.pillClick(tv, onClick).semantics { role = Role.Button; selected = on })
             .padding(horizontal = 18.dp),
         contentAlignment = Alignment.Center
-    ) { Text(text, color = if (on) EInk else EFg, fontSize = 15.sp, fontWeight = FontWeight.SemiBold) }
+    ) { Text(text, color = tv?.ink ?: if (on) EInk else EFg, fontSize = 15.sp, fontWeight = FontWeight.SemiBold) }
 }
 
 /** An episode in a show's list, as on the web page: its picture, name, length and what it's about; then Play, Play
@@ -2337,6 +2355,7 @@ private fun SettingsPage(p: Page, openDrawer: () -> Unit) {
                     else item { row("Headphone delay (playing together)", Engine.delays.firstOrNull { it.first == Engine.headphoneDelay }?.second ?: Engine.headphoneDelay) { dOpen = true } }
                     item { row("Video quality", Engine.qualityLabel()) { qOpen = true } }
                     item { row("Audio quality away from home", Engine.audioQualityLabel() + " - books and audio description; at home always the original") { aqOpen = true } }
+                    item { switchRow("Skip openings by themselves", "A show's opening theme is skipped without pressing Skip intro (shows whose openings Emby has found). Not while playing together: there, Skip intro skips it for everyone.", "intro_auto", "", "1") }
                     item { row("Who can control playing together", if (Engine.tgAllowList.isEmpty()) "Only you, when you start it" else "You, and always: " + Engine.tgAllowList.joinToString(", ")) { tgaOpen = true } }
                 }
                 "downloads" -> {
@@ -2532,7 +2551,7 @@ private fun StatsPage(openDrawer: () -> Unit) {
             item {
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     listOf("week" to "Week", "month" to "Month", "year" to "Year").forEach { (k, l) ->
-                        WebBtn(l, main = range == k, label = l + if (range == k) ", chosen" else "") { range = k; at = "" }
+                        WebBtn(l, main = range == k, chosen = range == k, label = l + if (range == k) ", chosen" else "") { range = k; at = "" }
                     }
                 }
             }

@@ -2,6 +2,13 @@
 
 Each version below is a release on GitHub (Releases, "v1.8.0" and so on). The newest is also "AD Player (latest)".
 
+## 1.62.0 - 2026-12-21
+- TV: the menu at the top is in one dark oval, Home to Settings; white is where the remote is, light grey the page you're on. A show, season or episode lights Shows and a movie lights Movies, wherever it was opened from.
+- TV: Play, Play together, seasons, filters and the other buttons are dark ovals that turn white where the remote is, as on the menu.
+- Cast: choosing an actor shows everything they're in - movies and shows, newest first, then the single episodes they were a guest in.
+- Skip intro: a button while a show's opening theme plays, for episodes whose opening Emby has found. On a TV the remote lands on it. Playing together it skips for everyone, and only whoever can control it has the button. With no vision it's the first button, and said once.
+- Settings, Playback: Skip openings by themselves (off unless turned on; not while playing together).
+
 ## 1.61.2 - 2026-12-21
 - Audiobooks: the next part really is downloaded once - the player no longer reads it ahead from the PC while the app fetches it onto the phone, and the next part waits until the one playing has finished loading.
 - No vision: TalkBack reads the place line in Now playing when you land on it, not over and over while you stay there. Swiping up or down on it still goes forward or back 30 seconds.

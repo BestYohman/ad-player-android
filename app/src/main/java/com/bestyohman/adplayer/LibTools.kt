@@ -114,14 +114,15 @@ fun FilterChips(view: LibView, edge: Boolean = true, onChange: (LibView) -> Unit
 
 @Composable
 private fun FChip(text: String, on: Boolean, onClick: () -> Unit) {
+    val tv = tvPill(on)
     Row(
-        Modifier.height(if (Look.low) 56.dp else 40.dp).clip(RoundedCornerShape(20.dp)).background(if (on) (if (Look.low) EMain else Color(0x292DD4BF)) else EBtn2)
-            .border(Look.line, if (on) (if (Look.low) EMain else EGreen) else ELine, RoundedCornerShape(20.dp)).clickable(onClick = onClick)
+        Modifier.height(if (Look.low) 56.dp else 40.dp).clip(RoundedCornerShape(20.dp)).background(tv?.bg ?: if (on) (if (Look.low) EMain else Color(0x292DD4BF)) else EBtn2)
+            .border(Look.line, tv?.line ?: if (on) (if (Look.low) EMain else EGreen) else ELine, RoundedCornerShape(20.dp)).pillClick(tv, onClick)
             .semantics { role = Role.Button; selected = on }.padding(horizontal = 16.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        if (on) Icon(Ic.Check, null, tint = if (Look.low) EInk else EGreen, modifier = Modifier.size(16.dp).padding(end = 2.dp))
-        Text(text, color = if (on && Look.low) EInk else EFg, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(start = if (on) 4.dp else 0.dp))
+        if (on) Icon(Ic.Check, null, tint = tv?.ink ?: if (Look.low) EInk else EGreen, modifier = Modifier.size(16.dp).padding(end = 2.dp))
+        Text(text, color = tv?.ink ?: if (on && Look.low) EInk else EFg, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(start = if (on) 4.dp else 0.dp))
     }
 }
 
@@ -131,16 +132,17 @@ private fun FChip(text: String, on: Boolean, onClick: () -> Unit) {
 fun SortFilterButton(lib: String, view: LibView, onChange: (LibView) -> Unit) {
     var open by remember { mutableStateOf(false) }
     val way = LibSorts.way(view)
+    val tv = tvPill()
     Box {
         Box(
-            Modifier.size(if (Look.low) 56.dp else 44.dp).clip(RoundedCornerShape(if (Look.low) 28.dp else 22.dp)).background(if (open) EMain else EBtn2).border(Look.line, ELine, RoundedCornerShape(22.dp))
-                .clickable { open = true }.semantics {
+            Modifier.size(if (Look.low) 56.dp else 44.dp).clip(RoundedCornerShape(if (Look.low) 28.dp else 22.dp)).background(tv?.bg ?: if (open) EMain else EBtn2).border(Look.line, tv?.line ?: ELine, RoundedCornerShape(22.dp))
+                .pillClick(tv) { open = true }.semantics {
                     role = Role.Button
                     contentDescription = "Sort and filter: ${LibSorts.name(view.sort)}" + (if (way.isNotEmpty()) ", $way" else "") +
                         (if (view.filtersOn > 0) ", ${view.filtersOn} filters on" else "")
                 },
             contentAlignment = Alignment.Center
-        ) { Icon(Ic.Filter, null, tint = if (open) EInk else EFg, modifier = Modifier.size(22.dp)) }
+        ) { Icon(Ic.Filter, null, tint = tv?.ink ?: if (open) EInk else EFg, modifier = Modifier.size(22.dp)) }
         if (view.filtersOn > 1 || (view.filtersOn == 1 && !view.ad) || view.sort != "title")
             Box(Modifier.align(Alignment.TopEnd).padding(5.dp).size(10.dp).clip(RoundedCornerShape(5.dp)).background(EGreen))
     }

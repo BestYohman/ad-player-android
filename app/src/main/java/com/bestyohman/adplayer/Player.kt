@@ -124,7 +124,16 @@ fun PlayerScreen(act: MainActivity) {
     DisposableEffect(Unit) { onDispose { act.window.decorView.post { act.updatePip() } } }
     // a TV: Back stops the video (buttons showing or not; a box open over it is closed first)
     val keys = remember { androidx.compose.ui.focus.FocusRequester() }
-    LaunchedEffect(shown, locked) { if (!shown || locked) try { keys.requestFocus() } catch (e: Exception) { } }
+    // Skip intro: a TV's remote lands on it when the opening starts (one OK skips), unless the buttons are being used
+    val introFr = remember { androidx.compose.ui.focus.FocusRequester() }
+    var introHas by remember { mutableStateOf(false) }
+    val intro = Intro.on && !locked && !Pip.on
+    LaunchedEffect(shown, locked, intro) {
+        if (!shown || locked) try { if (intro && Engine.isTv) { delay(60); introFr.requestFocus() } else keys.requestFocus() } catch (e: Exception) { }
+        else if (intro && Engine.isTv) { delay(300); if (System.currentTimeMillis() - poke > 3000) runCatching { introFr.requestFocus() } }
+    }
+    // (it has gone while the remote was on it: the remote goes back to the picture, so its keys still work)
+    LaunchedEffect(intro) { if (!intro && introHas) { introHas = false; shown = false; runCatching { keys.requestFocus() } } }
     LaunchedEffect(shown) { if (Engine.isTv) { delay(150); act.hideKeyboard() } }       // (a TV's keyboard never belongs over the video)
     Box(
         Modifier.fillMaxSize().background(Color.Black)
@@ -136,6 +145,8 @@ fun PlayerScreen(act: MainActivity) {
                 }
                 if (e.type != androidx.compose.ui.input.key.KeyEventType.KeyDown) return@onPreviewKeyEvent false
                 val k = e.nativeKeyEvent.keyCode
+                // on Skip intro: OK presses it
+                if (introHas && intro && (k == android.view.KeyEvent.KEYCODE_DPAD_CENTER || k == android.view.KeyEvent.KEYCODE_ENTER || k == android.view.KeyEvent.KEYCODE_NUMPAD_ENTER)) return@onPreviewKeyEvent false
                 if (shown && !locked) {                // the buttons are showing: the arrows move between them
                     if (k == android.view.KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE) { Engine.cmd("playpause"); touch(); true } else { touch(); false }
                 } else when (k) {
@@ -181,6 +192,13 @@ fun PlayerScreen(act: MainActivity) {
         //  window, just the picture - its own buttons are Android's)
         AnimatedVisibility(!Pip.on && shown && !locked && (!Engine.isTv || Engine.mediaReady), enter = fadeIn(), exit = fadeOut(), modifier = Modifier.fillMaxSize()) {
             Controls(v, info, act, touch, { sheet = it }, { dialog = it }, { locked = true; shown = true }, { stats = !stats; Engine.say(if (stats) "Stats for nerds on." else "Stats off.") })
+        }
+        if (intro && Engine.mediaReady) {
+            val c = androidx.compose.ui.platform.LocalConfiguration.current
+            val up = c.screenHeightDp > c.screenWidthDp && !Engine.isTv
+            val place = if (up) Modifier.align(Alignment.Center).offset(y = 110.dp)
+                else Modifier.align(Alignment.BottomEnd).padding(end = 48.dp, bottom = if (!shown) 56.dp else if (Engine.isTv) 230.dp else 190.dp)
+            WebBtn("Skip intro", main = true, modifier = place.focusRequester(introFr).onFocusChanged { if (it.isFocused) introHas = true else if (Intro.on) introHas = false }) { Intro.skip(); touch() }
         }
         if (stats && !Pip.on) StatsOverlay({ stats = false }, Modifier.align(Alignment.TopStart).statusBarsPadding().padding(start = 8.dp, top = 76.dp, end = 8.dp))
         if (locked && shown && !Pip.on) {

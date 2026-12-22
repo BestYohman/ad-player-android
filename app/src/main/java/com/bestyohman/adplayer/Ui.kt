@@ -433,6 +433,7 @@ private fun WhereSection() {
         }
         if (Engine.dev == "__video") QualityButton()
         if (Engine.isPhone) AudioQualityButton()
+        if (Engine.isPhone) IntroSwitch()
         if (Engine.tg != null) DelayButton()
     }
 }
@@ -585,6 +586,14 @@ fun QualityButton() {
     if (open) ChoiceDialog("Video quality", Engine.qualities, Engine.quality, { Engine.chooseQuality(it) }, { open = false })
 }
 
+/** Skip openings by themselves: on or off (this phone only). */
+@Composable
+fun IntroSwitch() {
+    var on by remember { mutableStateOf(Intro.auto) }
+    OutlinedButton(onClick = { on = !on; Prefs.put("intro_auto", if (on) "1" else ""); Engine.say(if (on) "Openings are skipped by themselves." else "Openings play, with a Skip intro button.") },
+        modifier = Modifier.fillMaxWidth()) { Text("Skip openings by themselves: " + if (on) "on" else "off") }
+}
+
 @Composable
 fun AudioQualityButton() {
     var open by remember { mutableStateOf(false) }
@@ -675,6 +684,8 @@ fun NowPlaying() {
         }
         if (st.video && Engine.vd != null) VideoView(Modifier.fillMaxWidth().aspectRatio(16f / 9f).clip(RoundedCornerShape(8.dp)))
         if (!local) Text(st.text, Modifier.padding(vertical = 8.dp))
+        // (the opening is playing: Skip intro is the first button)
+        if (Intro.on) Button(onClick = { Intro.skip() }, modifier = Modifier.fillMaxWidth().padding(vertical = 3.dp)) { Text("Skip intro") }
         val b = mutableListOf<Triple<String, Boolean, () -> Unit>>()
         b.add(Triple(if (st.paused) "Play" else "Pause", true, { Engine.cmd("playpause") }))
         // one Stop: playing together, whoever controls it is asked - just them, or everyone (a book: after the 30

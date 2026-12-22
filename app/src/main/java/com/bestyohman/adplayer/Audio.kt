@@ -168,6 +168,7 @@ fun AudioScreen(act: MainActivity) {
                     }
                 }
                 Spacer(Modifier.height(14.dp))
+                if (Intro.on) Row(Modifier.fillMaxWidth().padding(bottom = 10.dp), horizontalArrangement = Arrangement.Center) { WebBtn("Skip intro", main = true) { Intro.skip(); runCatching { ppFocus.requestFocus() } } }
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally), verticalAlignment = Alignment.CenterVertically) {
                     TvBtn(Ic.Prev, if (book) "Previous chapter" else "Previous", enabled = book) { Engine.cmd("prev") }
                     TvBtn(Ic.Replay, "Back 30 seconds") { Engine.cmd("back30") }
@@ -262,6 +263,7 @@ fun AudioScreen(act: MainActivity) {
             if (book && ci >= 0) Text("${clock(total - pos)} left in the book" + (if (b!!.sleep != "off") " · sleep timer on" else ""),
                 color = ESub, fontSize = 13.sp, modifier = Modifier.padding(top = 2.dp))
             PlayStateLine(paused, Modifier.padding(top = 2.dp), color = ESub, size = 13.sp)
+            if (Intro.on) WebBtn("Skip intro", main = true, modifier = Modifier.padding(top = 10.dp)) { Intro.skip() }
             Row(Modifier.fillMaxWidth().padding(top = 10.dp), horizontalArrangement = Arrangement.SpaceEvenly, verticalAlignment = Alignment.CenterVertically) {
                 Small(Ic.Prev, if (book) "Previous chapter" else "Previous", enabled = book) { Engine.cmd("prev") }
                 Small(Ic.Replay, "Back 30 seconds") { Engine.cmd("back30") }

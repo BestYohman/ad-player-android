@@ -69,6 +69,7 @@ def info(i):
         if e["id"] == i:
             d = dict(e); d.update(logo="/api/play/img/logo_the/Logo" if e.get("series_id") == "s_chase" else "", chapters=[], people=PEOPLE[:2],
                                   video_info="1080p H264", audio_info="AAC Stereo (Default)", directors="Jean Director")
+            if i == "m_west": d["intro"] = {"start": 1.0, "end": 30.0}        # (an opening to skip)
             return d
     return {"error": "Not found"}
 
@@ -141,6 +142,7 @@ def route(path, q):
         if k == "episodes": return {"items": EPS}
         if k == "library": return {"items": MOVIES * 4 if q.get("parent") == "v1" else SERIES * 4}
         if k == "favorites": return {"items": SERIES[:1] + MOVIES[:2]}
+        if k == "person": return {"items": MOVIES[:1] + SERIES[:1] + MOVIES[1:3] + [NINE]}
         if k == "search": return {"items": SERIES[:1] + MOVIES[:2] + EPS[:1]}
         if k == "continue": return {"items": [NINE, ENC, EPS[1]]}                      # the web page's home rows
         if k.startswith("continue_"): return {"items": [NINE, EPS[1]] if k == "continue_shows" else [ENC]}   # the audio-only layout
