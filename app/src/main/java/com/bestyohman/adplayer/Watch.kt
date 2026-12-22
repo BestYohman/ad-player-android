@@ -937,7 +937,7 @@ fun LazyListScope.posterRow(title: String, list: List<Item>, width: Dp, wide: Bo
     if (list.isEmpty()) return
     item { RowTitle(title, onMore) }
     item {
-        LazyRow(Modifier.tvRow(), contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = tvRowTop), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        LazyRow(Modifier.fillMaxWidth().tvRow(), contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = tvRowTop), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             items(list) { it ->
                 PosterCard(it, width, wide, square,
                     onLong = if (it.type == "Episode" && it.seriesId.isNotEmpty()) ({ W.go(Page("item", it.seriesId, it.seriesName, "Series")) }) else null,
@@ -1168,7 +1168,7 @@ private fun WebHome(p: Page) {
                     }
                     item(key = "r_" + r.kind) {
                         val all = { if (r.kind.startsWith("books_")) W.openTab("books", Page("books")) else W.go(Page("list", r.kind, r.title, r.query)) }
-                        LazyRow(Modifier.tvRow(), contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = tvRowTop), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                        LazyRow(Modifier.fillMaxWidth().tvRow(), contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = tvRowTop), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                             items(list) { it ->
                                 val fk = r.kind + "|" + it.id
                                 when (r.shape) {
@@ -1771,7 +1771,7 @@ private fun DetailPage(p: Page, openDrawer: () -> Unit) {
                 item { Text("Cast", color = EFg, fontSize = 20.sp, fontWeight = FontWeight.ExtraBold,
                     modifier = Modifier.padding(start = 16.dp, top = 24.dp, bottom = 12.dp).semantics { heading() }) }
                 item {
-                    LazyRow(Modifier.tvRow(), contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                    LazyRow(Modifier.fillMaxWidth().tvRow(), contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
                         items(people) { pp ->
                             // choosing one: everything they're in (movies and shows, then the episodes they were a guest in)
                             val g = rememberTvGrow()

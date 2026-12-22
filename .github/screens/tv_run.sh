@@ -100,7 +100,8 @@ expect "along a row the page stays still" "$Y0 $Y1 $Y2" "$Y0 $Y0 $Y0"
 shot tv_32_row_middle 0
 keys 22 12; sleep 1
 shot tv_33_row_end 0
-keys 21 12
+keys 21 12; sleep 1
+shot tv_37_row_first 0
 keys 21 2
 keys 20 15
 shot tv_20_home_bottom 2
@@ -225,7 +226,7 @@ keys 4 1; sleep 2
 expect "Back again returns to the home page (not the menu)" "$(focused)" "@(Casa Verde*|Resume*|Moonlit*|Precinct*|The *)"
 # a show's page: down to its episodes
 open "kind=item&id=s_chase&extra=Series&title=The%20Chase"; sleep 5
-keys 20 4; sleep 1
+keys 20 4; keys 19 1; sleep 1
 shot tv_35_episodes 0
 keys 4 1; sleep 2
 # Movies: the title and chips scroll away; Sort and filter can be reached
