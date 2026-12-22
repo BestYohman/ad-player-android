@@ -261,7 +261,8 @@ class TvGrow(private val sc: androidx.compose.animation.core.Animatable<Float, a
         val most = (scale - 1f) / (BIG - 1f)
         if (l < edge) minOf(edge - l, sideways) * minOf(most, 1f) else if (r > screen - edge) -minOf(r - (screen - edge), sideways) * minOf(most, 1f) else 0f
     }
-    fun shiftY(edge: Float): Float = if (scale <= 1f) 0f else (edge - (y - updown)).coerceIn(0f, updown)
+    fun shiftY(edge: Float): Float = if (scale <= 1f || y < 0f) 0f else      // (partly above the screen: left as it is)
+         (edge - (y - updown)).coerceIn(0f, updown)
 
     companion object { const val BIG = 1.25f }
 }

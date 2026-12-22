@@ -179,8 +179,8 @@ sleep 9
 shot tv_06a_player_hidden 1
 key 19
 shot tv_06_player_controls 0
-expect "up shows the player's buttons" "$(onscreen 'Stats for nerds')" "yes"
 expect "the remote starts on the time bar" "$(focused)" "Position*"
+expect "up shows the player's buttons" "$(seen 'Stats for nerds')" "yes"
 # (from the same look at the screen - another one takes too long: the buttons hide by themselves after a few seconds)
 expect "Play / Pause is in the row at the bottom" "$(seen 'Pause')" "yes"
 expect "no skip buttons on a TV" "$(seen 'Forward 30 seconds')" "no"

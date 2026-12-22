@@ -20,6 +20,7 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.focusable
+import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -1818,7 +1819,7 @@ fun Chip(text: String, on: Boolean, radio: Boolean = false, onClick: () -> Unit)
 
 /** An episode in a show's list, as on the web page: its picture, name, length and what it's about; then Play, Play
  *  together and Start over. The picture and words open its page. */
-@OptIn(ExperimentalLayoutApi::class)
+@OptIn(ExperimentalLayoutApi::class, ExperimentalFoundationApi::class)
 @Composable
 private fun EpRow(it: Item) {
     // a TV: the remote on an episode or any of its buttons - its picture grows, the words moving out of its way (low vision: a little, from its
@@ -1826,7 +1827,10 @@ private fun EpRow(it: Item) {
     val g = rememberTvGrow()
     var on by remember { mutableStateOf(false) }
     val grow by androidx.compose.animation.core.animateFloatAsState(if (on && Engine.isTv) 1.08f else 1f, androidx.compose.animation.core.tween(170), label = "grow")
-    Column(Modifier.growCard(g).fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp)) {
+    // (all of the episode comes onto the screen with the remote, not only the button it's on)
+    val whole = remember { androidx.compose.foundation.relocation.BringIntoViewRequester() }
+    if (g != null) LaunchedEffect(g.on) { if (g.on) { delay(30); runCatching { whole.bringIntoView() } } }
+    Column(Modifier.growCard(g).bringIntoViewRequester(whole).fillMaxWidth().padding(horizontal = 16.dp, vertical = if (g != null) 14.dp else 10.dp)) {
         Row(
             Modifier.fillMaxWidth().then(if (g != null) Modifier else Modifier.clip(RoundedCornerShape(12.dp))).onFocusChanged { f -> on = f.hasFocus }.tvFocusKey("ep|" + it.id)
                 .clickable(interactionSource = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }, indication = growInd(g)) { W.go(Page("item", it.id, it.name, "Episode")) }
@@ -1844,7 +1848,7 @@ private fun EpRow(it: Item) {
                     overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 4.dp))
             }
         }
-        FlowRow(Modifier.padding(top = 10.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        FlowRow(Modifier.padding(top = if (g != null) 18.dp else 10.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             WebBtn(if (it.resume.isNotEmpty()) "Resume" else "Play", label = (if (it.resume.isNotEmpty()) "Resume " else "Play ") + it.label) {
                 Engine.start(it, it.resume.isNotEmpty())
             }
