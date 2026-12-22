@@ -19,6 +19,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.focusable
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -908,8 +909,10 @@ fun PosterCard(item: Item, width: Dp, wide: Boolean = false, square: Boolean = f
         item.type == "Book" -> item.author
         else -> item.year
     }
+    val g = rememberTvGrow()
     Column(
-        Modifier.tvGrow().width(width).tvFocusKey(fkey).combinedClickable(onClick = onTap, onLongClick = onLong)
+        (if (g != null) Modifier.growCard(g) else Modifier.tvGrow()).width(width).tvFocusKey(fkey)
+            .combinedClickable(interactionSource = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }, indication = growInd(g), onClick = onTap, onLongClick = onLong)
             .clearAndSetSemantics { contentDescription = item.spoken(); role = Role.Button; onClick { onTap(); true } },
         horizontalAlignment = Alignment.Start
     ) {
@@ -919,12 +922,12 @@ fun PosterCard(item: Item, width: Dp, wide: Boolean = false, square: Boolean = f
         }
         // (a TV: a bigger picture for its big screen; the words kept in from the edges, clear of the highlight's outline)
         val tv = Engine.isTv
-        Poster(item, src, if (wide) (if (tv) 1280 else 800) else (if (tv) 480 else 320), Modifier.fillMaxWidth().aspectRatio(if (wide) 16f / 9f else if (square) 1f else 2f / 3f), title)
-        val side = if (tv) 12.dp else 0.dp
+        Poster(item, src, if (wide) (if (tv) 1280 else 800) else (if (tv) 480 else 320), Modifier.growPic(g).fillMaxWidth().aspectRatio(if (wide) 16f / 9f else if (square) 1f else 2f / 3f), title)
+        val side = if (tv && g == null) 12.dp else 0.dp
         Text(title, color = EFg, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, maxLines = if (Look.low) 4 else 1, overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.fillMaxWidth().padding(top = 8.dp, start = side, end = side))
+            modifier = Modifier.growBelow(g).fillMaxWidth().padding(top = 8.dp, start = side, end = side))
         if (subtitle.isNotEmpty()) Text(subtitle, color = ESub, fontSize = 13.sp, maxLines = if (Look.low) 3 else 1, overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.fillMaxWidth().padding(start = side, end = side))
+            modifier = Modifier.growBelow(g).fillMaxWidth().padding(start = side, end = side))
         if (tv) Spacer(Modifier.height(10.dp))
     }
 }
@@ -934,7 +937,7 @@ fun LazyListScope.posterRow(title: String, list: List<Item>, width: Dp, wide: Bo
     if (list.isEmpty()) return
     item { RowTitle(title, onMore) }
     item {
-        LazyRow(Modifier.tvRow(), contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        LazyRow(Modifier.tvRow(), contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = tvRowTop), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             items(list) { it ->
                 PosterCard(it, width, wide, square,
                     onLong = if (it.type == "Episode" && it.seriesId.isNotEmpty()) ({ W.go(Page("item", it.seriesId, it.seriesName, "Series")) }) else null,
@@ -945,11 +948,16 @@ fun LazyListScope.posterRow(title: String, list: List<Item>, width: Dp, wide: Bo
     }
 }
 
+/** A TV: room above a row's covers for the one that grows, clear of the row's name. */
+private val tvRowTop: Dp get() = if (tvPills) 14.dp else 0.dp
+
 /** A TV: "See all" as the last card of a row. */
 @Composable
 fun SeeAllCard(title: String, width: Dp, wide: Boolean = false, square: Boolean = false, onClick: () -> Unit) {
-    Column(Modifier.width(width).clickable(onClick = onClick).semantics(mergeDescendants = true) { contentDescription = "See all: $title"; role = Role.Button }) {
-        Box(Modifier.fillMaxWidth().aspectRatio(if (wide) 16f / 9f else if (square) 1f else 2f / 3f).clip(RoundedCornerShape(12.dp)).background(EBtn2)
+    val g = rememberTvGrow()
+    Column(Modifier.growCard(g).width(width).clickable(interactionSource = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }, indication = growInd(g), onClick = onClick)
+        .semantics(mergeDescendants = true) { contentDescription = "See all: $title"; role = Role.Button }) {
+        Box(Modifier.growPic(g).fillMaxWidth().aspectRatio(if (wide) 16f / 9f else if (square) 1f else 2f / 3f).clip(RoundedCornerShape(12.dp)).background(EBtn2)
             .border(Look.line, ELine, RoundedCornerShape(12.dp)), contentAlignment = Alignment.Center) {
             Column(horizontalAlignment = Alignment.CenterHorizontally) {
                 Icon(Ic.Chevron, null, tint = EFg, modifier = Modifier.size(34.dp))
@@ -1160,7 +1168,7 @@ private fun WebHome(p: Page) {
                     }
                     item(key = "r_" + r.kind) {
                         val all = { if (r.kind.startsWith("books_")) W.openTab("books", Page("books")) else W.go(Page("list", r.kind, r.title, r.query)) }
-                        LazyRow(Modifier.tvRow(), contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                        LazyRow(Modifier.tvRow(), contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = tvRowTop), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                             items(list) { it ->
                                 val fk = r.kind + "|" + it.id
                                 when (r.shape) {
@@ -1766,17 +1774,21 @@ private fun DetailPage(p: Page, openDrawer: () -> Unit) {
                     LazyRow(Modifier.tvRow(), contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
                         items(people) { pp ->
                             // choosing one: everything they're in (movies and shows, then the episodes they were a guest in)
-                            val open = if (pp.s("id").isEmpty()) Modifier.tvReadable().semantics(mergeDescendants = true) {} else Modifier.tvFocusKey("cast|" + pp.s("id"))
-                                .clip(RoundedCornerShape(14.dp)).clickable(onClickLabel = "see what they're in") { W.go(Page("list", "person", "With " + pp.s("name"), "&parent=" + enc(pp.s("id")))) }
+                            val g = rememberTvGrow()
+                            val src = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
+                            val open = if (pp.s("id").isEmpty()) (if (g != null) Modifier.focusable(interactionSource = src) else Modifier.tvReadable()).semantics(mergeDescendants = true) {}
+                                else Modifier.tvFocusKey("cast|" + pp.s("id")).then(if (g != null) Modifier else Modifier.clip(RoundedCornerShape(14.dp)))
+                                .clickable(interactionSource = src, indication = growInd(g), onClickLabel = "see what they're in") { W.go(Page("list", "person", "With " + pp.s("name"), "&parent=" + enc(pp.s("id")))) }
                                 .semantics(mergeDescendants = true) { role = Role.Button }
-                            Column(Modifier.width(if (Engine.isTv) 108.dp else 96.dp).then(open).padding(vertical = if (Engine.isTv) 8.dp else 0.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                                Box(Modifier.size(84.dp).clip(CircleShape).background(EBtn2), contentAlignment = Alignment.Center) {
+                            Column(Modifier.growCard(g).width(if (Engine.isTv) 108.dp else 96.dp).then(open).padding(vertical = if (Engine.isTv) 8.dp else 0.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                                Box(Modifier.growPic(g, CircleShape).size(84.dp).clip(CircleShape).background(EBtn2), contentAlignment = Alignment.Center) {
                                     if (pp.s("image").isNotEmpty() && Look.posters) AsyncImage(picUrl(pp.s("image"), 240), null, Img.loader, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
                                     else Icon(Ic.Person, null, tint = ESub, modifier = Modifier.size(40.dp))
                                 }
                                 Text(pp.s("name"), color = EFg, fontSize = 15.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center,
-                                    lineHeight = 19.sp, modifier = Modifier.padding(top = 8.dp))
-                                Text(pp.s("role"), color = ESub, fontSize = 14.sp, textAlign = TextAlign.Center, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                                    lineHeight = 19.sp, modifier = Modifier.growBelow(g, left = false).padding(top = 8.dp))
+                                Text(pp.s("role"), color = ESub, fontSize = 14.sp, textAlign = TextAlign.Center, maxLines = 2, overflow = TextOverflow.Ellipsis,
+                                    modifier = Modifier.growBelow(g, left = false))
                             }
                         }
                     }
@@ -1809,18 +1821,21 @@ fun Chip(text: String, on: Boolean, radio: Boolean = false, onClick: () -> Unit)
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun EpRow(it: Item) {
-    // a TV: the remote on an episode - its picture grows a little (from its top left corner, staying in the row)
+    // a TV: the remote on an episode - its picture grows, the words moving out of its way (low vision: a little, from its
+    // top left corner, and the row is outlined)
+    val g = rememberTvGrow()
     var on by remember { mutableStateOf(false) }
     val grow by androidx.compose.animation.core.animateFloatAsState(if (on && Engine.isTv) 1.08f else 1f, androidx.compose.animation.core.tween(170), label = "grow")
     Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp)) {
         Row(
-            Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).onFocusChanged { f -> on = f.hasFocus }.tvFocusKey("ep|" + it.id).clickable { W.go(Page("item", it.id, it.name, "Episode")) }
+            Modifier.growCard(g).fillMaxWidth().then(if (g != null) Modifier else Modifier.clip(RoundedCornerShape(12.dp))).onFocusChanged { f -> on = f.hasFocus }.tvFocusKey("ep|" + it.id)
+                .clickable(interactionSource = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }, indication = growInd(g)) { W.go(Page("item", it.id, it.name, "Episode")) }
                 .semantics(mergeDescendants = true) { role = Role.Button },
             verticalAlignment = Alignment.Top
         ) {
-            Poster(it, it.thumb, 480, Modifier.zIndex(1f).graphicsLayer { scaleX = grow; scaleY = grow; transformOrigin = androidx.compose.ui.graphics.TransformOrigin(0f, 0f) }
+            Poster(it, it.thumb, 480, (if (g != null) Modifier.zIndex(1f).growPic(g) else Modifier.zIndex(1f).graphicsLayer { scaleX = grow; scaleY = grow; transformOrigin = androidx.compose.ui.graphics.TransformOrigin(0f, 0f) })
                 .width(150.dp).aspectRatio(16f / 9f), it.name)
-            Column(Modifier.weight(1f).padding(start = 12.dp)) {
+            Column(Modifier.weight(1f).growBeside(g).padding(start = 12.dp, end = if (g != null) 40.dp else 0.dp)) {
                 Text(it.epTitle(), color = EFg, fontSize = 16.sp, fontWeight = FontWeight.Bold, lineHeight = 20.sp)
                 val m = listOf(it.length.ifEmpty { it.rt }, if (it.resume.isNotEmpty()) "resumes at ${it.resume}" else if (W.isPlayed(it)) "watched" else "",
                     if (it.hasAd == false) "without description" else "").filter { x -> x.isNotEmpty() }.joinToString(" · ")
@@ -1906,10 +1921,12 @@ private fun EpisodeCard(item: Item) {
     var dl by remember { mutableStateOf(false) }
     val play = { Engine.start(item, item.resume.isNotEmpty()) }
     val page = { W.go(Page("item", item.id, item.name, "Episode")) }
+    val g = rememberTvGrow()
     // the picture plays it; the words open its page (like Emby)
     Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp)) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            Box(Modifier.tvGrow().width(150.dp).aspectRatio(16f / 9f).clickable(onClick = play)
+            Box((if (g != null) Modifier.growCard(g).growPic(g, RoundedCornerShape(6.dp)) else Modifier.tvGrow()).width(150.dp).aspectRatio(16f / 9f)
+                .clickable(interactionSource = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }, indication = growInd(g), onClick = play)
                 .clearAndSetSemantics { contentDescription = "Play " + item.spoken(); role = Role.Button; onClick { play(); true } }) {
                 Poster(item, item.thumb, 480, Modifier.fillMaxSize(), round = 6.dp)
                 Box(
@@ -1918,7 +1935,7 @@ private fun EpisodeCard(item: Item) {
                     contentAlignment = Alignment.Center
                 ) { Icon(Ic.Play, null, tint = Color.White, modifier = Modifier.size(28.dp)) }
             }
-            Column(Modifier.weight(1f).clickable(onClick = page).padding(start = 14.dp, top = 4.dp, bottom = 4.dp)
+            Column(Modifier.weight(1f).growBeside(g).clickable(onClick = page).padding(start = 14.dp, top = 4.dp, bottom = 4.dp)
                 .semantics(mergeDescendants = true) { contentDescription = "About " + item.spoken(); role = Role.Button }) {
                 Text((if (item.ep >= 0) "${item.ep}. " else "") + item.name, color = EFg, fontSize = 18.sp,
                     fontWeight = FontWeight.Medium, maxLines = 2, overflow = TextOverflow.Ellipsis)

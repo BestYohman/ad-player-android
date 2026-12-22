@@ -231,6 +231,76 @@ fun Modifier.tvGrow(): Modifier {
     return this.zIndex(if (f) 1f else 0f).drawWithContent { scale(sc) { this@drawWithContent.drawContent() } }.onFocusChanged { f = it.hasFocus }
 }
 
+/** A TV in full vision: the cover (episode, face) the remote is on grows by a quarter over the ones beside it, which stay
+ *  where they are, with no outline - as on the Shield's own home screen. Its words move down with its edge. Null
+ *  otherwise (low vision keeps its outline and grows a little: [tvGrow]). */
+class TvGrow(private val sc: androidx.compose.animation.core.Animatable<Float, androidx.compose.animation.core.AnimationVector1D>) {
+    var on by mutableStateOf(false)
+    var at: androidx.compose.ui.layout.LayoutCoordinates? = null
+    private var x by androidx.compose.runtime.mutableFloatStateOf(0f)      // where the picture is on the screen
+    private var y by androidx.compose.runtime.mutableFloatStateOf(0f)
+    private var screen by androidx.compose.runtime.mutableFloatStateOf(0f)
+    private var w by androidx.compose.runtime.mutableFloatStateOf(0f)      // the picture's own size
+    private var h by androidx.compose.runtime.mutableFloatStateOf(0f)
+    val scale: Float get() = sc.value
+    val over by androidx.compose.runtime.derivedStateOf { if (on) 2f else if (sc.value > 1.001f) 1f else 0f }   // (one shrinking back stays over the rest)
+
+    fun place() {
+        val c = at?.takeIf { it.isAttached } ?: return
+        val p = c.localToRoot(androidx.compose.ui.geometry.Offset.Zero)
+        x = p.x; y = p.y
+        var r = c; while (true) r = r.parentLayoutCoordinates ?: break
+        screen = r.size.width.toFloat()
+    }
+    fun size(s: androidx.compose.ui.unit.IntSize) { w = s.width.toFloat(); h = s.height.toFloat() }
+    val sideways: Float get() = w * (scale - 1f) / 2f                      // how far it grows on each side
+    val updown: Float get() = h * (scale - 1f) / 2f
+    /** Kept on the screen: the first and last of a row grow inwards. */
+    fun shiftX(edge: Float): Float = if (scale <= 1f || screen <= 0f) 0f else {
+        val l = x - sideways; val r = x + w + sideways
+        val most = (scale - 1f) / (BIG - 1f)
+        if (l < edge) minOf(edge - l, sideways) * minOf(most, 1f) else if (r > screen - edge) -minOf(r - (screen - edge), sideways) * minOf(most, 1f) else 0f
+    }
+    fun shiftY(edge: Float): Float = if (scale <= 1f) 0f else (edge - (y - updown)).coerceIn(0f, updown)
+
+    companion object { const val BIG = 1.25f }
+}
+
+@Composable
+fun rememberTvGrow(): TvGrow? {
+    if (!tvPills) return null
+    val sc = remember { androidx.compose.animation.core.Animatable(1f) }
+    val g = remember { TvGrow(sc) }
+    LaunchedEffect(g.on) { sc.animateTo(if (g.on) TvGrow.BIG else 1f, androidx.compose.animation.core.tween(180)) }
+    return g
+}
+
+/** The whole card (picture and words): knows when the remote is on it, and is drawn over the ones beside it. */
+fun Modifier.growCard(g: TvGrow?): Modifier = if (g == null) this
+    else this.zIndex(g.over).onFocusChanged { g.on = it.hasFocus; if (it.hasFocus) g.place() }
+
+/** The part that grows (drawn bigger only: the layout stays as it is, so the page doesn't move). */
+fun Modifier.growPic(g: TvGrow?, shape: androidx.compose.ui.graphics.Shape = RoundedCornerShape(12.dp)): Modifier = if (g == null) this
+    else this.onGloballyPositioned { g.at = it; g.size(it.size); if (g.on) g.place() }.graphicsLayer {
+        val s = g.scale
+        scaleX = s; scaleY = s
+        translationX = g.shiftX(6.dp.toPx()); translationY = g.shiftY(6.dp.toPx())
+        this.shape = shape
+        shadowElevation = 14.dp.toPx() * (s - 1f) / (TvGrow.BIG - 1f)
+    }
+
+/** The words under it: down with its lower edge, and along with its left one. */
+fun Modifier.growBelow(g: TvGrow?, left: Boolean = true): Modifier = if (g == null) this
+    else this.graphicsLayer { translationY = g.updown + g.shiftY(6.dp.toPx()); translationX = g.shiftX(6.dp.toPx()) - if (left) g.sideways else 0f }
+
+/** The words beside it: out of the way of its right edge. */
+fun Modifier.growBeside(g: TvGrow?): Modifier = if (g == null) this
+    else this.graphicsLayer { translationX = g.sideways + g.shiftX(6.dp.toPx()) }
+
+/** Pressing it, without the outline when it's one that grows. */
+@Composable
+fun growInd(g: TvGrow?): androidx.compose.foundation.Indication? = if (g != null) null else LocalIndication.current
+
 /** A TV: a row that remembers which card the remote was on (down into it goes back there). */
 @OptIn(ExperimentalComposeUiApi::class)
 fun Modifier.tvRow(): Modifier = if (Engine.isTv) this.focusRestorer() else this

@@ -2,6 +2,9 @@
 
 Each version below is a release on GitHub (Releases, "v1.8.0" and so on). The newest is also "AD Player (latest)".
 
+## 1.63.0 - 2026-12-22
+- TV: the cover the remote is on grows by a quarter, over the ones beside it, with no outline - as on the Shield's home screen. The same for episodes, the cast and See all. (Low vision keeps its outline.)
+
 ## 1.62.0 - 2026-12-21
 - TV: the menu at the top is in one dark oval, Home to Settings; white is where the remote is, light grey the page you're on. A show, season or episode lights Shows and a movie lights Movies, wherever it was opened from.
 - TV: Play, Play together, seasons, filters and the other buttons are dark ovals that turn white where the remote is, as on the menu.

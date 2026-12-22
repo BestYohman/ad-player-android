@@ -97,6 +97,10 @@ Y1=$(focused | sed -E 's/^[^[]*\[[0-9]+,([0-9]+)\].*/\1/')
 keys 22 1; sleep 1
 Y2=$(focused | sed -E 's/^[^[]*\[[0-9]+,([0-9]+)\].*/\1/')
 expect "along a row the page stays still" "$Y0 $Y1 $Y2" "$Y0 $Y0 $Y0"
+shot tv_32_row_middle 0
+keys 22 12; sleep 1
+shot tv_33_row_end 0
+keys 21 12
 keys 21 2
 keys 20 15
 shot tv_20_home_bottom 2
@@ -186,6 +190,7 @@ expect "Back stops the video (back on the page)" "$(focused)" "@(Play*|Resume*)"
 # an actor: everything they're in; Back returns to the same actor
 keys 20 12; sleep 1
 ACTOR=$(focused | cut -d'|' -f1)
+shot tv_36_cast 0
 expect "down reaches an actor" "$ACTOR" "@(Phil Host*|Rachel Runner*|Andrew Simpson*|Dana Doe*)"
 keys 23 1; sleep 3
 shot tv_28_actor 1
@@ -218,6 +223,11 @@ keys 4 1; sleep 2
 expect "Back from a title's page returns to the page before" "$(focused)" "@(Play*|Resume*)"
 keys 4 1; sleep 2
 expect "Back again returns to the home page (not the menu)" "$(focused)" "@(Casa Verde*|Resume*|Moonlit*|Precinct*|The *)"
+# a show's page: down to its episodes
+open "kind=item&id=s_chase&extra=Series&title=The%20Chase"; sleep 5
+keys 20 4; sleep 1
+shot tv_35_episodes 0
+keys 4 1; sleep 2
 # Movies: the title and chips scroll away; Sort and filter can be reached
 open "kind=movies"
 sleep 5
@@ -225,6 +235,8 @@ shot tv_04b_movies 1
 expect "the Movies page starts on its first chip" "$(focused)" "With AD*"
 F=""; for _ in 1 2 3 4 5; do keys 22 1; F=$(focused); [[ "$F" == Sort* ]] && break; done
 expect "Sort and filter can be reached along the chips" "$F" "Sort and filter*"
+keys 20 2; sleep 1
+shot tv_34_grid 0
 keys 19 3
 expect "up from the chips reaches the menu" "$(focused)" "@(Movies*|Home*|Shows*|Books*)"
 shot tv_25_movies_menu 2
