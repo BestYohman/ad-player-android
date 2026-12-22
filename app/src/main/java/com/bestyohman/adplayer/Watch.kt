@@ -1507,10 +1507,9 @@ private fun Overview(text: String) {
     }
 }
 
-/** The menu behind "More": start over, ask for AD, play on. */
+/** The menu behind "More": start over, download, ask for AD. */
 @Composable
 private fun MoreMenu(item: Item, open: Boolean, onClose: () -> Unit, extra: List<Pair<String, () -> Unit>> = emptyList()) {
-    var castOpen by remember { mutableStateOf(false) }
     var dl by remember { mutableStateOf(false) }
     DropdownMenu(expanded = open, onDismissRequest = onClose) {
         extra.forEach { (l, f) -> DropdownMenuItem(text = { Text(l) }, onClick = { onClose(); f() }) }
@@ -1521,9 +1520,7 @@ private fun MoreMenu(item: Item, open: Boolean, onClose: () -> Unit, extra: List
         if (item.hasAd == false) DropdownMenuItem(
             text = { Text(if (item.requested) "Asked for audio description" else "Ask for audio description") }, leadingIcon = { Icon(Ic.Ear, null) },
             onClick = { onClose(); Engine.askForAd(item) })
-        DropdownMenuItem(text = { Text("Play on…") }, leadingIcon = { Icon(Ic.Cast, null) }, onClick = { onClose(); castOpen = true })
     }
-    if (castOpen) PlayOnDialog { castOpen = false }
     if (dl) DownloadChoices(item) { dl = false }
 }
 
@@ -1535,17 +1532,52 @@ fun Modifier.pillClick(tv: TvPill?, onClick: () -> Unit): Modifier =
 /** A button as on the web page: white for the main one, dark with a line round it for the rest. On a TV they're all dark
  *  ovals, white where the remote is (and light grey for a chosen one). */
 @Composable
-fun WebBtn(text: String, main: Boolean = false, label: String? = null, modifier: Modifier = Modifier, chosen: Boolean = false, onClick: () -> Unit) {
+fun WebBtn(text: String, main: Boolean = false, label: String? = null, modifier: Modifier = Modifier, chosen: Boolean = false, tall: Boolean = main, onClick: () -> Unit) {
     val tv = tvPill(chosen)
     val shape = if (tv != null) TvPillShape else RoundedCornerShape(if (Look.low) 14.dp else 12.dp)
     Box(
-        modifier.heightIn(min = if (Look.low) 64.dp else if (main || Engine.isTv) 52.dp else 46.dp).focusRing(shape).clip(shape)
+        modifier.heightIn(min = if (Look.low) 64.dp else if (tall || Engine.isTv) 52.dp else 46.dp).focusRing(shape).clip(shape)
             .background(tv?.bg ?: if (main) EMain else EBtn2)
             .then(if (main && !Look.low && tv == null) Modifier else Modifier.border(Look.line, tv?.line ?: if (main) EMain else ELine, shape))
             .pillClick(tv, onClick).semantics { role = Role.Button; if (label != null) contentDescription = label }
             .padding(horizontal = if (main) 26.dp else if (tv != null) 22.dp else 16.dp),
         contentAlignment = Alignment.Center
     ) { Text(text, color = tv?.ink ?: if (main) EInk else EFg, fontSize = if (main) 17.sp else 16.sp, maxLines = if (Look.low) 2 else Int.MAX_VALUE, overflow = TextOverflow.Ellipsis, fontWeight = if (main) FontWeight.ExtraBold else if (Look.low) FontWeight.Bold else FontWeight.SemiBold) }
+}
+
+/** The row of small things to do under a title's Play buttons: a picture and one word each ([ActBtn]), side by side across
+ *  the phone. (Very big writing, a TV: one after another, as many to a line as fit; low vision: under each other.) */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun ActRow(modifier: Modifier = Modifier, content: @Composable (Modifier) -> Unit) {
+    val across = !Look.low && !Engine.isTv && androidx.compose.ui.platform.LocalDensity.current.fontScale <= 1.3f
+    if (across) Row(modifier.fillMaxWidth().widthIn(max = 560.dp)) { content(Modifier.weight(1f)) }
+    else FlowRow(modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(10.dp),
+        maxItemsInEachRow = if (Look.low) 1 else Int.MAX_VALUE) { content(if (Look.low) Modifier.fillMaxWidth() else Modifier) }
+}
+
+/** One of them. [word] is what's under the picture; [label] is all of it, for screen readers; [long] is low vision's button
+ *  (words only, as its other buttons). [on]: it's a favorite, watched, downloaded... - the picture is filled and coloured.
+ *  [mark]: something waits there (someone asks to be partners). */
+@Composable
+fun ActBtn(icon: ImageVector, word: String, label: String, modifier: Modifier = Modifier, on: Boolean = false, mark: Boolean = false, long: String = word, onClick: () -> Unit) {
+    if (Look.low) { WebBtn(long, label = label, modifier = modifier, onClick = onClick); return }
+    val tv = tvPill()
+    @Composable fun pic(size: Dp) = Box {
+        Icon(icon, null, tint = if (tv?.focused == true) tv.ink else if (on) EGreen else tv?.ink ?: EFg, modifier = Modifier.size(size))
+        if (mark) Box(Modifier.align(Alignment.TopEnd).offset(x = 4.dp, y = (-2).dp).size(11.dp).clip(CircleShape).background(EWarn))
+    }
+    val said = Modifier.clearAndSetSemantics { contentDescription = label; role = Role.Button; onClick { onClick(); true } }
+    if (tv != null) Row(modifier.heightIn(min = 52.dp).clip(TvPillShape).background(tv.bg).border(1.dp, tv.line, TvPillShape).pillClick(tv, onClick).then(said).padding(horizontal = 20.dp),
+        verticalAlignment = Alignment.CenterVertically) {
+        pic(24.dp)
+        Text(word, color = tv.ink, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(start = 8.dp))
+    }
+    else Column(modifier.heightIn(min = 64.dp).focusRing().clip(RoundedCornerShape(12.dp)).clickable(onClick = onClick).then(said).padding(vertical = 8.dp, horizontal = 2.dp),
+        horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
+        pic(28.dp)
+        Text(word, color = EFg, fontSize = 13.sp, fontWeight = FontWeight.Medium, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 5.dp))
+    }
 }
 
 /** A show's, movie's or episode's page, as on the web page: the name, the picture, the buttons, what it's about, the
@@ -1687,46 +1719,52 @@ private fun DetailPage(p: Page, openDrawer: () -> Unit) {
                 // a TV: coming onto the buttons, the page goes right to its top (the picture and the name show); moving
                 // along them, it stays still
                 var onBtns by remember { mutableStateOf(false) }
-                FlowRow(Modifier.fillMaxWidth().onFocusChanged {
+                Column(Modifier.fillMaxWidth().onFocusChanged {
                         if (it.hasFocus && !onBtns && Engine.isTv && (ls.firstVisibleItemIndex > 0 || ls.firstVisibleItemScrollOffset > 0)) sc.launch { ls.animateScrollToItem(0) }
                         onBtns = it.hasFocus
                     }
-                    .padding(start = 16.dp, end = 16.dp, top = 16.dp), horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    .padding(top = 16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                  FlowRow(Modifier.fillMaxWidth().padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(10.dp),
                     verticalArrangement = Arrangement.spacedBy(10.dp), maxItemsInEachRow = if (Look.low) 1 else Int.MAX_VALUE) {
                     val bm = if (Look.low) Modifier.fillMaxWidth() else Modifier
                     if (playable) {
                         WebBtn(if (info.resume.isNotEmpty()) "Resume from ${info.resume}" else "Play", main = true,
                             label = (if (info.resume.isNotEmpty()) "Resume " else "Play ") + info.label, modifier = bm) { Engine.start(info, info.resume.isNotEmpty()) }
-                        WebBtn("Play together", label = "Play ${info.label} together", modifier = bm) { Engine.start(info, info.resume.isNotEmpty(), together = true) }
-                        if (info.resume.isNotEmpty()) WebBtn("Start over", label = "Start ${info.label} from the beginning", modifier = bm) { Engine.start(info, false) }
+                        WebBtn("Play together", label = "Play ${info.label} together", modifier = bm, tall = true) { Engine.start(info, info.resume.isNotEmpty(), together = true) }
+                        if (info.resume.isNotEmpty()) WebBtn("Start over", label = "Start ${info.label} from the beginning", modifier = bm, tall = true) { Engine.start(info, false) }
                     } else {
                         val next = j.optJSONObject("next_up")?.let { Item(it) }
                         if (next != null) WebBtn(
                             (if (next.resume.isNotEmpty()) "Resume " else "Play ") + if (next.se >= 0 && next.ep >= 0) "S${next.se}:E${next.ep}" else next.name,
                             main = true, label = (if (next.resume.isNotEmpty()) "Resume " else "Play ") + next.label, modifier = bm) { Engine.start(next, next.resume.isNotEmpty()) }
                     }
-                    if (ep && info.seriesId.isNotEmpty()) WebBtn("Go to ${info.seriesName.ifEmpty { "the show" }}", modifier = bm) {
+                    if (ep && info.seriesId.isNotEmpty()) WebBtn("Go to ${info.seriesName.ifEmpty { "the show" }}", modifier = bm, tall = true) {
                         W.go(Page("item", info.seriesId, info.seriesName, "Series"))
                     }
-                    if (!ep) WebBtn(if (info.favorite) "Remove from favorites" else "Add to favorites",
-                        label = (if (info.favorite) "Remove ${info.label} from favorites" else "Add ${info.label} to favorites"), modifier = bm) { Engine.toggleFavorite(info) }
+                    if (info.hasAd == false) WebBtn(if (info.requested) "Asked for audio description" else "Ask for audio description", modifier = bm, tall = true) { Engine.askForAd(info) }
+                  }
+                  // the rest: a picture and one word each (Play on is the cast button at the top)
+                  ActRow(Modifier.padding(horizontal = if (Look.low || Engine.isTv) 16.dp else 8.dp)) { bm ->
+                    if (!ep) ActBtn(if (info.favorite) Ic.HeartFull else Ic.Heart, "Favorite", (if (info.favorite) "Remove ${info.label} from favorites" else "Add ${info.label} to favorites"), bm,
+                        on = info.favorite, long = if (info.favorite) "Remove from favorites" else "Add to favorites") { Engine.toggleFavorite(info) }
                     if (playable && !Engine.isTv) {
                         val saved = Offline.forItem(info.id)
-                        WebBtn(if (saved.any { it.done }) "Downloaded" else if (saved.isNotEmpty()) "Downloading…" else "Download", modifier = bm) {
+                        val w = if (saved.any { it.done }) "Downloaded" else if (saved.isNotEmpty()) "Downloading" else "Download"
+                        ActBtn(if (saved.any { it.done }) Ic.DownloadDone else Ic.Download, w, if (saved.isEmpty()) "Download ${info.label}" else "$w. Shows your downloads", bm, on = saved.isNotEmpty()) {
                             if (saved.isNotEmpty()) W.go(Page("downloads")) else dl = true
                         }
                     }
                     val pl = W.isPlayed(info)
-                    WebBtn(if (pl) "Mark as not watched" else "Mark as watched", modifier = bm) { W.markPlayed(info, !pl) }
-                    if (info.hasAd == false) WebBtn(if (info.requested) "Asked for audio description" else "Ask for audio description", modifier = bm) { Engine.askForAd(info) }
-                    if (!Engine.isTv) WebBtn("Play on…", modifier = bm) { castOpen = true }
+                    val mark = if (pl) "Mark as not watched" else "Mark as watched"
+                    ActBtn(if (pl) Ic.SeenFull else Ic.Seen, "Watched", mark, bm, on = pl, long = mark) { W.markPlayed(info, !pl) }
                     // play together partners: the show's (an episode's is its show's) or the film's
                     when {
                         info.type == "Series" -> PartnerButton("series", info.id, info.name, bm)
                         ep && info.seriesId.isNotEmpty() -> PartnerButton("series", info.seriesId, info.seriesName, bm)
                         info.type == "Movie" -> PartnerButton("movie", info.id, info.name, bm)
                     }
-                    if (Engine.canDelete(info)) WebBtn("Delete…", label = "Delete ${info.label}…", modifier = bm) { Engine.deleteStart(info) }
+                    if (Engine.canDelete(info)) ActBtn(Ic.Trash, "Delete", "Delete ${info.label}…", bm, long = "Delete…") { Engine.deleteStart(info) }
+                  }
                 }
             }
             // (a TV: the tagline and what it's about are one stop for the remote, so it can scroll down to them)
@@ -2111,7 +2149,6 @@ private fun BookPage(p: Page, openDrawer: () -> Unit) {
     val chapters = bd?.optJSONArray("chapters").objs()
     val ls = W.list(p)
     var more by remember { mutableStateOf(false) }
-    var castOpen by remember { mutableStateOf(false) }
     var bmOpen by remember { mutableStateOf(false) }
     val series = bd?.s("series")?.ifEmpty { null } ?: item.series
     val pos = bd?.d("position") ?: 0.0
@@ -2151,20 +2188,24 @@ private fun BookPage(p: Page, openDrawer: () -> Unit) {
             item {
                 val sc = rememberCoroutineScope()
                 @OptIn(ExperimentalLayoutApi::class)
-                FlowRow(Modifier.fillMaxWidth().onFocusChanged { if (it.hasFocus && Engine.isTv) sc.launch { ls.animateScrollToItem(0) } }
-                    .padding(start = 16.dp, end = 16.dp, top = 16.dp), horizontalArrangement = Arrangement.spacedBy(10.dp),
+                Column(Modifier.fillMaxWidth().onFocusChanged { if (it.hasFocus && Engine.isTv) sc.launch { ls.animateScrollToItem(0) } }
+                    .padding(top = 16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                  FlowRow(Modifier.fillMaxWidth().padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(10.dp),
                     verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     WebBtn(if (resume) "Resume" else "Play", main = true, label = (if (resume) "Resume " else "Play ") + title) { Engine.bookPlay(item, true, null) }
-                    WebBtn("Play together", label = "Play $title together") { Engine.bookPlay(item, true, null, together = true) }
-                    if (resume || finished) WebBtn("Start over", label = "Start $title from the beginning") { Engine.bookPlay(item, false, 0.0) }
+                    WebBtn("Play together", label = "Play $title together", tall = true) { Engine.bookPlay(item, true, null, together = true) }
+                    if (resume || finished) WebBtn("Start over", label = "Start $title from the beginning", tall = true) { Engine.bookPlay(item, false, 0.0) }
+                  }
+                  ActRow(Modifier.padding(horizontal = if (Look.low || Engine.isTv) 16.dp else 8.dp)) { bm ->
                     val saved = Offline.find(item.id, "book")
-                    WebBtn(if (saved?.done == true) "Downloaded" else if (saved != null) "Downloading…" else "Download") {
+                    val w = if (saved?.done == true) "Downloaded" else if (saved != null) "Downloading" else "Download"
+                    ActBtn(if (saved?.done == true) Ic.DownloadDone else Ic.Download, w, if (saved == null) "Download $title" else "$w. Shows your downloads", bm, on = saved != null) {
                         if (saved != null) W.go(Page("downloads")) else Offline.downloadBook(item)
                     }
-                    WebBtn("Bookmarks") { bmOpen = true }
-                    PartnerButton("book", item.id, title)
-                    if (!Engine.isTv) WebBtn("Play on…") { castOpen = true }
-                    if (Engine.canDelete(item)) WebBtn("Delete…", label = "Delete $title…") { Engine.deleteStart(item) }
+                    ActBtn(Ic.BookmarkLine, "Bookmarks", "Bookmarks", bm) { bmOpen = true }
+                    PartnerButton("book", item.id, title, bm)
+                    if (Engine.canDelete(item)) ActBtn(Ic.Trash, "Delete", "Delete $title…", bm, long = "Delete…") { Engine.deleteStart(item) }
+                  }
                 }
             }
             item { Box(Modifier.padding(top = 8.dp)) { Overview(bd?.s("description") ?: "") } }
@@ -2192,7 +2233,6 @@ private fun BookPage(p: Page, openDrawer: () -> Unit) {
             }
         }
     }
-    if (castOpen) PlayOnDialog { castOpen = false }
     if (bmOpen) BookmarkSheet(item.id, bd?.s("title")?.ifEmpty { null } ?: item.label) { bmOpen = false }
 }
 

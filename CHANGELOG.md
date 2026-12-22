@@ -2,6 +2,11 @@
 
 Each version below is a release on GitHub (Releases, "v1.8.0" and so on). The newest is also "AD Player (latest)".
 
+## 1.64.0 - 2026-12-22
+- A show's, movie's, episode's or book's page: Favorite, Download, Watched, Partners, Bookmarks and Delete are icons with one word each, in a row under the Play buttons. The icon is filled and coloured when it's a favorite, watched, downloaded or has a partner; a dot on Partners means someone is asking you. (Low vision keeps its big buttons with words.)
+- Play, Play together and Start over are the same height.
+- Play on is gone from these pages: it's the cast button at the top.
+
 ## 1.63.0 - 2026-12-22
 - TV: the cover the remote is on grows by a quarter, over the ones beside it, with no outline - as on the Shield's home screen. The same for the cast and See all, and an episode's picture grows while the remote is on any of its buttons. (Low vision keeps its outline.)
 

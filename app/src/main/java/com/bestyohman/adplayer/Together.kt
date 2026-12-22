@@ -427,7 +427,7 @@ fun PartnerButton(kind: String, key: String, title: String, modifier: Modifier =
         on.isNotEmpty() -> "Partner: " + on.joinToString(", ") { it.s("partner") }
         else -> "Play together partner"
     }
-    WebBtn(label, label = "$label - play together partners for $title", modifier = modifier) { open = true }
+    ActBtn(Ic.Group, "Partners", "$label - play together partners for $title", modifier, on = on.isNotEmpty(), mark = asks.isNotEmpty(), long = label) { open = true }
     if (open) PartnerDialog(kind, key, title, ps, { open = false }) { n++ }
 }
 
