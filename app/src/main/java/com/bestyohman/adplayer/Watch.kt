@@ -379,6 +379,10 @@ fun WatchApp(act: MainActivity) {
                 // up to the top, the gap between the menu and the page's buttons always kept (it never lands on them)
                 LaunchedEffect(TvNav.navIn) {
                     if (!TvNav.navIn) return@LaunchedEffect
+                    // (only when she went up to the menu: as a page opens, the remote can be on the menu for an instant by
+                    //  itself - that sent a page Back returns to, to its top, away from what it was opened from)
+                    delay(80)
+                    if (!TvNav.navIn || TvNav.keyAt < TvNav.openAt) return@LaunchedEffect
                     W.toTop(page)
                     if (gone > 0f) androidx.compose.animation.core.animate(gone, 0f) { v, _ -> gone = v }
                     delay(600); if (TvNav.navIn) W.scrollTop(snap = true)     // (right to the top, in case a scroll left it short)
@@ -418,8 +422,9 @@ fun WatchApp(act: MainActivity) {
                     // its first button or card (tried for a moment, as the page's things arrive from the PC)
                     LaunchedEffect(page) {
                         val fromMenu = TvNav.fromMenu; TvNav.fromMenu = false
+                        TvNav.openAt = System.currentTimeMillis(); TvNav.want = null
                         if (fromMenu) return@LaunchedEffect
-                        TvNav.openAt = System.currentTimeMillis(); TvNav.want = TvNav.last[page]
+                        TvNav.want = TvNav.last[page]
                         TvNav.restoreUntil = TvNav.openAt + 1500
                         val wait = if (TvNav.last[page] != null) 6 else 0
                         repeat(20) { i ->

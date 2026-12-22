@@ -6,6 +6,7 @@ Each version below is a release on GitHub (Releases, "v1.8.0" and so on). The ne
 - TV: the menu at the top is in one dark oval, Home to Settings; white is where the remote is, light grey the page you're on. A show, season or episode lights Shows and a movie lights Movies, wherever it was opened from.
 - TV: Play, Play together, seasons, filters and the other buttons are dark ovals that turn white where the remote is, as on the menu.
 - Cast: choosing an actor shows everything they're in - movies and shows, newest first, then the single episodes they were a guest in.
+- TV: Back to a page you had scrolled down goes back to where you were on it, not to its top.
 - Skip intro: a button while a show's opening theme plays, for episodes whose opening Emby has found. On a TV the remote lands on it. Playing together it skips for everyone, and only whoever can control it has the button. With no vision it's the first button, and said once.
 - Settings, Playback: Skip openings by themselves (off unless turned on; not while playing together).
 
