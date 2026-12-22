@@ -1821,14 +1821,14 @@ fun Chip(text: String, on: Boolean, radio: Boolean = false, onClick: () -> Unit)
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun EpRow(it: Item) {
-    // a TV: the remote on an episode - its picture grows, the words moving out of its way (low vision: a little, from its
+    // a TV: the remote on an episode or any of its buttons - its picture grows, the words moving out of its way (low vision: a little, from its
     // top left corner, and the row is outlined)
     val g = rememberTvGrow()
     var on by remember { mutableStateOf(false) }
     val grow by androidx.compose.animation.core.animateFloatAsState(if (on && Engine.isTv) 1.08f else 1f, androidx.compose.animation.core.tween(170), label = "grow")
-    Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp)) {
+    Column(Modifier.growCard(g).fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp)) {
         Row(
-            Modifier.growCard(g).fillMaxWidth().then(if (g != null) Modifier else Modifier.clip(RoundedCornerShape(12.dp))).onFocusChanged { f -> on = f.hasFocus }.tvFocusKey("ep|" + it.id)
+            Modifier.fillMaxWidth().then(if (g != null) Modifier else Modifier.clip(RoundedCornerShape(12.dp))).onFocusChanged { f -> on = f.hasFocus }.tvFocusKey("ep|" + it.id)
                 .clickable(interactionSource = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }, indication = growInd(g)) { W.go(Page("item", it.id, it.name, "Episode")) }
                 .semantics(mergeDescendants = true) { role = Role.Button },
             verticalAlignment = Alignment.Top
