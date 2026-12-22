@@ -93,7 +93,7 @@ def route(path, q):
         return {"id": "dl1", "state": "ready", "progress": 100, "url": "/media/test.mp4", "bytes": 826788, "runtime_ticks": 78000000000}
     if path in ("/api/play/download/done", "/api/play/download/cancel"): return {"message": "OK"}
     if path == "/api/play/login": return {"token": "tok", "message": "Signed in as Yoh."}
-    if path == "/api/play/me": return dict({"signed_in": True, "name": "Yoh", "role": "watch", "server_id": "mock", "home_urls": [], "admin": True}, **SIGHT)
+    if path == "/api/play/me": return dict({"signed_in": True, "name": "Yoh", "role": "watch", "server_id": "mock", "home_urls": [], "admin": True, "can_delete": {"video": True, "books": True}}, **SIGHT)
     if path == "/api/play/admin/link": return {"url": "/api/play/admin/open/x"}
     if path == "/api/play/sight":
         for k, v in q.items():

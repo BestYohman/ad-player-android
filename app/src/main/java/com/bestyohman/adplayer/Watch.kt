@@ -1551,7 +1551,7 @@ fun WebBtn(text: String, main: Boolean = false, label: String? = null, modifier:
 @Composable
 private fun ActRow(modifier: Modifier = Modifier, content: @Composable (Modifier) -> Unit) {
     val across = !Look.low && !Engine.isTv && androidx.compose.ui.platform.LocalDensity.current.fontScale <= 1.3f
-    if (across) Row(modifier.fillMaxWidth().widthIn(max = 560.dp)) { content(Modifier.weight(1f)) }
+    if (across) Row(modifier.widthIn(max = 560.dp).fillMaxWidth()) { content(Modifier.weight(1f)) }
     else FlowRow(modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(10.dp),
         maxItemsInEachRow = if (Look.low) 1 else Int.MAX_VALUE) { content(if (Look.low) Modifier.fillMaxWidth() else Modifier) }
 }

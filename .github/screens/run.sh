@@ -122,6 +122,9 @@ adb shell input keyevent 4
 sleep 1
 open "kind=item&id=e1&extra=Episode&title=The%20Race%20Begins"
 shot 15d_episode_page 5
+open "kind=item&id=m_west&extra=Movie&title=Dust%20Riders"
+shot 15e_movie_watched 5
+adb shell input keyevent 4; sleep 1
 open "kind=settings"
 shot 16_settings 3
 adb shell input swipe 540 1700 540 500 400; sleep 1
