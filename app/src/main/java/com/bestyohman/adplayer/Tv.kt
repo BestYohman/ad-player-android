@@ -130,6 +130,9 @@ object TvNav {
     var started = false
     var fromMenu = false                             // the page was opened from the menu (the remote stays there)
     var restoreUntil = 0L                            // a page just opened: its remembered card may take the remote until then
+    var want: String? = null                         // the card or button to go back to on the page that just opened
+    var openAt = 0L                                  // when it opened
+    var keyAt = 0L                                   // the remote's last press (she's moving: nothing is moved for her)
     val last = HashMap<Page, String>()               // page -> the card or button the remote was last on
     var hideControls: (() -> Boolean)? = null        // the video player: hides its buttons (true if they were showing)
     var backdrop by mutableStateOf("")               // a title's page: its picture, behind the whole screen (menu too)
@@ -169,11 +172,17 @@ fun Modifier.tvFocusKey(key: String): Modifier {
     if (!Engine.isTv) return this
     val page = LocalPage.current ?: return this
     val fr = remember { FocusRequester() }
+    var has by remember { mutableStateOf(false) }
+    // (tried for a moment: the page's first button can get the remote by itself just before, or this isn't ready yet)
     LaunchedEffect(key) {
         delay(60)
-        if (TvNav.last[page] == key && !TvNav.pageHas && System.currentTimeMillis() < TvNav.restoreUntil) runCatching { fr.requestFocus() }
+        while (TvNav.want == key && W.stack.lastOrNull() == page && !has && TvNav.keyAt < TvNav.openAt && System.currentTimeMillis() < TvNav.restoreUntil) {
+            runCatching { fr.requestFocus() }
+            delay(100)
+        }
+        if (has && TvNav.want == key) TvNav.want = null
     }
-    return this.focusRequester(fr).onFocusChanged { if (it.hasFocus) TvNav.last[page] = key }
+    return this.focusRequester(fr).onFocusChanged { has = it.hasFocus; if (it.hasFocus) TvNav.last[page] = key }
 }
 
 /** A TV: words the remote can stop on (so it can scroll to them - the remote only goes to things it can stop on). */

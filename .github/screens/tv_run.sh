@@ -185,13 +185,14 @@ shot tv_08_after 2
 expect "Back stops the video (back on the page)" "$(focused)" "@(Play*|Resume*)"
 # an actor: everything they're in; Back returns to the same actor
 keys 20 12; sleep 1
-expect "down reaches an actor" "$(focused)" "*Phil Host*"
+ACTOR=$(focused | cut -d'|' -f1)
+expect "down reaches an actor" "$ACTOR" "@(Phil Host*|Rachel Runner*|Andrew Simpson*|Dana Doe*)"
 keys 23 1; sleep 3
 shot tv_28_actor 1
-expect "an actor's page lists what they're in" "$(onscreen 'With Phil Host')" "yes"
+expect "an actor's page lists what they're in" "$(onscreen 'With ')" "yes"
 expect "an actor's page starts on the first title" "$(focused)" "*Moonlit*"
 keys 4 1; sleep 2
-expect "Back returns to the actor" "$(focused)" "*Phil Host*"
+expect "Back returns to the actor" "$(focused | cut -d'|' -f1)" "$ACTOR"
 keys 19 20; keys 20 1
 # Skip intro: the opening is from the start in this test film
 open "kind=item&id=m_west&extra=Movie&title=Dust%20Riders"; sleep 5

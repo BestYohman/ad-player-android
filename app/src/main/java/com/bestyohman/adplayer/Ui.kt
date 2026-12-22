@@ -835,6 +835,17 @@ private fun AboutView(item: Item) {
         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             bs.forEachIndexed { i, (l, f) -> if (i == 0) Button(onClick = f) { Text(l) } else OutlinedButton(onClick = f) { Text(l) } }
         }
+        // the cast: choosing someone lists everything they're in
+        val cast = if (book) emptyList() else d?.optJSONArray("people").objs().filter { it.s("id").isNotEmpty() && it.s("name").isNotEmpty() }.take(12)
+        if (cast.isNotEmpty()) {
+            Heading("Cast")
+            cast.forEach { c ->
+                val role = c.s("role").takeIf { r -> r.isNotEmpty() && r != "Actor" && r != "GuestStar" }
+                OutlinedButton(onClick = { Engine.push(Engine.View("person", c.s("id"), "With ${c.s("name")}")) }, modifier = Modifier.fillMaxWidth()) {
+                    Text(c.s("name") + if (role != null) " as $role" else "")
+                }
+            }
+        }
     }
     if (dlAsk) DownloadChoices(item) { dlAsk = false }
 }

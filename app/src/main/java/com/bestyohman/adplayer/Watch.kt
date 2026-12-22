@@ -119,6 +119,8 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.input.key.nativeKeyEvent
+import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.disabled
 import androidx.compose.ui.semantics.LiveRegionMode
@@ -409,13 +411,17 @@ fun WatchApp(act: MainActivity) {
                 }
                 // Home's big picture starts at the very top, behind the menu; every other page starts below it
                 val behind = page.kind == "home" && !Look.low
-                Box(Modifier.fillMaxSize().nestedScroll(conn)) {
+                Box(Modifier.fillMaxSize().nestedScroll(conn).onPreviewKeyEvent { e ->
+                    if (e.nativeKeyEvent.action == android.view.KeyEvent.ACTION_DOWN) TvNav.keyAt = System.currentTimeMillis()
+                    false
+                }) {
                     // a page that opens (not from the menu): the remote goes into it - to the card it was on before, or else
                     // its first button or card (tried for a moment, as the page's things arrive from the PC)
                     LaunchedEffect(page) {
                         val fromMenu = TvNav.fromMenu; TvNav.fromMenu = false
                         if (fromMenu) return@LaunchedEffect
-                        TvNav.restoreUntil = System.currentTimeMillis() + 1500
+                        TvNav.openAt = System.currentTimeMillis(); TvNav.want = TvNav.last[page]
+                        TvNav.restoreUntil = TvNav.openAt + 1500
                         val wait = if (TvNav.last[page] != null) 6 else 0
                         repeat(20) { i ->
                             delay(100)
