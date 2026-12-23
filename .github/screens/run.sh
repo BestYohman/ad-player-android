@@ -186,7 +186,7 @@ adb shell input keyevent 4
 sleep 1
 tapon "Close the player"
 shot 43e_control_mini 3
-tapon "Open the player"
+tapon "The Long Road"
 sleep 2
 tapon "Done controlling"
 sleep 2
@@ -223,8 +223,8 @@ open "kind=item&id=s_chase&extra=Series&title=The%20Great%20Chase"
 shot 30_low_series 5
 tapon Movies
 shot 31_low_movies 5
-tapon You
-shot 32_low_you 3
+open "kind=settings"
+shot 32_low_you 4
 tapon "How you see the screen"
 sleep 3
 tapon "No vision"
