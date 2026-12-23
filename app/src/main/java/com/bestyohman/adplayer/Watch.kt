@@ -323,7 +323,7 @@ fun WatchApp(act: MainActivity) {
         LaunchedEffect(bk) { if (bk != null) { W.player = true; W.openedFor = bk } }
         LaunchedEffect(loc) { if (loc != null) { W.player = true; W.openedFor = loc } }
         val video = Engine.mode == Engine.Mode.VIDEO && vd != null
-        val audio = (Engine.mode == Engine.Mode.BOOK && bk != null) || (Engine.mode == Engine.Mode.AUDIO && loc != null)
+        val audio = (Engine.mode == Engine.Mode.BOOK && bk != null) || (Engine.mode == Engine.Mode.AUDIO && loc != null) || Engine.rcOn
         val showPlayer = W.player && (video || audio)
         LaunchedEffect(showPlayer, video) { act.playerMode(showPlayer && video) }
         LaunchedEffect(Engine.message) {
@@ -342,7 +342,7 @@ fun WatchApp(act: MainActivity) {
         androidx.compose.runtime.CompositionLocalProvider(
             androidx.compose.ui.platform.LocalDensity provides androidx.compose.ui.unit.Density(dn.density * Look.zoom * Look.tv, dn.fontScale * Look.textScale / Look.zoom)
         ) {
-        if (!Pip.on) { InviteDialog(); PairDialog(); DeleteDialog(); RemoteDialog() }      // (not in the small window)
+        if (!Pip.on) { InviteDialog(); PairDialog(); DeleteDialog() }      // (not in the small window)
         if (showPlayer && video) {
             val z = minOf(Look.zoom, 1.08f); val t = minOf(Look.textScale, 1.4f)
             androidx.compose.runtime.CompositionLocalProvider(
@@ -678,7 +678,9 @@ private fun MiniPlayer() {
     val cur: Any? = Engine.vd ?: Engine.bk ?: Engine.loc
     if (cur != null && W.openedFor !== cur) return
     val v = Engine.vd; val b = Engine.bk
+    val rc = if (Engine.rcOn) Engine.rc else null
     val pic = when {
+        rc != null -> if (Engine.rcBook) "/api/play/books/cover/${rc.s("item")}" else "/api/play/img/${rc.s("item")}/Primary"
         b != null -> "/api/play/books/cover/${b.id}"
         v != null -> "/api/play/img/${v.item}/Primary"
         Engine.loc != null -> "/api/play/img/${Engine.loc!!.item}/Primary"
@@ -687,17 +689,19 @@ private fun MiniPlayer() {
     val title = b?.title ?: v?.title ?: Engine.loc?.title ?: st.title.ifEmpty { st.text }
     val (pos, len) = Engine.posDur()
     val where = (if (st.paused) "Paused" else "Playing") + when {
+        rc != null -> " on " + Engine.rcWhere()
         st.tv -> " on " + (Engine.devices.firstOrNull { it.id == Engine.dev }?.name ?: "the TV")
         Engine.tg != null -> " together"
         len > 0 -> " · ${clock(pos)} / ${clock(len)}"
         else -> ""
     }
     val spoken = title + ", " + (if (st.paused) "paused" else "playing") + when {
+        rc != null -> " on " + Engine.rcWhere()
         st.tv -> " on " + (Engine.devices.firstOrNull { it.id == Engine.dev }?.name ?: "the TV")
         Engine.tg != null -> " together"
         else -> ""
     }           // (what TalkBack says when it changes: never the clock, which would be read every second)
-    val open = { if (v != null || b != null || Engine.loc != null) W.player = true else W.go(Page("nowplaying")) }
+    val open = { if (v != null || b != null || Engine.loc != null || rc != null) W.player = true else W.go(Page("nowplaying")) }
     val local = Engine.mode != Engine.Mode.NONE && Engine.tg == null
     Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) { Column(
         Modifier.widthIn(max = 560.dp).fillMaxWidth().padding(horizontal = 10.dp, vertical = 4.dp).clip(RoundedCornerShape(20.dp))

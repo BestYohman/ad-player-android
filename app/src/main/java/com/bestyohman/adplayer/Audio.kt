@@ -93,12 +93,15 @@ fun shadeOf(d: Drawable): Color {
 fun AudioScreen(act: MainActivity) {
     val b = Engine.bk
     val l = Engine.loc
+    // (control only: what plays on another device, shown and used the same way)
+    val rc = if (Engine.rcOn) Engine.rc else null
     @Suppress("UNUSED_VARIABLE") val t = Engine.tick
     val exo = PlayerHolder.exo
     val ctx = LocalContext.current
     val off = b?.let { Offline.done(it.id, "book") }
     val coverFile = off?.let { File(it.file, "cover.jpg") }?.takeIf { it.exists() }
     val coverUrl = when {
+        rc != null -> picUrl(if (Engine.rcBook) "/api/play/books/cover/${rc.s("item")}" else "/api/play/img/${rc.s("item")}/Primary", 480)
         b != null -> picUrl("/api/play/books/cover/${b.id}", 480)
         l != null -> picUrl("/api/play/img/${l.item}/Primary", 480)
         else -> ""
@@ -111,11 +114,14 @@ fun AudioScreen(act: MainActivity) {
     var menu by remember { mutableStateOf(false) }
 
     // where it's at: in a book, the chapter (the bar) and the whole book (underneath the title)
-    val book = b != null
-    val pos = if (book) Engine.bookPos() else exo.currentPosition / 1000.0
-    val total = if (book) b!!.duration else (l?.runtime?.takeIf { it > 0 } ?: max(1.0, exo.duration / 1000.0))
+    val book = b != null || rc != null && Engine.rcBook
+    val bookId = b?.id ?: rc?.s("item") ?: ""
+    val bookTitle = b?.title ?: rc?.s("title") ?: ""
+    val hasNext = book || l?.hasNext == true || rc?.b("has_next") == true
+    val pos = if (rc != null) Engine.rcPos() else if (book) Engine.bookPos() else exo.currentPosition / 1000.0
+    val total = if (rc != null) max(1.0, rc.d("runtime")) else if (book) b!!.duration else (l?.runtime?.takeIf { it > 0 } ?: max(1.0, exo.duration / 1000.0))
     val ci = if (book) Engine.chapterAt(pos) else -1
-    val chs = b?.chapters ?: emptyList()
+    val chs = b?.chapters ?: if (rc != null) Engine.rcChapters else emptyList()
     val segStart = if (ci >= 0) chs[ci].start else 0.0
     val segEnd = if (ci >= 0) (chs[ci].end.takeIf { it > chs[ci].start } ?: chs.getOrNull(ci + 1)?.start ?: total) else total
     val segLen = max(1.0, segEnd - segStart)
@@ -124,14 +130,16 @@ fun AudioScreen(act: MainActivity) {
     val inSeg = if (dragging) dragTo.toDouble() else (pos - segStart).coerceIn(0.0, segLen)
     val title = when {
         book && ci >= 0 -> chs[ci].title
-        book -> b!!.title
+        book -> bookTitle
+        rc != null -> rc.s("title")
         else -> l?.title ?: ""
     }
     val sub = when {
-        book -> listOf(b!!.title.takeIf { ci >= 0 } ?: "", b.author).filter { it.isNotEmpty() }.joinToString(" · ")
+        book -> listOf(bookTitle.takeIf { ci >= 0 } ?: "", b?.author ?: Engine.rcAuthor).filter { it.isNotEmpty() }.joinToString(" · ")
+        rc != null -> ""
         else -> "Audio description"
     }
-    val paused = !exo.playWhenReady
+    val paused = if (rc != null) !rc.b("playing") else !exo.playWhenReady
 
     Box(Modifier.fillMaxSize().background(if (Look.low) Brush.verticalGradient(listOf(EBg, EBg)) else Brush.verticalGradient(listOf(tint, Color(0xFF151515))))) {
         if (Engine.isTv) {
@@ -162,7 +170,7 @@ fun AudioScreen(act: MainActivity) {
                                 color = ESub, fontSize = 16.sp, textAlign = TextAlign.Center, modifier = Modifier.weight(1f))
                             Text("-" + clock(segLen - inSeg), color = ESub, fontSize = 17.sp)
                         }
-                        if (book && ci >= 0) Text("${clock(total - pos)} left in the book" + (if (b!!.sleep != "off") " · sleep timer on" else ""),
+                        if (book && ci >= 0) Text("${clock(total - pos)} left in the book" + (if (b != null && b.sleep != "off") " · sleep timer on" else ""),
                             color = ESub, fontSize = 15.sp, modifier = Modifier.padding(top = 4.dp))
                         PlayStateLine(paused, Modifier.padding(top = 4.dp), color = ESub, size = 15.sp)
                     }
@@ -174,16 +182,18 @@ fun AudioScreen(act: MainActivity) {
                     TvBtn(Ic.Replay, "Back 30 seconds") { Engine.cmd("back30") }
                     TvBtn(if (paused) Ic.Play else Ic.Pause, if (paused) "Play" else "Pause", Modifier.focusRequester(ppFocus), big = true) { Engine.cmd("playpause") }
                     TvBtn(Ic.Forward, "Forward 30 seconds") { Engine.cmd("fwd30") }
-                    TvBtn(Ic.Next, if (book) "Next chapter" else "Next episode", enabled = book || (l?.hasNext == true)) { Engine.cmd("next") }
+                    TvBtn(Ic.Next, if (book) "Next chapter" else "Next episode", enabled = hasNext) { Engine.cmd("next") }
                     TvBtn(Ic.Stop, Engine.stopLabel) { Engine.stopPressed { W.player = false } }
                 }
                 Row(Modifier.fillMaxWidth().padding(top = 6.dp), horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally)) {
                     if (chs.isNotEmpty()) TvBtn(Ic.ListIc, "Chapters") { sheet = true }
                     if (book) TvBtn(Ic.Bookmark, "Bookmarks") { bmSheet = true }
-                    TvBtn(Ic.Speed, "Speed") { dialog = "speed" }
-                    if (book) TvBtn(Ic.Bedtime, "Sleep timer", tint = if (b?.sleep != null && b.sleep != "off") EGreen else EFg) { dialog = "sleep" }
+                    if (rc == null || book) TvBtn(Ic.Speed, "Speed") { dialog = "speed" }
+                    if (rc != null) TvBtn(Ic.Group, if (book) "Join to listen" else "Join") { Engine.rcJoin() }
+                    if (rc != null) TvBtn(Ic.Check, "Done controlling") { Engine.rcClose() }
+                    if (book && rc == null) TvBtn(Ic.Bedtime, "Sleep timer", tint = if (b?.sleep != null && b.sleep != "off") EGreen else EFg) { dialog = "sleep" }
                     if (book) TvBtn(Ic.Restart, "From the beginning") { Engine.seekTo(0.0) }
-                    if (book) TvBtn(Ic.Group, if (Engine.tg != null) "Invite people" else "Play together") { Engine.tgTakeAlong() }
+                    if (book && rc == null) TvBtn(Ic.Group, if (Engine.tg != null) "Invite people" else "Play together") { Engine.tgTakeAlong() }
                     if (Engine.tg != null) TvBtn(Ic.Logout, "Leave") { Engine.tgLeave(false); W.player = false }
                     TvBtn(Ic.ChevronDown, "Close the player") { W.player = false }
                 }
@@ -195,7 +205,7 @@ fun AudioScreen(act: MainActivity) {
             Row(Modifier.fillMaxWidth().height(56.dp), verticalAlignment = Alignment.CenterVertically) {
                 IconButton(onClick = { W.player = false }) { Icon(Ic.ChevronDown, "Close the player - it keeps playing", tint = EFg, modifier = Modifier.size(34.dp)) }
                 Spacer(Modifier.weight(1f))
-                IconButton(onClick = { dialog = "cast" }) { Icon(Ic.Cast, "Play on", tint = EFg) }
+                if (rc == null) IconButton(onClick = { dialog = "cast" }) { Icon(Ic.Cast, "Play on", tint = EFg) }
             }
             // the rest scrolls when it's taller than the screen (playing together adds to it); centred when it isn't
             androidx.compose.foundation.layout.BoxWithConstraints(Modifier.weight(1f).fillMaxWidth()) {
@@ -221,14 +231,15 @@ fun AudioScreen(act: MainActivity) {
                         if (book) {
                             DropdownMenuItem(text = { Text("Start from the beginning") }, leadingIcon = { Icon(Ic.Restart, null) },
                                 onClick = { menu = false; Engine.seekTo(0.0) })
-                            val saved = Offline.find(b!!.id, "book")
-                            if (saved == null) DropdownMenuItem(text = { Text("Download") }, leadingIcon = { Icon(Ic.Download, null) }, onClick = {
+                            if (b != null && Offline.find(b.id, "book") == null) DropdownMenuItem(text = { Text("Download") }, leadingIcon = { Icon(Ic.Download, null) }, onClick = {
                                 menu = false
                                 Offline.downloadBook(Item(JSONObject().put("id", b.id).put("type", "Book").put("label", b.title).put("author", b.author)))
                             })
                         }
                         DropdownMenuItem(text = { Text(if (Engine.tg == null) "Stop playing" else Engine.stopLabel) }, leadingIcon = { Icon(Ic.Stop, null) },
                             onClick = { menu = false; Engine.stopPressed { W.player = false } })
+                        if (rc != null) DropdownMenuItem(text = { Text("Done controlling") }, leadingIcon = { Icon(Ic.Check, null) },
+                            onClick = { menu = false; Engine.rcClose() })
                         if (Engine.tg != null) DropdownMenuItem(text = { Text("Leave - the others carry on") }, leadingIcon = { Icon(Ic.Logout, null) },
                             onClick = { menu = false; Engine.tgLeave(false); W.player = false })
                     }
@@ -260,7 +271,7 @@ fun AudioScreen(act: MainActivity) {
                 )
                 Text("-" + clock(segLen - inSeg), color = ESub, fontSize = 16.sp)
             }
-            if (book && ci >= 0) Text("${clock(total - pos)} left in the book" + (if (b!!.sleep != "off") " · sleep timer on" else ""),
+            if (book && ci >= 0) Text("${clock(total - pos)} left in the book" + (if (b != null && b.sleep != "off") " · sleep timer on" else ""),
                 color = ESub, fontSize = 13.sp, modifier = Modifier.padding(top = 2.dp))
             PlayStateLine(paused, Modifier.padding(top = 2.dp), color = ESub, size = 13.sp)
             if (Intro.on) WebBtn("Skip intro", main = true, modifier = Modifier.padding(top = 10.dp)) { Intro.skip() }
@@ -272,17 +283,22 @@ fun AudioScreen(act: MainActivity) {
                 }
                 Small(Ic.Stop, Engine.stopLabel) { Engine.stopPressed { W.player = false } }
                 Small(Ic.Forward, "Forward 30 seconds") { Engine.cmd("fwd30") }
-                Small(Ic.Next, if (book) "Next chapter" else "Next episode", enabled = book || (l?.hasNext == true)) { Engine.cmd("next") }
+                Small(Ic.Next, if (book) "Next chapter" else "Next episode", enabled = hasNext) { Engine.cmd("next") }
             }
             // (no volume on the screen - the phone's own volume buttons; one turned down here before is back up)
             LaunchedEffect(Unit) { if (exo.volume < 1f) exo.volume = 1f }
             Row(Modifier.fillMaxWidth().padding(top = 10.dp, bottom = 14.dp), horizontalArrangement = Arrangement.SpaceEvenly) {
                 Small(Ic.ListIc, "Chapters", enabled = chs.isNotEmpty()) { sheet = true }
                 if (book) Small(Ic.Bookmark, "Bookmarks") { bmSheet = true }
-                Small(Ic.Speed, "Speed") { dialog = "speed" }
-                Small(Ic.Bedtime, "Sleep timer", tint = if (b?.sleep != null && b.sleep != "off") EGreen else EFg, enabled = book) { dialog = "sleep" }
-                if (book && Engine.isPhone) Small(Ic.Group, if (Engine.tg != null) "Invite people" else "Play together") { Engine.tgTakeAlong() }
-                Small(Ic.Settings, "Settings") { dialog = "settings" }
+                if (rc == null || book) Small(Ic.Speed, "Speed") { dialog = "speed" }
+                if (rc == null) Small(Ic.Bedtime, "Sleep timer", tint = if (b?.sleep != null && b.sleep != "off") EGreen else EFg, enabled = book) { dialog = "sleep" }
+                if (book && Engine.isPhone && rc == null) Small(Ic.Group, if (Engine.tg != null) "Invite people" else "Play together") { Engine.tgTakeAlong() }
+                if (rc == null) Small(Ic.Settings, "Settings") { dialog = "settings" }
+            }
+            // control only: listening as well, or done with it
+            if (rc != null) Row(Modifier.fillMaxWidth().padding(bottom = 14.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                WhitePill(if (book) "Join to listen" else "Join", Ic.Group, Modifier.weight(1f).heightIn(min = 48.dp), size = 16) { Engine.rcJoin() }
+                WhitePill("Done controlling", null, Modifier.weight(1f).heightIn(min = 48.dp), dark = true, size = 16) { Engine.rcClose() }
             }
             // playing together: under the buttons (they stay where they are)
             // (how it's going is said under the time left - not again here)
@@ -291,12 +307,12 @@ fun AudioScreen(act: MainActivity) {
             }
         }
     }
-    if (bmSheet && b != null) BookmarkSheet(b.id, b.title) { bmSheet = false }
-    if (sheet && b != null) {
+    if (bmSheet && book) BookmarkSheet(bookId, bookTitle) { bmSheet = false }
+    if (sheet && book) {
         val st = rememberModalBottomSheetState(skipPartiallyExpanded = false)
         ModalBottomSheet(onDismissRequest = { sheet = false }, sheetState = st, containerColor = ECard) {
             LazyColumn(contentPadding = PaddingValues(bottom = 32.dp)) {
-                itemsIndexed(b.chapters) { i, c ->
+                itemsIndexed(chs) { i, c ->
                     Row(
                         Modifier.fillMaxWidth().clickable { Engine.seekTo(c.start); sheet = false }
                             .background(if (i == ci) Color(0x2252B54B) else Color.Transparent).padding(horizontal = 20.dp, vertical = 14.dp),
@@ -314,7 +330,7 @@ fun AudioScreen(act: MainActivity) {
     when (dialog) {
         "cast" -> PlayOnDialog { dialog = "" }
         "speed" -> {
-            val cur = (if (Engine.tg != null) Engine.tg!!.last.d("rate").takeIf { it > 0 }?.toFloat() else null) ?: exo.playbackParameters.speed
+            val cur = (if (rc != null) rc.d("rate").takeIf { it > 0 }?.toFloat() else if (Engine.tg != null) Engine.tg!!.last.d("rate").takeIf { it > 0 }?.toFloat() else null) ?: exo.playbackParameters.speed
             ChoiceDialog("Speed", listOf("0.75" to "0.75 times", "1.0" to "Normal", "1.1" to "1.1 times", "1.25" to "1.25 times",
                 "1.5" to "1.5 times", "1.75" to "1.75 times", "2.0" to "2 times"), cur.toString(),
                 { if (book) Engine.setSpeed(it.toFloat()) else exo.setPlaybackSpeed(it.toFloat()) }, { dialog = "" })

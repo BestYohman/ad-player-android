@@ -2,6 +2,11 @@
 
 Each version below is a release on GitHub (Releases, "v1.8.0" and so on). The newest is also "AD Player (latest)".
 
+## 1.67.0 - 2026-12-23
+- Control only opens the player, as if it played here: the cover, the time bar, chapters, bookmarks, speed and the same buttons, with Join to listen and Done controlling. You can look around meanwhile; the small player at the bottom stays.
+- Fixed: playing together, the phone could go on speeding up after it was already in step, and end up slightly ahead of the others (most often in the first half minute after pressing Play). It now reads where the sound really is several times a second; before, one reading, often 0.2 seconds or more off, was used for 10 seconds.
+- Fixed: it no longer speeds up or slows down in the first 2 seconds after a start, before it knows how far off it is.
+
 ## 1.66.0 - 2026-12-23
 - Control only: when a play together partner (or your own TV) is playing something and you may control it, its card has Control only beside Join. You can play, pause, skip, change chapter or episode, and stop it from here without joining to listen. Who may is in Settings, Who can control playing together.
 - With the PC at 2.95.0: what your partner plays counts in your History and Stats too, not only your place.

@@ -277,7 +277,7 @@ fun MainScreen(act: MainActivity) {
     val shown = playing && !covered
     val fs = Engine.fullscreen && Engine.vd != null
     LaunchedEffect(fs) { act.setFullscreen(fs) }
-    InviteDialog(); PairDialog(); DeleteDialog(); RemoteDialog()
+    InviteDialog(); PairDialog(); DeleteDialog()
     // the episode playing: its show and season (Back, "Back to ..."), and where it leaves you once it ends
     val nowId = if (playing) Engine.playingItemId() else null
     LaunchedEffect(nowId) { if (nowId != null) Engine.npEpSync(nowId) else if (!playing) Engine.npEpSync(null) }
@@ -609,7 +609,7 @@ fun PlayStateLine(paused: Boolean, modifier: Modifier = Modifier, color: Color =
     // playing together, how it's going in its place ("Paused by you." / "Paused by Jen." / "Playing with Jen.") - once,
     // not a "Paused" here and the same again under the buttons; alone, just Playing or Paused
     @Suppress("UNUSED_VARIABLE") val tick = Engine.tick
-    val tgSt = Engine.tg?.last?.s("status").orEmpty()
+    val tgSt = (if (Engine.rcOn) Engine.rc?.s("status") else Engine.tg?.last?.s("status")).orEmpty()
     val shown = tgSt.ifEmpty { if (paused) "Paused" else "Playing" }
     // playing together, said only once it has stayed so a moment - it talks over what's playing, so the short
     // in-betweens (someone catching up, getting to a new place, loading) aren't said unless they last
@@ -630,7 +630,9 @@ fun PlayStateLine(paused: Boolean, modifier: Modifier = Modifier, color: Color =
 private fun MiniBar() {
     val st = Engine.status()
     val b = Engine.bk; val v = Engine.vd; val l = Engine.loc
+    val rc = if (Engine.rcOn) Engine.rc else null
     val pic = when {
+        rc != null -> if (Engine.rcBook) "/api/play/books/cover/${rc.s("item")}" else "/api/play/img/${rc.s("item")}/Primary"
         b != null -> "/api/play/books/cover/${b.id}"
         v != null -> "/api/play/img/${v.item}/Primary"
         l != null -> "/api/play/img/${l.item}/Primary"
@@ -662,7 +664,8 @@ fun NowPlaying() {
     var sleepOpen by remember { mutableStateOf(false) }
     Section {
         // read top to bottom: what it is, the chapter, how it's going and where it is, the time left - then the buttons
-        val local = Engine.mode != Engine.Mode.NONE
+        val rc = if (Engine.rcOn) Engine.rc else null
+        val local = Engine.mode != Engine.Mode.NONE || rc != null      // (control only: read the same way)
         if (local) {
             val (title, chapter, where, left) = Engine.playHeader()
             Heading(title, big = true)
@@ -725,13 +728,13 @@ fun NowPlaying() {
                 Engine.browse = true
                 Engine.openList("books_chapters", st.bookId, st.title.ifEmpty { "Book" } + " chapters")
             }, modifier = Modifier.fillMaxWidth()) { Text("Chapters") }
-            val phone = Engine.isPhone || Engine.tg != null
-            val sp = if (Engine.tg != null) Engine.tg!!.last.d("rate").let { if (it > 0) it.toFloat() else 1f } else Prefs.bookSpeed
+            val phone = Engine.isPhone || Engine.tg != null || rc != null
+            val sp = if (rc != null) rc.d("rate").let { if (it > 0) it.toFloat() else 1f } else if (Engine.tg != null) Engine.tg!!.last.d("rate").let { if (it > 0) it.toFloat() else 1f } else Prefs.bookSpeed
             if (phone) {
                 OutlinedButton(onClick = { speedOpen = true }, modifier = Modifier.fillMaxWidth()) { Text(if (sp == 1f) "Speed: normal" else "Speed: $sp times") }
             }
             val sl = Engine.bk?.sleep ?: "off"
-            OutlinedButton(onClick = { sleepOpen = true }, modifier = Modifier.fillMaxWidth()) {
+            if (rc == null) OutlinedButton(onClick = { sleepOpen = true }, modifier = Modifier.fillMaxWidth()) {
                 Text("Sleep timer: " + when (sl) { "off" -> "off"; "chapter" -> "end of this chapter"; else -> "$sl minutes" })
             }
             if (speedOpen) ChoiceDialog("Speed",
@@ -745,6 +748,11 @@ fun NowPlaying() {
         if (st.video && Engine.vd != null) {
             OutlinedButton(onClick = { Engine.fullscreen = true }, modifier = Modifier.fillMaxWidth()) { Text("Full screen") }
             QualityButton()
+        }
+        // control only: listening as well, or done with it
+        if (rc != null) {
+            OutlinedButton(onClick = { Engine.rcJoin() }, modifier = Modifier.fillMaxWidth()) { Text(if (st.book) "Join to listen" else "Join") }
+            OutlinedButton(onClick = { Engine.rcClose() }, modifier = Modifier.fillMaxWidth()) { Text("Done controlling") }
         }
         // who's playing together, after the buttons
         if (Engine.tg != null) TogetherBox(MaterialTheme.colorScheme.onSurface, MaterialTheme.colorScheme.onSurfaceVariant,

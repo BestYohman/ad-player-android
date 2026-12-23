@@ -48,7 +48,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
@@ -187,39 +186,6 @@ fun TgAllowDialog(onClose: () -> Unit) {
             }
         },
         confirmButton = { TextButton(onClick = onClose) { Text("Done") } }
-    )
-}
-
-/** Control only: what a partner (or your own TV) plays, controlled from here - nothing plays on this device. */
-@Composable
-fun RemoteDialog() {
-    val d = Engine.rc ?: return
-    val book = d.s("kind") == "book"
-    val first = remember { androidx.compose.ui.focus.FocusRequester() }
-    androidx.compose.runtime.LaunchedEffect(Unit) { if (Engine.isTv) { kotlinx.coroutines.delay(200); runCatching { first.requestFocus() } } }
-    @Composable
-    fun B(t: String, m: Modifier = Modifier, main: Boolean = false, onTap: () -> Unit) =
-        WhitePill(t, null, m.heightIn(min = 52.dp), dark = !main, size = 17, onClick = onTap)
-    AlertDialog(
-        onDismissRequest = { Engine.rcClose() },
-        title = { Text("Controlling ${d.s("on").ifEmpty { "it" }}", modifier = Modifier.semantics { heading() }) },
-        text = {
-            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text(d.s("title"), color = EFg, fontSize = 18.sp, fontWeight = FontWeight.SemiBold)
-                Text(d.s("status"), color = EFg, fontSize = 16.sp)
-                Text(fmtTime(d.d("pos")) + (if (d.d("runtime") > 0) " of ${fmtTime(d.d("runtime"))}" else "") +
-                    (if (d.s("chapter").isNotEmpty()) ". ${d.s("chapter")}" else ""), color = ESub, fontSize = 15.sp)
-                B(if (d.b("playing")) "Pause" else "Play", Modifier.fillMaxWidth().focusRequester(first), main = true) { Engine.rcDo(if (Engine.rc?.b("playing") == true) "pause" else "play") }
-                B("Back 30 seconds", Modifier.fillMaxWidth()) { Engine.rcDo("skip", -30) }
-                B("Forward 30 seconds", Modifier.fillMaxWidth()) { Engine.rcDo("skip", 30) }
-                if (d.b("has_prev")) B("Previous chapter", Modifier.fillMaxWidth()) { Engine.rcDo("prev") }
-                if (d.b("has_next")) B(if (book) "Next chapter" else "Next episode", Modifier.fillMaxWidth()) { Engine.rcDo("next") }
-                B("Stop it there", Modifier.fillMaxWidth()) { Engine.rcDo("stop") }
-                B(if (book) "Join to listen" else "Join", Modifier.fillMaxWidth()) { Engine.rcJoin() }
-                Text(Engine.rcSaid, color = ESub, fontSize = 15.sp, modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite })
-            }
-        },
-        confirmButton = { TextButton(onClick = { Engine.rcClose() }) { Text("Done controlling") } }
     )
 }
 

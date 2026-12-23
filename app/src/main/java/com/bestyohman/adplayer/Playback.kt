@@ -71,6 +71,7 @@ class Renderers(ctx: Context, private val tv: Boolean) : DefaultRenderersFactory
             .setAudioCapabilities(AudioCapabilities.DEFAULT_AUDIO_CAPABILITIES)     // plain sound only: nothing passed on
             .setEnableFloatOutput(enableFloatOutput)
             .setEnableAudioTrackPlaybackParams(enableAudioTrackPlaybackParams)
+            .setAudioTrackProvider(SoundClock.maker)          // (where the sound is, read steadily: playing together)
             .build()
 }
 

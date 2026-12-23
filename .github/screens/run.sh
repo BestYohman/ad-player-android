@@ -180,6 +180,14 @@ tapon "Control only"
 shot 43b_control_only 3
 tapon "Pause"
 shot 43c_control_paused 3
+tapon "Chapters"
+shot 43d_control_chapters 3
+adb shell input keyevent 4
+sleep 1
+tapon "Close the player"
+shot 43e_control_mini 3
+tapon "Open the player"
+sleep 2
 tapon "Done controlling"
 sleep 2
 # how she sees the screen: low vision (dark, light, yellow on black), then no vision

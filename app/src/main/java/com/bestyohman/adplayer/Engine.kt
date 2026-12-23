@@ -782,6 +782,7 @@ object Engine {
         npStarting()
         browse = false
         Api.asPass = ""                 // (her own choice on this TV: played as whoever is signed in here)
+        if (rc != null) rcClose(quiet = true)
         if (together) { phoneForTogether(); tgStartVideo(it, resume); return }
         if (tg != null) tgLeave(true)
         when (dev) {
@@ -1403,6 +1404,11 @@ object Engine {
         val id = if (it.type == "Chapter") it.book else it.id
         val label = if (it.type == "Chapter") it.bookTitle else it.label
         if (together) { phoneForTogether(); tgStartBook(id, label, resume, at); return }
+        // (controlling this book on another device: a chapter or bookmark goes there)
+        if (rcOn && rcBook && rc?.s("item") == id && at != null) {
+            rcDo("seek", mapOf("pos" to at.toString()), chName(rcChapters, chapterAt(at)).ifEmpty { "Now at ${fmtTime(at)}." }); W.player = true; return
+        }
+        if (rc != null) rcClose(quiet = true)
         val t = tg
         if (t != null && t.kind == "book" && t.last.s("item") == id && at != null) { tgControl("seek", mapOf("pos" to at.toString())); return }
         if (t != null) tgLeave(true)
@@ -1569,7 +1575,7 @@ object Engine {
     }
 
     fun chapterAt(pos: Double): Int {
-        val c = bk?.chapters ?: return -1
+        val c = bk?.chapters ?: if (rcOn) rcChapters else return -1
         var i = -1
         for (n in c.indices) { if (c[n].start <= pos + 0.5) i = n else break }
         return i
@@ -1583,6 +1589,7 @@ object Engine {
     fun bookHere(): Pair<String, Double>? {
         val b = bk
         if (b != null && b.ready) return b.id to bookPos()
+        if (rcOn) return if (rcBook) rc!!.s("item") to rcPos() else null
         val s = tvStatus ?: return null
         if (!s.b("book") || s.s("book_id").isEmpty()) return null
         return s.s("book_id") to s.optLong("pos_ticks") / 1e7
@@ -1611,6 +1618,7 @@ object Engine {
     /** Go to a bookmark: in the book that's playing, or start the book there. */
     fun playBookmark(bookId: String, title: String, time: Double) {
         val b = bk
+        if (rcOn && rcBook && rc?.s("item") == bookId) { rcDo("seek", mapOf("pos" to time.toString()), "Bookmark, ${fmtTime(time)}."); return }
         if (b != null && b.ready && b.id == bookId) { seekTo(time); if (!exo.playWhenReady && tg == null) exo.play(); say("Bookmark, ${fmtTime(time)}."); return }
         bookPlay(Item(JSONObject().put("id", bookId).put("type", "Book").put("label", title)), false, time)
     }
@@ -1618,10 +1626,12 @@ object Engine {
     /** Jump to a place (seconds into the book or video), together or not. */
     fun seekTo(pos: Double) {
         if (tg != null) { tgControl("seek", mapOf("pos" to pos.toString())); return }
+        if (rcOn) { rcDo("seek", mapOf("pos" to max(0.0, pos).toString()), "Now at ${fmtTime(max(0.0, pos))}."); return }
         if (mode == Mode.BOOK) bookSeek(pos) else exo.seekTo((max(0.0, pos) * 1000).toLong())
     }
 
     fun setSpeed(v: Float) {
+        if (rcOn) { rcDo("rate", mapOf("rate" to v.toString()), if (v == 1f) "Normal speed." else "Speed $v times."); return }
         if (tg != null) { tgControl("rate", mapOf("rate" to v.toString()), if (v == 1f) "Normal speed." else "Speed $v times."); return }
         Prefs.bookSpeed = v
         exo.setPlaybackSpeed(v)
@@ -1906,6 +1916,8 @@ object Engine {
     private fun everySecond() {
         tick++
         Intro.tick()
+        // (something is played here now, or together: not controlling any more)
+        if (rc != null && !rcOn) rcClose(quiet = true)
         if (waiting != null && (mode != Mode.AUDIO || loc?.ready != false)) dropWait()
         watchStalls()
         watchAudioStalls()
@@ -1927,6 +1939,7 @@ object Engine {
     // ---------------------------------------------------------------- the buttons
     fun cmd(c: String) {
         if (tg != null) { tgCmd(c); return }
+        if (rcOn) { rcCmd(c); return }
         if (isPhone || mode != Mode.NONE) { phoneCmd(c); return }
         tvCmd(c)
     }
@@ -2545,6 +2558,12 @@ object Engine {
         @Suppress("UNUSED_VARIABLE") val t0 = tick
         val st = status()
         val b = bk
+        rc?.let { d -> if (rcOn) {
+            val (p, len) = posDur(); val l = max(0.0, len - p)
+            return listOf(d.s("title") + if (rcAuthor.isNotEmpty()) ", by $rcAuthor" else "", chName(rcChapters, chapterAt(p)),
+                "${d.s("status")} ${fmtTimeS(p)} in" + (if (len > 0) ", of ${fmtTime(len)}" else "") + ". On ${rcWhere()}, controlled from here.",
+                if (len > 0) "Time left: ${fmtTimeS(l)}." else "")
+        } }
         val title = b?.title?.let { t -> t + if (b.author.isNotEmpty()) ", by ${b.author}" else "" } ?: vd?.title ?: loc?.title ?: st.title
         val (pos, total) = headerPos()
         val chapter = if (b != null && b.chapters.isNotEmpty()) chName(b.chapters, chapterAt(pos)) else ""
@@ -2567,6 +2586,7 @@ object Engine {
     fun posDur(): Pair<Double, Double> {
         @Suppress("UNUSED_VARIABLE") val t0 = tick
         if (tg != null) return 0.0 to 0.0
+        if (rcOn) return rcPos() to (rc?.d("runtime") ?: 0.0)
         return when (mode) {
             Mode.VIDEO -> { val v = vd; (exo.currentPosition / 1000.0) to (if (v != null && v.runtime > 0) v.runtime else max(0.0, exo.duration / 1000.0)) }
             Mode.AUDIO -> audioPos() to (loc?.runtime ?: 0.0)
@@ -2586,6 +2606,7 @@ object Engine {
         @Suppress("UNUSED_VARIABLE") val t0 = tick
         val t = tg
         if (t != null) return tgStatus(t)
+        rc?.let { if (rcOn) return rcStatus(it) }
         when (mode) {
             Mode.VIDEO -> {
                 val v = vd ?: return St(false, false, "")
@@ -2628,6 +2649,9 @@ object Engine {
 
     // ---------------------------------------------------------------- playing together
     class Tg(val room: String) {
+        // since when it has been playing here (0: it isn't), how far off the player's place was said to be, and how many
+        // times running it was out of step
+        var playsAt = 0L; var offSaid = 0.0; var fixSeen = 0
         // loading the room's item: when it started, how many tries (a failed load is tried again - it waited for the
         // room's next item, on "getting ready")
         var loadPending = false; var loadAt = 0.0; var loadTries = 0
@@ -3026,7 +3050,9 @@ object Engine {
         }
     }
 
-    private fun mTime(): Double = if (mode == Mode.BOOK) bookPos() else if (mode == Mode.AUDIO) audioPos() else exo.currentPosition / 1000.0
+    private fun mTime(): Double = (if (mode == Mode.BOOK) bookPos() else if (mode == Mode.AUDIO) audioPos() else exo.currentPosition / 1000.0) +
+        // (what is really heard: the player's own place can be 0.2 s and more off for 10 seconds at a time)
+        (if (!isTv && exo.isPlaying) SoundClock.off() else 0.0)
     /** Where the audio is, in the video's time (playing together, it can be made on the go from part way: loc.off). */
     fun audioPos(): Double = exo.currentPosition / 1000.0 + (loc?.off ?: 0.0)
     private var bufSince = 0L
@@ -3100,6 +3126,13 @@ object Engine {
     private fun tgSync(d: JSONObject) {
         val t = tg ?: return
         val base = d.d("rate").let { if (it > 0) it else 1.0 }
+        if (!isTv) {
+            SoundClock.sample()
+            if (!exo.isPlaying) t.playsAt = 0L else if (t.playsAt == 0L) t.playsAt = SystemClock.elapsedRealtime()
+            // (for the log: each time what the player goes by turns out wrong)
+            val o = SoundClock.off()
+            if (abs(o - t.offSaid) >= 0.08) { t.offSaid = o; carLog("together: the player's place is %.2f s %s what is heard - put right".format(java.util.Locale.US, abs(o), if (o < 0) "ahead of" else "behind")) }
+        }
         tgTimeStart(t)
         // paused here only (someone else controls it): stays paused until she presses Play, then catches up
         if (t.localHold) { if (exo.playWhenReady) exo.pause(); return }
@@ -3192,7 +3225,11 @@ object Engine {
         // 0.02 s (in the same room, on speakers, 0.1 s apart is heard as an echo)
         val ad = abs(diff)
         val nowMs = SystemClock.elapsedRealtime()
-        if (Api.atHome) { if (ad > 0.05) t.fix = true else if (ad < 0.02) t.fix = false }
+        // just started: where the sound is isn't known well for the first 2 seconds - nothing is evened out on a guess
+        // (it sped up or slowed down for a gap that wasn't there, and had to come back)
+        if (!isTv && ad < 1.0 && (t.playsAt == 0L || !SoundClock.settled(nowMs - t.playsAt))) { t.fix = false; t.fixSeen = 0; mRate(base); return }
+        // (more than 0.05 s off three times running - one odd reading isn't a gap)
+        if (Api.atHome) { if (ad > 0.05) { t.fixSeen++; if (t.fixSeen >= 3 || isTv) t.fix = true } else { t.fixSeen = 0; if (ad < 0.02) t.fix = false } }
         // away from home: calmer - nothing done under half a second (for half a second in a row), stopped at 0.15 s,
         // and a nudge that hasn't closed the gap in a minute given up for half a minute (a connection's ups and downs
         // would otherwise keep the speed changing)
@@ -3768,18 +3805,49 @@ object Engine {
     }
 
     // ---------------------------------------------------------------- control only
-    /** What a partner (or your own TV) plays, controlled from here without joining to listen - what the PC said last. */
+    /** What a partner (or your own TV) plays, controlled from here without joining to listen - what the PC said last. The
+     *  same player opens as if it played here: its cover, the time, the chapters, the speed. Nothing plays on this one. */
     var rc by mutableStateOf<JSONObject?>(null)
-    var rcSaid by mutableStateOf("")            // said in its window (a line there that TalkBack reads when it changes)
+    var rcChapters by mutableStateOf(listOf<Ch>())
+    var rcAuthor by mutableStateOf("")
+    private var rcAt = 0L
     private var rcBusy = false
     private var rcJob: Job? = null
+    val rcOn: Boolean get() = rc != null && tg == null && mode == Mode.NONE
+    val rcBook: Boolean get() = rc?.s("kind") == "book"
+    fun rcWhere() = rc?.s("on").orEmpty().ifEmpty { "the other device" }
+
+    /** Where it's at now (counted on from what the PC said last). */
+    fun rcPos(): Double {
+        val d = rc ?: return 0.0
+        val p = d.d("pos") + if (d.b("run")) (SystemClock.elapsedRealtime() - rcAt) / 1000.0 * d.d("rate").let { if (it > 0) it else 1.0 } else 0.0
+        val len = d.d("runtime")
+        return if (len > 0) minOf(p, len) else p
+    }
+
+    private fun rcGot(d: JSONObject) {
+        val was = rc?.s("item")
+        rcAt = SystemClock.elapsedRealtime(); rc = d
+        if (was != d.s("item")) {
+            rcChapters = emptyList(); rcAuthor = ""
+            if (d.s("kind") == "book") scope.launch {
+                try {
+                    val b = Api.get("/api/play/books/book?id=${enc(d.s("item"))}")
+                    if (rc?.s("item") == d.s("item")) { rcChapters = b.optJSONArray("chapters").objs().map { Ch.of(it) }; rcAuthor = b.s("author") }
+                } catch (e: Exception) { }
+            }
+        }
+    }
 
     fun rcOpen(room: String) = launchSafe {
         val d = Api.post("/api/play/together/remote", mapOf("cid" to Prefs.cid, "room" to room))
         if (d.err().isNotEmpty()) { say(d.err()); pollInvites(); return@launchSafe }
-        rcSaid = "You control this on ${d.s("on").ifEmpty { "the other device" }}. Nothing plays here."
+        if (mode != Mode.NONE) stopPhone(true)
         rcBusy = false
-        rc = d
+        rc = null; rcGot(d)
+        browse = false; W.player = true
+        say("You control ${d.s("title")} on ${rcWhere()}. Nothing plays here.")
+        pollInvites()
         rcJob?.cancel()
         rcJob = scope.launch {
             while (rc != null) {
@@ -3790,44 +3858,67 @@ object Engine {
                     val x = Api.get("/api/play/together/remote?cid=${enc(Prefs.cid)}&room=${enc(id)}")
                     if (rc?.s("id") != id || rcBusy) continue
                     if (x.b("gone")) { rcEnd(x.s("msg")); break }
-                    if (x.s("id").isNotEmpty()) rc = x
+                    if (x.s("id").isNotEmpty()) rcGot(x)
                 } catch (e: CancellationException) { throw e } catch (e: Exception) { }
             }
         }
     }
 
-    private fun rcEnd(msg: String) { rc = null; rcJob?.cancel(); rcJob = null; say(msg); scope.launch { pollInvites() } }
+    private fun rcEnd(msg: String) {
+        val on = rcOn
+        rc = null; rcChapters = emptyList()
+        if (on) W.player = false
+        if (msg.isNotEmpty()) say(msg)
+        scope.launch { pollInvites() }
+        rcJob?.cancel(); rcJob = null
+    }
 
-    /** play, pause, skip (by seconds), next, prev, stop */
-    fun rcDo(action: String, by: Int = 0) {
+    /** play, pause, skip (by), seek (pos), rate, next, prev, stop */
+    private fun rcDo(action: String, more: Map<String, String> = emptyMap(), done: String = "") {
         val id = rc?.s("id") ?: return
         rcBusy = true
         scope.launch {
             try {
-                val x = Api.post("/api/play/together/remote_do", mapOf("cid" to Prefs.cid, "room" to id, "action" to action, "by" to by.toString()))
+                val x = Api.post("/api/play/together/remote_do", mapOf("cid" to Prefs.cid, "room" to id, "action" to action) + more)
                 if (rc?.s("id") != id) return@launch
                 if (x.b("gone")) { rcEnd(if (action == "stop") "Stopped." else x.s("msg")); return@launch }
-                if (x.s("id").isNotEmpty()) rc = x
-                val t = x.err().ifEmpty {
-                    when (action) {
-                        "play" -> "Playing."
-                        "pause" -> "Paused."
-                        "skip" -> "${if (by < 0) "Back" else "Forward"} ${kotlin.math.abs(by)} seconds. Now at ${fmtTime(x.d("pos"))}."
-                        else -> if (x.s("kind") == "book") x.s("chapter") else x.s("title")
-                    }
-                }
-                rcSaid = if (t == rcSaid) "$t " else t          // (the same words again: said again)
-            } catch (e: CancellationException) { throw e } catch (e: Exception) { rcSaid = "Couldn't reach the PC." } finally { rcBusy = false }
+                if (x.s("id").isNotEmpty()) rcGot(x)
+                say(x.err().ifEmpty { done.ifEmpty {
+                    if (x.s("kind") == "book") chName(rcChapters, chapterAt(x.d("pos"))).ifEmpty { x.s("chapter") } else x.s("title")
+                } })
+            } catch (e: CancellationException) { throw e } catch (e: Exception) { say("Couldn't reach the PC.") } finally { rcBusy = false }
         }
     }
 
-    fun rcClose() {
+    private fun rcCmd(c: String) {
+        val m = Regex("^(back|fwd)(\\d+)$").find(c)
+        val playing = rc?.b("playing") == true
+        when {
+            m != null -> {
+                val by = (if (m.groupValues[1] == "back") -1 else 1) * (m.groupValues[2].toIntOrNull() ?: 30)
+                rcDo("skip", mapOf("by" to by.toString()), "${if (by < 0) "Back" else "Forward"} ${abs(by)} seconds. Now at ${fmtTime(max(0.0, rcPos() + by))}.")
+            }
+            c == "pause" || c == "playpause" && playing -> rcDo("pause", done = "Paused.")
+            c == "play" || c == "unpause" || c == "playpause" -> rcDo("play", done = "Playing.")
+            c == "next" || c == "prev" || c == "stop" -> rcDo(c)
+            else -> say("That can only be changed on the device that plays it.")
+        }
+    }
+
+    fun rcClose(quiet: Boolean = false) {
         val id = rc?.s("id") ?: return
-        rcEnd("Done. It carries on there.")
+        rcEnd(if (quiet) "" else "Done. It carries on there.")
         scope.launch { try { Api.post("/api/play/together/remote_do", mapOf("cid" to Prefs.cid, "room" to id, "action" to "leave")) } catch (e: Exception) { } }
     }
 
-    fun rcJoin() { val id = rc?.s("id") ?: return; rc = null; rcJob?.cancel(); rcJob = null; tgJoin(id) }
+    fun rcJoin() { val id = rc?.s("id") ?: return; rc = null; rcChapters = emptyList(); rcJob?.cancel(); rcJob = null; W.player = false; tgJoin(id) }
+
+    private fun rcStatus(d: JSONObject): St {
+        val pos = rcPos(); val i = chapterAt(pos)
+        return St(true, !d.b("playing"), "Controlling ${rcWhere()}: ${d.s("title")}. ${d.s("status")} ${fmtTime(pos)}" +
+            (if (d.d("runtime") > 0) " of ${fmtTime(d.d("runtime"))}" else "") + "." + (if (i >= 0) " " + chName(rcChapters, i) else ""),
+            hasNext = d.b("has_next"), book = rcBook, hasPrev = d.b("has_prev"), bookId = if (rcBook) d.s("item") else "", title = d.s("title"))
+    }
 
     private val invNo = mutableSetOf<String>()
     fun inviteLine(r: JSONObject): String {
@@ -3871,7 +3962,7 @@ object Engine {
         try {
             val d = Api.get("/api/play/together/list?cid=${enc(Prefs.cid)}")
             if (tg != null) return
-            val rs = d.optJSONArray("rooms").objs().filter { it.s("id") !in invNo }
+            val rs = d.optJSONArray("rooms").objs().filter { it.s("id") !in invNo && it.s("id") != rc?.s("id") }
             invites = rs
             TogetherNote.keepOnly(rs.map { it.s("id") }.toSet(), partnerAsks.map { it.s("id") }.toSet())
             for (r in rs) {
