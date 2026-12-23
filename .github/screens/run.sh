@@ -169,6 +169,9 @@ dump; grep -q 'Stop for everyone' shots/ui.xml && tapon "Stop for everyone"
 sleep 2
 adb shell input keyevent 4
 curl -s localhost:8080/mock/invite >/dev/null
+# (started afresh: nothing playing together here any more, so what Ann plays is offered)
+adb shell am force-stop com.bestyohman.adplayer
+sleep 2
 open "kind=home"
 sleep 8
 shot 43_invited 3
