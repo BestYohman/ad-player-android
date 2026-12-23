@@ -2,6 +2,10 @@
 
 Each version below is a release on GitHub (Releases, "v1.8.0" and so on). The newest is also "AD Player (latest)".
 
+## 1.67.2 - 2026-12-23
+- Fixed: playing together, after Pause and Play the phone started about 0.3 seconds late and took about 10 seconds to catch up. It was started a little early on purpose, then paused again just before everyone started.
+- How early it starts is learnt separately for the phone's speaker and for Bluetooth.
+
 ## 1.67.1 - 2026-12-23
 - Fixed: playing together, the phone started in step and then sped up and ended slightly ahead, every time. Android changes its answer about where the sound is a moment after each start, though the sound doesn't change. The phone now stays as it started, and only evens out real differences.
 - This phone's timing with the TV can be changed by 0.05 seconds too.

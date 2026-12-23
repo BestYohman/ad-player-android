@@ -2667,6 +2667,8 @@ object Engine {
         // the room's clock: how far this phone's clock is from the PC's, from the quickest of the last 30 beats
         val samples = ArrayList<Pair<Double, Double>>(); var off = 0.0; var clock = false; var lastAt = 0.0
         var fix = false             // evening out a small difference (until within 0.1 s)
+        // the moment it was started for already, a little early (goAt's), and whether this start was a timed one
+        var goFired = 0.0; var timed = false
         var goAt = 0.0; var goJob: Job? = null; var aheadJob: Job? = null; var tickJob: Job? = null
         var aidx: Int? = null; var sidx: Int? = null     // a sound track / subtitles chosen while playing together
         var lastSeek = 0L
@@ -2677,7 +2679,12 @@ object Engine {
     private var tgSeekCost = 0.5
     /** Seconds this player takes from being told to play to really playing (learnt; a TV handing its sound to the
      *  soundbar takes longer) - it's told that much early, so it's playing at the moment everyone starts. */
-    private var tgPlayLat = Prefs.str("tg_play_lat").toDoubleOrNull() ?: 0.1
+    /** How long after Play the sound really comes here (learnt), so it's told to play that much early: a phone's speaker
+     *  and Bluetooth apart (Bluetooth takes about 0.3 s longer - one number for both was wrong for each in turn). */
+    private var tgPlayLat: Double
+        get() = if (isTv) Prefs.str("tg_play_lat").toDoubleOrNull() ?: 0.1
+            else if (btNow()) Prefs.str("tg_play_lat_bt").toDoubleOrNull() ?: 0.3 else Prefs.str("tg_play_lat_sp").toDoubleOrNull() ?: 0.1
+        set(v) = Prefs.put(if (isTv) "tg_play_lat" else if (btNow()) "tg_play_lat_bt" else "tg_play_lat_sp", v.toString())
     /** May this phone play, pause, skip or stop for everyone? (the one who started it, or someone they let) */
     val tgCan: Boolean get() { tick; return tg?.last?.optBoolean("can_control", true) ?: true }
     var invites by mutableStateOf(listOf<JSONObject>())
@@ -3118,8 +3125,7 @@ object Engine {
         if (played < 0.1) return
         if (played > 5) { t.playCall = 0L; return }
         val took = ((now - t.playCall) / 1000.0 - played).coerceIn(0.0, 1.0)
-        tgPlayLat = (tgPlayLat + took) / 2
-        Prefs.put("tg_play_lat", tgPlayLat.toString())
+        if (isTv) tgPlayLat = (tgPlayLat + took) / 2         // (a phone: from how a timed start came out, in tgSync)
         t.playCall = 0L
     }
 
@@ -3138,8 +3144,12 @@ object Engine {
                 if (abs(r) >= 0.08) Prefs.put(key, String.format(java.util.Locale.US, "%.3f", if (known == 0.0) r else known * 0.7 + r * 0.3))
                 val h = startHold(e, r, known)
                 SoundClock.decide(h)
-                carLog("together: started %+.2f s from the room; Android's answer has changed by %+.2f s since (usually %+.2f s) - %s (sound to %s, headphone delay %.2f s, this phone's timing %+.2f s)".format(
-                    java.util.Locale.US, e, r, known, if (h == 0.0) "gone by" else "kept as it started", SoundClock.route(), phoneOutputDelay(), outputDelay() - phoneOutputDelay()))
+                // (a timed start that came late or early: told to play that much sooner or later the next time)
+                val came = if (abs(r) >= 0.08) e else if (h != 0.0) e - known else e + r
+                if (t.timed && abs(came) < 0.6) tgPlayLat = (tgPlayLat - came * 0.6).coerceIn(0.0, 1.0)
+                t.timed = false
+                carLog("together: started %+.2f s from the room; Android's answer has changed by %+.2f s since (usually %+.2f s) - %s (sound to %s, headphone delay %.2f s, this phone's timing %+.2f s; told to play %.2f s early from now on)".format(
+                    java.util.Locale.US, e, r, known, if (h == 0.0) "gone by" else "kept as it started", SoundClock.route(), phoneOutputDelay(), outputDelay() - phoneOutputDelay(), tgPlayLat))
             }
             // (and once more, 15 seconds in: whether it stayed)
             if (t.playsAt == 0L) t.laterSaid = false
@@ -3190,9 +3200,12 @@ object Engine {
         }
         if (!go) {
             t.waitingAhead = false; t.fix = false; t.aheadJob?.cancel(); t.aheadJob = null
+            val g = d.d("go_at")
+            // (started for this moment already - early, by as long as the sound takes to come: it runs on. It was paused
+            //  again here, a moment before everyone started, and then started late)
+            if (tgHasClock(t, d) && g > 0 && t.goFired == g && !t.held && exo.playWhenReady) return
             if (exo.playWhenReady) exo.pause()
             mRate(base)
-            val g = d.d("go_at")
             if (tgHasClock(t, d) && g > 0 && !t.held) {
                 // ready at the place, and started at the moment everyone starts (the room set it a little ahead)
                 if (abs(diff) > 0.15) tgSeekTo(t, target, "ready to start: %.2f s from the room's place".format(java.util.Locale.US, diff))
@@ -3203,7 +3216,7 @@ object Engine {
                     t.goJob = scope.launch {
                         if (wait > 0) delay(wait)
                         t.goJob = null
-                        if (tg === t && t.last.d("go_at") == g && mReady() && !t.held && !t.localHold) { mRate(base); tgPlay(t) }
+                        if (tg === t && t.last.d("go_at") == g && mReady() && !t.held && !t.localHold) { mRate(base); t.goFired = g; t.timed = true; tgPlay(t) }
                     }
                 }
             } else {
@@ -3230,7 +3243,7 @@ object Engine {
                 t.aheadJob = null
                 // (not if paused here meanwhile - Pause, headphones out: it played on the loudspeaker - or not ready)
                 if (tg === t && !t.held && !t.localHold && mReady() && tgGoing(t, t.last) &&
-                    mTime() - tgTarget(t, t.last) <= 0.1 + tgPlayLat) { t.waitingAhead = false; tgPlay(t) }
+                    mTime() - tgTarget(t, t.last) <= 0.1 + tgPlayLat) { t.waitingAhead = false; t.timed = true; tgPlay(t) }
             }
             return
         }
@@ -3259,7 +3272,7 @@ object Engine {
         mRate(base * (1 - Math.round(c * 200) / 200.0))
     }
 
-    private fun tgStopTimers(t: Tg) { t.goJob?.cancel(); t.aheadJob?.cancel(); t.goJob = null; t.aheadJob = null; t.goAt = 0.0 }
+    private fun tgStopTimers(t: Tg) { t.goJob?.cancel(); t.aheadJob?.cancel(); t.goJob = null; t.aheadJob = null; t.goAt = 0.0; t.goFired = 0.0 }
     private fun tgSeekTo(t: Tg, pos: Double, why: String = "") {
         val n = SystemClock.elapsedRealtime()
         if (n - t.lastSeek < 1200) return
@@ -3285,6 +3298,10 @@ object Engine {
 
     private fun phoneOutputDelay(): Double {
         headphoneDelay.toDoubleOrNull()?.let { return it }
+        return if (btNow()) 0.2 else 0.0
+    }
+    /** Does the sound go to Bluetooth now? (looked at every 5 seconds) */
+    private fun btNow(): Boolean {
         val now = SystemClock.elapsedRealtime()
         if (now - btAt > 5000) {
             btAt = now
@@ -3301,7 +3318,7 @@ object Engine {
                 }
             } catch (e: Exception) { false }
         }
-        return if (btOn) 0.2 else 0.0
+        return btOn
     }
 
     // ---------------------------------------------------------------- titles in lists (no vision)
