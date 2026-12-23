@@ -2649,9 +2649,9 @@ object Engine {
 
     // ---------------------------------------------------------------- playing together
     class Tg(val room: String) {
-        // since when it has been playing here (0: it isn't), how far off the player's place was said to be, and how many
+        // since when it has been playing here (0: it isn't), whether it was said how it went 15 seconds in, and how many
         // times running it was out of step
-        var playsAt = 0L; var offSaid = 0.0; var fixSeen = 0
+        var playsAt = 0L; var laterSaid = false; var fixSeen = 0
         // loading the room's item: when it started, how many tries (a failed load is tried again - it waited for the
         // room's next item, on "getting ready")
         var loadPending = false; var loadAt = 0.0; var loadTries = 0
@@ -3051,7 +3051,7 @@ object Engine {
     }
 
     private fun mTime(): Double = (if (mode == Mode.BOOK) bookPos() else if (mode == Mode.AUDIO) audioPos() else exo.currentPosition / 1000.0) +
-        // (what is really heard: the player's own place can be 0.2 s and more off for 10 seconds at a time)
+        // (as it started, whatever Android's answers do meanwhile: SoundClock)
         (if (!isTv && exo.isPlaying) SoundClock.off() else 0.0)
     /** Where the audio is, in the video's time (playing together, it can be made on the go from part way: loc.off). */
     fun audioPos(): Double = exo.currentPosition / 1000.0 + (loc?.off ?: 0.0)
@@ -3129,9 +3129,24 @@ object Engine {
         if (!isTv) {
             SoundClock.sample()
             if (!exo.isPlaying) t.playsAt = 0L else if (t.playsAt == 0L) t.playsAt = SystemClock.elapsedRealtime()
-            // (for the log: each time what the player goes by turns out wrong)
-            val o = SoundClock.off()
-            if (abs(o - t.offSaid) >= 0.08) { t.offSaid = o; carLog("together: the player's place is %.2f s %s what is heard - put right".format(java.util.Locale.US, abs(o), if (o < 0) "ahead of" else "behind")) }
+            // two seconds after a start: how it started is what is heard; what Android's answer has changed by since then
+            // isn't a change in the sound, and nothing is evened out for it
+            if (exo.isPlaying && !SoundClock.decided && tgGoing(t, d)) SoundClock.raw()?.let { r ->
+                val e = mTime() - tgTarget(t, d)                     // (as the player had it: off() is nothing yet)
+                val key = "clock_" + SoundClock.route()
+                val known = Prefs.str(key, "0").toDoubleOrNull() ?: 0.0
+                if (abs(r) >= 0.08) Prefs.put(key, String.format(java.util.Locale.US, "%.3f", if (known == 0.0) r else known * 0.7 + r * 0.3))
+                val h = startHold(e, r, known)
+                SoundClock.decide(h)
+                carLog("together: started %+.2f s from the room; Android's answer has changed by %+.2f s since (usually %+.2f s) - %s (sound to %s, headphone delay %.2f s, this phone's timing %+.2f s)".format(
+                    java.util.Locale.US, e, r, known, if (h == 0.0) "gone by" else "kept as it started", SoundClock.route(), phoneOutputDelay(), outputDelay() - phoneOutputDelay()))
+            }
+            // (and once more, 15 seconds in: whether it stayed)
+            if (t.playsAt == 0L) t.laterSaid = false
+            else if (!t.laterSaid && SystemClock.elapsedRealtime() - t.playsAt > 15_000 && tgGoing(t, d)) {
+                t.laterSaid = true
+                carLog("together: 15 s in, %+.2f s from the room (Android's answer %+.2f s from the player's)".format(java.util.Locale.US, mTime() - tgTarget(t, d), SoundClock.raw() ?: 0.0))
+            }
         }
         tgTimeStart(t)
         // paused here only (someone else controls it): stays paused until she presses Play, then catches up
@@ -3441,8 +3456,8 @@ object Engine {
         v > 0 -> String.format(java.util.Locale.US, "%.2f s earlier", v)
         else -> String.format(java.util.Locale.US, "%.2f s later", -v)
     }
-    val phoneOffChoices = listOf("-0.5" to "Earlier by half a second", "-0.1" to "Earlier by 0.1 s", "+0.1" to "Later by 0.1 s",
-        "+0.5" to "Later by half a second", "0" to "Back to as it was (no change)")
+    val phoneOffChoices = listOf("-0.5" to "Earlier by half a second", "-0.1" to "Earlier by 0.1 s", "-0.05" to "Earlier by 0.05 s",
+        "+0.05" to "Later by 0.05 s", "+0.1" to "Later by 0.1 s", "+0.5" to "Later by half a second", "0" to "Back to as it was (no change)")
 
     /** By hand: the phone's timing with the TV playing together, a step earlier or later (or back to none). */
     fun nudgePhone(step: String) {

@@ -11,14 +11,15 @@ import androidx.media3.exoplayer.audio.DefaultAudioSink
 import kotlin.math.abs
 
 /**
- * Where the sound really is, for keeping in step with the others.
+ * Where the sound is, for keeping in step with the others.
  *
  * The player asks Android how far the sound has got (a timestamp) just after a start, and then only every 10 seconds;
- * in between it counts on from that one answer. The answer is often 0.2 s or more off - just after a start above all -
- * so the phone took itself to be behind (or ahead), played faster until the player's own place said it was level, and
- * by then what was heard had gone past the others. Here the same answer is asked for four times a second, and the
- * middle one of the last 4 seconds is taken. The player itself plays on as ever: only the place used for playing
- * together is put right, by [off].
+ * in between it counts on from that one answer. Android's answer changes by itself in the first seconds - on the phone
+ * this was found on, by 0.28 s, at every start - though nothing is heard to change: the sound runs on as it was. Gone by,
+ * the new answer made the phone play faster for some seconds and end up ahead of the others, when it had been right to
+ * begin with (heard, again and again). So the sound is taken to run on as it started: here Android is asked four times a
+ * second and the middle answer of the last 4 seconds taken, and what that differs by, once it has settled, is kept out
+ * for as long as this start lasts ([hold]). What changes after that is a real change, and is followed.
  */
 class SteadyTrack(attr: android.media.AudioAttributes, fmt: AudioFormat, size: Int, session: Int) :
     AudioTrack(attr, fmt, size, MODE_STREAM, session) {
@@ -27,10 +28,12 @@ class SteadyTrack(attr: android.media.AudioAttributes, fmt: AudioFormat, size: I
     private val ts = AudioTimestamp()
     private var startNs = 0L
     private var given: Double? = null            // the answer the player counts on from now
+    /** What Android's answer changed by itself after this start (kept out of it); null: not known yet. */
+    @Volatile var hold: Double? = null
 
     private fun lag(t: AudioTimestamp) = t.framePosition / sampleRate.toDouble() - t.nanoTime / 1e9
 
-    @Synchronized private fun clear() { got.clear(); given = null; startNs = System.nanoTime() }
+    @Synchronized private fun clear() { got.clear(); given = null; hold = null; startNs = System.nanoTime() }
     override fun play() { clear(); super.play() }
     override fun pause() { super.pause(); clear() }
     override fun flush() { super.flush(); clear() }
@@ -54,20 +57,37 @@ class SteadyTrack(attr: android.media.AudioAttributes, fmt: AudioFormat, size: I
     /** Known well enough (2 seconds of answers, 5 or more)? */
     @Synchronized fun settled() = got.size >= 5 && got.last().first - got.first().first >= 2.0
 
-    /** How far the sound is from where the player takes it to be (seconds; minus: further back). */
-    @Synchronized fun off(): Double {
-        val g = given ?: return 0.0
-        if (got.size < 5 || got.last().first - got.first().first < 2.0) return 0.0
+    /** Android's settled answer, less the one the player goes by (seconds); null: not settled. */
+    @Synchronized fun raw(): Double? {
+        val g = given ?: return null
+        if (got.size < 5 || got.last().first - got.first().first < 2.0) return null
         val d = got.map { it.second }.sorted()[got.size / 2] - g
-        return if (abs(d) > 1.5) 0.0 else d                          // (that far off isn't this: left alone)
+        return if (abs(d) > 1.5) null else d                         // (that far off isn't this: left alone)
     }
 }
 
 object SoundClock {
     @Volatile private var track: SteadyTrack? = null
-    private var firstAt = 0L
     fun sample() { try { track?.sample() } catch (e: Exception) { } }
-    fun off(): Double = try { track?.off() ?: 0.0 } catch (e: Exception) { 0.0 }
+    fun raw(): Double? = try { track?.raw() } catch (e: Exception) { null }
+    val decided: Boolean get() = track?.hold != null
+    fun decide(h: Double) { track?.hold = h }
+    /** What to add to the player's place (nothing until it's known how this start went). */
+    fun off(): Double { val h = track?.hold ?: return 0.0; return (raw() ?: return 0.0) + h }
+
+    /** Where the sound goes: "the speaker", "Bluetooth" ... (for the log). */
+    fun route(): String = try {
+        when (val k = track?.routedDevice?.type) {
+            null -> "?"
+            android.media.AudioDeviceInfo.TYPE_BUILTIN_SPEAKER, 24 -> "the speaker"
+            android.media.AudioDeviceInfo.TYPE_BLUETOOTH_A2DP -> "Bluetooth"
+            26, 27, 30 -> "Bluetooth LE"
+            23 -> "hearing aids"
+            android.media.AudioDeviceInfo.TYPE_WIRED_HEADPHONES, android.media.AudioDeviceInfo.TYPE_WIRED_HEADSET -> "a wire"
+            android.media.AudioDeviceInfo.TYPE_USB_HEADSET, android.media.AudioDeviceInfo.TYPE_USB_DEVICE -> "USB"
+            else -> "output $k"
+        }
+    } catch (e: Exception) { "?" }
 
     /** The place can be gone by: read steadily for 2 seconds since the last start - or this phone doesn't give it
      *  (4 seconds after the start: gone on with what there is). */
@@ -91,4 +111,16 @@ object SoundClock {
             }
         }
     }
+}
+
+/** After a start: [e] - how far from the room it started, by the player; [r] - what Android's answer has changed by since;
+ *  [known] - what it changes by on this output (learnt from earlier starts; 0: not known). What to take off the answer
+ *  from here on (0: nothing, it's gone by as it is). */
+fun startHold(e: Double, r: Double, known: Double): Double {
+    val changed = abs(r) >= 0.08
+    // the change had come before the player asked (now and then): then it's in [e] - the start is timed to be in step,
+    // so when leaving out the known change brings it nearer to the room, that is what it was
+    val b = if (changed) r else if (known != 0.0 && abs(e - known) < abs(e)) known else return 0.0
+    val began = if (changed) e else e - b
+    return if (abs(began) <= 0.12) -(e + r) else -b     // started in step: that is in step; apart: by that much
 }

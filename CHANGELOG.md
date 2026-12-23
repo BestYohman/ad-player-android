@@ -2,6 +2,10 @@
 
 Each version below is a release on GitHub (Releases, "v1.8.0" and so on). The newest is also "AD Player (latest)".
 
+## 1.67.1 - 2026-12-23
+- Fixed: playing together, the phone started in step and then sped up and ended slightly ahead, every time. Android changes its answer about where the sound is a moment after each start, though the sound doesn't change. The phone now stays as it started, and only evens out real differences.
+- This phone's timing with the TV can be changed by 0.05 seconds too.
+
 ## 1.67.0 - 2026-12-23
 - Control only opens the player, as if it played here: the cover, the time bar, chapters, bookmarks, speed and the same buttons, with Join to listen and Done controlling. You can look around meanwhile; the small player at the bottom stays.
 - Fixed: playing together, the phone could go on speeding up after it was already in step, and end up slightly ahead of the others (most often in the first half minute after pressing Play). It now reads where the sound really is several times a second; before, one reading, often 0.2 seconds or more off, was used for 10 seconds.
