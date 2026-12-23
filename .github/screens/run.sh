@@ -234,4 +234,11 @@ adb shell input swipe 540 1900 540 300 600
 adb shell input swipe 540 1900 540 300 600
 shot 34_no_vision_end 3
 dump; cp shots/ui.xml shots/ui_no_vision.xml
+# control only without sight: the same Now playing
+for i in 1 2 3 4; do adb shell input swipe 540 500 540 2000 300; done
+tapon "Control only"
+shot 35_no_vision_control 4
+dump; cp shots/ui.xml shots/ui_no_vision_control.xml
+adb shell input swipe 540 1900 540 700 600
+shot 36_no_vision_control_more 3
 adb logcat -d -t 400 > shots/logcat.txt
