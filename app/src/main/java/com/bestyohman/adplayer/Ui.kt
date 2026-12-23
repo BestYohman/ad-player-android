@@ -277,7 +277,7 @@ fun MainScreen(act: MainActivity) {
     val shown = playing && !covered
     val fs = Engine.fullscreen && Engine.vd != null
     LaunchedEffect(fs) { act.setFullscreen(fs) }
-    InviteDialog(); PairDialog(); DeleteDialog()
+    InviteDialog(); PairDialog(); DeleteDialog(); RemoteDialog()
     // the episode playing: its show and season (Back, "Back to ..."), and where it leaves you once it ends
     val nowId = if (playing) Engine.playingItemId() else null
     LaunchedEffect(nowId) { if (nowId != null) Engine.npEpSync(nowId) else if (!playing) Engine.npEpSync(null) }
@@ -369,6 +369,8 @@ fun Invites() {
                 Button(onClick = { Engine.tgJoin(r.s("id")) }, modifier = Modifier.fillMaxWidth()) {
                     Text("Join ${r.s("by")}: ${r.s("title")}")
                 }
+                // (they may control it: from here, without joining to listen)
+                if (r.b("control")) OutlinedButton(onClick = { Engine.rcOpen(r.s("id")) }, modifier = Modifier.fillMaxWidth()) { Text("Control only: ${r.s("title")}") }
                 OutlinedButton(onClick = { Engine.inviteNo(r) }, modifier = Modifier.fillMaxWidth()) { Text("Not now") }
             }
         }

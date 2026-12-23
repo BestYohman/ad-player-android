@@ -3767,6 +3767,68 @@ object Engine {
             video = t.role == "video" && t.kind != "book")
     }
 
+    // ---------------------------------------------------------------- control only
+    /** What a partner (or your own TV) plays, controlled from here without joining to listen - what the PC said last. */
+    var rc by mutableStateOf<JSONObject?>(null)
+    var rcSaid by mutableStateOf("")            // said in its window (a line there that TalkBack reads when it changes)
+    private var rcBusy = false
+    private var rcJob: Job? = null
+
+    fun rcOpen(room: String) = launchSafe {
+        val d = Api.post("/api/play/together/remote", mapOf("cid" to Prefs.cid, "room" to room))
+        if (d.err().isNotEmpty()) { say(d.err()); pollInvites(); return@launchSafe }
+        rcSaid = "You control this on ${d.s("on").ifEmpty { "the other device" }}. Nothing plays here."
+        rcBusy = false
+        rc = d
+        rcJob?.cancel()
+        rcJob = scope.launch {
+            while (rc != null) {
+                delay(1500)
+                if (!foreground || rcBusy) continue
+                val id = rc?.s("id") ?: break
+                try {
+                    val x = Api.get("/api/play/together/remote?cid=${enc(Prefs.cid)}&room=${enc(id)}")
+                    if (rc?.s("id") != id || rcBusy) continue
+                    if (x.b("gone")) { rcEnd(x.s("msg")); break }
+                    if (x.s("id").isNotEmpty()) rc = x
+                } catch (e: CancellationException) { throw e } catch (e: Exception) { }
+            }
+        }
+    }
+
+    private fun rcEnd(msg: String) { rc = null; rcJob?.cancel(); rcJob = null; say(msg); scope.launch { pollInvites() } }
+
+    /** play, pause, skip (by seconds), next, prev, stop */
+    fun rcDo(action: String, by: Int = 0) {
+        val id = rc?.s("id") ?: return
+        rcBusy = true
+        scope.launch {
+            try {
+                val x = Api.post("/api/play/together/remote_do", mapOf("cid" to Prefs.cid, "room" to id, "action" to action, "by" to by.toString()))
+                if (rc?.s("id") != id) return@launch
+                if (x.b("gone")) { rcEnd(if (action == "stop") "Stopped." else x.s("msg")); return@launch }
+                if (x.s("id").isNotEmpty()) rc = x
+                val t = x.err().ifEmpty {
+                    when (action) {
+                        "play" -> "Playing."
+                        "pause" -> "Paused."
+                        "skip" -> "${if (by < 0) "Back" else "Forward"} ${kotlin.math.abs(by)} seconds. Now at ${fmtTime(x.d("pos"))}."
+                        else -> if (x.s("kind") == "book") x.s("chapter") else x.s("title")
+                    }
+                }
+                rcSaid = if (t == rcSaid) "$t " else t          // (the same words again: said again)
+            } catch (e: CancellationException) { throw e } catch (e: Exception) { rcSaid = "Couldn't reach the PC." } finally { rcBusy = false }
+        }
+    }
+
+    fun rcClose() {
+        val id = rc?.s("id") ?: return
+        rcEnd("Done. It carries on there.")
+        scope.launch { try { Api.post("/api/play/together/remote_do", mapOf("cid" to Prefs.cid, "room" to id, "action" to "leave")) } catch (e: Exception) { } }
+    }
+
+    fun rcJoin() { val id = rc?.s("id") ?: return; rc = null; rcJob?.cancel(); rcJob = null; tgJoin(id) }
+
     private val invNo = mutableSetOf<String>()
     fun inviteLine(r: JSONObject): String {
         val w = (if (r.s("kind") == "book") "listen to " else "watch ") + r.s("title")

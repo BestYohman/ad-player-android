@@ -172,6 +172,13 @@ curl -s localhost:8080/mock/invite >/dev/null
 open "kind=home"
 sleep 8
 shot 43_invited 3
+# control only: what Ann plays, from here
+tapon "Control only"
+shot 43b_control_only 3
+tapon "Pause"
+shot 43c_control_paused 3
+tapon "Done controlling"
+sleep 2
 # how she sees the screen: low vision (dark, light, yellow on black), then no vision
 open "kind=settings"
 sleep 3

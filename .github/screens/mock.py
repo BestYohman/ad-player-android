@@ -105,7 +105,7 @@ def route(path, q):
     if path == "/mock/invite": MOCK["invite"] = True; return {"ok": True}
     if path == "/api/play/together/list":
         return {"rooms": [{"id": "r9", "title": "Moonlit Magic 2 (2026)", "by": "Ann", "kind": "video", "item": "m_magic", "names": ["Ann", "Bob"],
-                           "invited": True, "invited_by": "Ann", "invited_ago": 4}] if MOCK["invite"] else []}
+                           "invited": True, "invited_by": "Ann", "invited_ago": 4, "control": True}] if MOCK["invite"] else []}
     if path == "/api/play/people": return {"people": [{"name": "Ann", "online": True, "notify": True}, {"name": "Bob", "online": False, "notify": False}]}
     if path in ("/api/play/together/start", "/api/play/together/join", "/api/play/together/beat", "/api/play/together/control"):
         if path == "/api/play/together/start": MOCK["room_t"] = time.time()
@@ -119,6 +119,13 @@ def route(path, q):
                            {"name": "Ann", "state": "loading" if waiting else "playing", "state_text": "loading the video" if waiting else "playing"},
                            {"name": "Bob", "state": "invited", "state_text": "invited"}],
                 "events": [{"ago": 20, "text": "Yoh started playing together."}, {"ago": 15, "text": "Yoh invited Ann and Bob."}, {"ago": 4, "text": "Ann joined."}]}
+    if path in ("/api/play/together/remote", "/api/play/together/remote_do"):
+        a = q.get("action", "")
+        if a in ("leave", "stop"): return {"gone": True, "left": True, "msg": ""}
+        if a in ("play", "pause"): MOCK["rc"] = a == "play"
+        on = MOCK.get("rc", True)
+        return {"id": "r1", "kind": "book", "item": "b1", "title": "The Long Road", "on": "Ann's TV", "playing": on, "run": on, "pos": 1290.0, "rate": 1.0, "runtime": 30000.0,
+                "has_next": True, "has_prev": True, "chapter": "Chapter 3", "can_control": True, "status": "Playing." if on else "Paused by you."}
     if path == "/api/play/together/invite": return {"message": "Invited " + q.get("names", "") + "."}
     if path == "/api/play/video/stats":
         return {"item": "m_magic", "max_mbps": 6, "bytes": 48234567, "out_kbps": 5400, "seg_kb": 2210, "seg_ms": 340, "sub_burned": False,

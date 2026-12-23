@@ -342,7 +342,7 @@ fun WatchApp(act: MainActivity) {
         androidx.compose.runtime.CompositionLocalProvider(
             androidx.compose.ui.platform.LocalDensity provides androidx.compose.ui.unit.Density(dn.density * Look.zoom * Look.tv, dn.fontScale * Look.textScale / Look.zoom)
         ) {
-        if (!Pip.on) { InviteDialog(); PairDialog(); DeleteDialog() }      // (not in the small window)
+        if (!Pip.on) { InviteDialog(); PairDialog(); DeleteDialog(); RemoteDialog() }      // (not in the small window)
         if (showPlayer && video) {
             val z = minOf(Look.zoom, 1.08f); val t = minOf(Look.textScale, 1.4f)
             androidx.compose.runtime.CompositionLocalProvider(
@@ -1035,6 +1035,8 @@ private fun InviteCards() {
                 WhitePill("Join", Ic.Play, Modifier.weight(1f).heightIn(min = 44.dp)) { Engine.tgJoin(r.s("id")) }
                 WhitePill("Not now", null, Modifier.weight(1f).heightIn(min = 44.dp), dark = true) { Engine.inviteNo(r) }
             }
+            // (they may control it: from here, without joining to listen)
+            if (r.b("control")) WhitePill("Control only", null, Modifier.fillMaxWidth().padding(top = 8.dp).heightIn(min = 44.dp), dark = true) { Engine.rcOpen(r.s("id")) }
         }
     }
 }
