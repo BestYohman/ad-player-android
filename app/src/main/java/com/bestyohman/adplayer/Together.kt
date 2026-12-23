@@ -469,6 +469,16 @@ private fun PartnerDialog(kind: String, key: String, title: String, ps: List<JSO
                         }
                         Switch(p.b("keep_updated"), null)
                     }
+                    // (books: a film has no bookmarks. Off unless turned on; a PC before 2.94 doesn't know it)
+                    if (p.b("on") && kind == "book" && p.b("keep_updated") && p.has("save_place")) Row(Modifier.fillMaxWidth().padding(top = 6.dp).heightIn(min = 48.dp)
+                        .toggleable(p.b("save_place"), role = Role.Switch) { v -> send("/api/play/partners/save_place", mapOf("id" to p.s("id"), "on" to if (v) "1" else "0")) },
+                        verticalAlignment = Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f)) {
+                            Text("Save my place first", color = EFg, fontSize = 16.sp)
+                            Text("Before your place is moved up, where you were is kept as a bookmark.", color = ESub, fontSize = 13.sp)
+                        }
+                        Switch(p.b("save_place"), null)
+                    }
                     if (!p.b("asked_me")) TextButton(onClick = { send("/api/play/partners/end", mapOf("id" to p.s("id"))) }, modifier = Modifier.heightIn(min = 44.dp)) {
                         Text(if (p.b("on")) "Stop being partners" else "Cancel asking", color = ESub)
                     }

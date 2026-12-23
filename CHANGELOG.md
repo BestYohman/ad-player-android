@@ -2,6 +2,9 @@
 
 Each version below is a release on GitHub (Releases, "v1.8.0" and so on). The newest is also "AD Player (latest)".
 
+## 1.65.0 - 2026-12-23
+- Play together partners, audiobooks: Save my place first. Before Keep me updated moves your place, where you were is kept as a bookmark. Off unless you turn it on (Partners on the book's page).
+
 ## 1.64.1 - 2026-12-23
 - Fixed: a book or audio-only listen could lose a moment of sound about a second after it started.
 - Fixed: on a TV with a Dolby soundbar, a book could then report a place slightly ahead and unsteady until the next skip, which the others playing together followed.
