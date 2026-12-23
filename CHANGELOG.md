@@ -2,6 +2,10 @@
 
 Each version below is a release on GitHub (Releases, "v1.8.0" and so on). The newest is also "AD Player (latest)".
 
+## 1.64.1 - 2026-12-23
+- Fixed: a book or audio-only listen could lose a moment of sound about a second after it started.
+- Fixed: on a TV with a Dolby soundbar, a book could then report a place slightly ahead and unsteady until the next skip, which the others playing together followed.
+
 ## 1.64.0 - 2026-12-22
 - A show's, movie's, episode's or book's page: Favorite, Download, Watched, Partners, Bookmarks and Delete are icons with one word each, in a row under the Play buttons. The icon is filled and coloured when it's a favorite, watched, downloaded or has a partner; a dot on Partners means someone is asking you. (Low vision keeps its big buttons with words.)
 - Play, Play together and Start over are the same height.

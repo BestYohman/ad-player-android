@@ -811,6 +811,7 @@ object Engine {
         b.setMediaMetadata(MediaMetadata.Builder().setTitle(title).setDisplayTitle(title).setArtist(artist).setArtworkUri(art).build())
             .setLiveConfiguration(MediaItem.LiveConfiguration.Builder().setMinPlaybackSpeed(1f).setMaxPlaybackSpeed(1f).build())
         if (url.contains(".m3u8")) b.setMimeType(MimeTypes.APPLICATION_M3U8)
+        PlayerHolder.soundFor(mode)
         exo.setMediaItem(b.build(), (startS * 1000).toLong().coerceAtLeast(0L))
         exo.setPlaybackSpeed(1f)
         exo.prepare()
@@ -1478,6 +1479,7 @@ object Engine {
             }
             val list = me.tracks.mapIndexed { j, t -> bookItem(me, j, art, off == null) }
             mediaReady = false
+            PlayerHolder.soundFor(Mode.BOOK)
             exo.setMediaItems(list, i, ((pos - me.tracks[i].start) * 1000).toLong().coerceAtLeast(0L))
             exo.setPlaybackSpeed(if (noplay) 1f else Prefs.bookSpeed)
             exo.prepare()

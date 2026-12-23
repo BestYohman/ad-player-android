@@ -315,8 +315,9 @@ object NetStats : AnalyticsListener {
     private var lastTv = ""; private var lastTvAt = 0L
     private fun tvLog(msg: String) {
         val now = System.currentTimeMillis()
-        if (msg == lastTv && now - lastTvAt < 60_000) return       // (once, not again for every seek)
-        lastTv = msg; lastTvAt = now
+        val same = if ("error" in msg) msg.filterNot { it.isDigit() } else msg   // (the same error with other times in it is the same)
+        if (same == lastTv && now - lastTvAt < 60_000) return      // (once, not again for every seek)
+        lastTv = same; lastTvAt = now
         Engine.carLog("TV $msg", force = true)
     }
     private fun encName(e: Int): String = when (e) {

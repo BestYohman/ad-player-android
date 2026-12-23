@@ -96,10 +96,7 @@ object PlayerHolder {
             )
             .setSeekBackIncrementMs(30_000)
             .setSeekForwardIncrementMs(30_000)
-            .setAudioAttributes(
-                AudioAttributes.Builder().setUsage(C.USAGE_MEDIA).setContentType(C.AUDIO_CONTENT_TYPE_MOVIE).build(),
-                true
-            )
+            .setAudioAttributes(soundKind(false), true)
             .setHandleAudioBecomingNoisy(true)
             // keep the last minute that played, so going back a little (or evening out with the other phone)
             // doesn't load it again over the phone network
@@ -116,6 +113,18 @@ object PlayerHolder {
         exo.addListener(Engine.playerListener)
         exo.addAnalyticsListener(NetStats)            // for Stats for nerds
         session = SessionPlayer(exo)
+    }
+
+    private fun soundKind(speech: Boolean) = AudioAttributes.Builder().setUsage(C.USAGE_MEDIA)
+        .setContentType(if (speech) C.AUDIO_CONTENT_TYPE_SPEECH else C.AUDIO_CONTENT_TYPE_MOVIE).build()
+
+    /** Before anything is loaded: a book or the audio description is speech - when the car's navigation (or anything)
+     *  speaks, it pauses and carries on after, instead of only getting quieter under it.
+     *  Never while it plays: changing it empties the sound output, which cut the sound for a moment, and with Dolby
+     *  passed on to a soundbar the rest of a half-sent piece was then counted wrongly (the place ran ahead). It was done
+     *  by a once-a-second check, up to a second after a book had started. */
+    fun soundFor(mode: Engine.Mode) {
+        exo.setAudioAttributes(soundKind(mode == Engine.Mode.BOOK || mode == Engine.Mode.AUDIO), true)   // (the same again changes nothing)
     }
 }
 
@@ -303,7 +312,6 @@ class SessionPlayer(p: Player) : ForwardingPlayer(p) {
     private val ticker = Handler(Looper.getMainLooper())
     private var lastKey = ""
     private var lastBook: Boolean? = null
-    private var lastSpeech: Boolean? = null
     private val tick = object : Runnable {
         override fun run() {
             try {
@@ -325,14 +333,6 @@ class SessionPlayer(p: Player) : ForwardingPlayer(p) {
                 }
                 val book = Engine.mode == Engine.Mode.BOOK
                 if (book != lastBook) { lastBook = book; PlayerHolder.media?.setCustomLayout(CarButtons.layout(book)) }
-                // a book or the audio description is speech: when the car's navigation (or anything) speaks, it pauses
-                // and carries on after, instead of only getting quieter under it
-                val speech = Engine.mode == Engine.Mode.BOOK || Engine.mode == Engine.Mode.AUDIO
-                if (speech != lastSpeech) {
-                    lastSpeech = speech
-                    PlayerHolder.exo.setAudioAttributes(AudioAttributes.Builder().setUsage(C.USAGE_MEDIA)
-                        .setContentType(if (speech) C.AUDIO_CONTENT_TYPE_SPEECH else C.AUDIO_CONTENT_TYPE_MOVIE).build(), true)
-                }
             } catch (e: Exception) { }
             ticker.postDelayed(this, 1000)
         }
