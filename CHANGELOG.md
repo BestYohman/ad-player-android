@@ -2,6 +2,9 @@
 
 Each version below is a release on GitHub (Releases, "v1.8.0" and so on). The newest is also "AD Player (latest)".
 
+## 1.68.0 - 2026-12-25
+- Admin, Add my own AD: send a described file you have for a movie or a TV episode - a sound file, a zip, or a whole described video. You check what it's for, then it is added like any other AD. Also on a movie's and a season's page in Admin, Library. Needs the PC at 2.98.0.
+
 ## 1.67.2 - 2026-12-23
 - Fixed: playing together, after Pause and Play the phone started about 0.3 seconds late and took about 10 seconds to catch up. It was started a little early on purpose, then paused again just before everyone started.
 - How early it starts is learnt separately for the phone's speaker and for Bluetooth.

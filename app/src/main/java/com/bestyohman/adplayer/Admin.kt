@@ -3,6 +3,8 @@
 package com.bestyohman.adplayer
 
 import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -92,6 +94,16 @@ fun AdminScreen() {
     var poke by remember { mutableStateOf(0) }
     var ask by remember { mutableStateOf<JSONObject?>(null) }                                 // an action waiting for Yes
     var choose by remember { mutableStateOf<JSONObject?>(null) }                              // a choice field being picked
+    val ctx = androidx.compose.ui.platform.LocalContext.current
+    var picking by remember { mutableStateOf<JSONObject?>(null) }                             // the "upload" files are picked for
+    val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { l ->
+        picking?.let { b ->
+            if (l.size > 1 && b.optBoolean("one")) Engine.say("Choose one file for this.")
+            else { val f = b.optJSONObject("form"); AdminUpload.start(ctx.applicationContext, l, b.s("post"), f?.keys()?.asSequence()?.associateWith { f.optString(it) } ?: emptyMap()) }
+        }
+        picking = null
+    }
+    LaunchedEffect(AdminUpload.sent) { if (AdminUpload.sent > 0) poke++ }
     BackHandler { if (Admin.stack.size > 1) Admin.stack.removeAt(Admin.stack.size - 1) else Admin.open = false }
 
     LaunchedEffect(target, poke) {
@@ -272,6 +284,19 @@ fun AdminScreen() {
                     }
                     "actions" -> Buttons(b.optJSONArray("actions"))
                     "field" -> Field(b)
+                    "upload" -> Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        if (AdminUpload.busy) {
+                            Text(AdminUpload.text + " Keep the app open until it is sent.", color = EFg, fontSize = 16.sp)
+                            LinearProgressIndicator(progress = { AdminUpload.part }, modifier = Modifier.fillMaxWidth().semantics { contentDescription = "Sent" })
+                            WebBtn("Stop sending") { AdminUpload.stop() }
+                        } else {
+                            WebBtn(b.s("label"), main = true) {
+                                picking = b
+                                try { picker.launch(arrayOf("*/*")) } catch (e: android.content.ActivityNotFoundException) { Engine.say("This device has no way to choose a file. Use the admin page on a computer or a phone.") }
+                            }
+                            if (AdminUpload.text.isNotEmpty()) Text(AdminUpload.text, color = ESub, fontSize = 15.sp)
+                        }
+                    }
                     "chips" -> Column {
                         Text(b.s("label"), color = ESub, fontSize = 14.sp)
                         FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {

@@ -240,6 +240,11 @@ object Api {
         exec(Request.Builder().url(url(path)).post(body.toString().toRequestBody("application/json; charset=utf-8".toMediaType())).build())
     }
 
+    /** One piece of a file being sent to the PC. */
+    suspend fun postPiece(path: String, body: ByteArray): JSONObject = withContext(Dispatchers.IO) {
+        exec(Request.Builder().url(url(path)).post(body.toRequestBody("application/octet-stream".toMediaType())).build())
+    }
+
     /** Raw bytes (the sound for lining up a TV) - null when the PC answered with an error instead. */
     suspend fun getBytes(path: String): ByteArray? = withContext(Dispatchers.IO) {
         try {
