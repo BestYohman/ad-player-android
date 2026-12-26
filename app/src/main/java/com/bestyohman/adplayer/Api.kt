@@ -323,6 +323,8 @@ class Item(val j: JSONObject) {
     val resume get() = j.s("resume")
     val resumeTicks get() = j.optLong("resume_ticks", 0L)
     val hasAd get() = j.boolOrNull("has_ad")
+    /** Only sound, no video: that is its audio description. */
+    val audioOnly get() = j.b("audio_only")
     var favorite by mutableStateOf(j.b("favorite"))
     var requested by mutableStateOf(j.b("requested"))
     val count get() = j.i("count")
@@ -375,7 +377,7 @@ class Item(val j: JSONObject) {
         val p = mutableListOf(label)
         if (year.isNotEmpty() && type != "Episode") p.add(year)
         if (length.isNotEmpty()) p.add(length)
-        if (resume.isNotEmpty()) p.add("resumes at $resume") else if (played) p.add("watched")
+        if (resume.isNotEmpty()) p.add("resumes at $resume") else if (played) p.add(words("watched", this))
         val ap = adPart(); if (ap.isNotEmpty()) p.add(ap.removePrefix(", "))
         return p.joinToString(", ")
     }

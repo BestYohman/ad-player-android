@@ -57,11 +57,11 @@ data class LibView(
     val ad: Boolean = true, val genre: String = "", val rating: String = "", val year: String = ""
 ) {
     fun query(): String = "&sort=$sort&desc=${if (desc) 1 else 0}" +
-        (if (state.isNotEmpty()) "&state=$state" else "") + (if (fav) "&fav=1" else "") + (if (ad) "&ad=1" else "") +
+        (if (state.isNotEmpty()) "&state=$state" else "") + (if (fav) "&fav=1" else "") + (if (ad && !Engine.audioOnly) "&ad=1" else "") +
         (if (genre.isNotEmpty()) "&genre=${enc(genre)}" else "") + (if (rating.isNotEmpty()) "&rating=${enc(rating)}" else "") +
         (if (year.isNotEmpty()) "&year=${enc(year)}" else "")
 
-    val filtersOn: Int get() = listOf(state.isNotEmpty(), fav, ad, genre.isNotEmpty(), rating.isNotEmpty(), year.isNotEmpty()).count { it }
+    val filtersOn: Int get() = listOf(state.isNotEmpty(), fav, ad && !Engine.audioOnly, genre.isNotEmpty(), rating.isNotEmpty(), year.isNotEmpty()).count { it }
 
     fun toJson(): String = JSONObject().put("sort", sort).put("desc", desc).put("state", state).put("fav", fav).put("ad", ad)
         .put("genre", genre).put("rating", rating).put("year", year).toString()
@@ -105,10 +105,10 @@ fun FilterChips(view: LibView, edge: Boolean = true, onChange: (LibView) -> Unit
         contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = if (edge) 16.dp else 0.dp),
         horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(bottom = 10.dp)
     ) {
-        item { FChip("With AD", view.ad) { onChange(view.copy(ad = !view.ad)) } }
+        if (!Engine.audioOnly) item { FChip("With AD", view.ad) { onChange(view.copy(ad = !view.ad)) } }
         item { FChip("Favorites", view.fav) { onChange(view.copy(fav = !view.fav)) } }
         item { FChip("In progress", view.state == "resumable") { onChange(view.copy(state = if (view.state == "resumable") "" else "resumable")) } }
-        item { FChip("Unwatched", view.state == "unplayed") { onChange(view.copy(state = if (view.state == "unplayed") "" else "unplayed")) } }
+        item { FChip(words("Unwatched"), view.state == "unplayed") { onChange(view.copy(state = if (view.state == "unplayed") "" else "unplayed")) } }
     }
 }
 
@@ -162,9 +162,9 @@ fun SortFilterButton(lib: String, view: LibView, onChange: (LibView) -> Unit) {
                     val ways = listOf(view.copy(desc = false), view.copy(desc = true)).map { LibSorts.way(it) }
                     Choice("Order", listOf("0" to ways[0], "1" to ways[1]), if (view.desc) "1" else "0") { onChange(view.copy(desc = it == "1")) }
                 }
-                Choice("Watched", listOf("" to "Any", "unplayed" to "Unwatched", "played" to "Watched", "resumable" to "In progress"), view.state) { onChange(view.copy(state = it)) }
+                Choice(words("Watched"), listOf("" to "Any", "unplayed" to words("Unwatched"), "played" to words("Watched"), "resumable" to "In progress"), view.state) { onChange(view.copy(state = it)) }
                 Toggle("Favorites only", view.fav) { onChange(view.copy(fav = it)) }
-                Toggle("Only with audio description", view.ad) { onChange(view.copy(ad = it)) }
+                if (!Engine.audioOnly) Toggle("Only with audio description", view.ad) { onChange(view.copy(ad = it)) }
                 if (opts == null) Text(optsErr.ifEmpty { "Loading…" }, color = ESub, fontSize = 17.sp, modifier = Modifier.padding(vertical = 8.dp))
                 val genres = opts?.optJSONArray("genres").strs()
                 val ratings = opts?.optJSONArray("ratings").strs()
@@ -225,7 +225,7 @@ object SearchF {
     var state by mutableStateOf(Prefs.str("srch_state"))
     var genre by mutableStateOf(Prefs.str("srch_genre"))
     fun kindEnd(): String = if (type.isEmpty()) "" else "_$type"
-    fun query(): String = (if (ad) "&ad=1" else "") + (if (state.isNotEmpty()) "&state=$state" else "") + (if (genre.isNotEmpty()) "&genre=" + java.net.URLEncoder.encode(genre, "UTF-8") else "")
+    fun query(): String = (if (ad && !Engine.audioOnly) "&ad=1" else "") + (if (state.isNotEmpty()) "&state=$state" else "") + (if (genre.isNotEmpty()) "&genre=" + java.net.URLEncoder.encode(genre, "UTF-8") else "")
     fun save() { Prefs.put("srch_type", type); Prefs.put("srch_state", state); Prefs.put("srch_genre", genre) }
 }
 
@@ -234,11 +234,11 @@ fun SearchFilters(showType: Boolean) {
     val (opts, _) = rememberData("/api/play/filters?kind=search")
     val genres = opts?.optJSONArray("genres").strs()
     Column(Modifier.fillMaxWidth()) {
-        Toggle("Only with audio description", SearchF.ad) { SearchF.ad = it }
+        if (!Engine.audioOnly) Toggle("Only with audio description", SearchF.ad) { SearchF.ad = it }
         if (showType) Choice("Look for", listOf("" to "Shows, movies and episodes", "shows" to "Shows", "movies" to "Movies", "episodes" to "Episodes"), SearchF.type) {
             SearchF.type = it; SearchF.save()
         }
-        Choice("Watched", listOf("" to "Any", "unplayed" to "Not watched"), SearchF.state) { SearchF.state = it; SearchF.save() }
+        Choice(words("Watched"), listOf("" to "Any", "unplayed" to words("Not watched")), SearchF.state) { SearchF.state = it; SearchF.save() }
         Choice("Genre", listOf("" to "Any") + genres.map { it to it }, SearchF.genre) { SearchF.genre = it; SearchF.save() }
     }
 }

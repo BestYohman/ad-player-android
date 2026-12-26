@@ -28,6 +28,10 @@ import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.roundToInt
 
+/** On a server with no videos (or for a title that is only sound), "watched" is "finished" and "watching" "listening". */
+fun words(t: String, it: Item? = null): String = if (!Engine.audioOnly && it?.audioOnly != true) t
+    else t.replace("Unwatched", "Not finished").replace("watching", "listening").replace("watched", "finished").replace("Watched", "Finished")
+
 /** Everything the app does: who you are, where it plays, the lists, playing, and playing together. */
 object Engine {
     val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate + CoroutineExceptionHandler { _, e ->
@@ -54,8 +58,11 @@ object Engine {
     }
     fun sOn(k: String) = sOpt(k).let { it == "1" || it == "true" }
     val watchUI: Boolean get() = sight != "none"
+    /** The server has no videos, only sound to listen to (all of it audio description): nothing about pictures, subtitles
+     *  or what has description and what hasn't. */
+    val audioOnly: Boolean get() = me?.optBoolean("audio_only", false) == true
     /** The video can be played on this phone (full vision, or low vision with the video on). */
-    val videoOK: Boolean get() = role == "watch" && (sight == "full" || (sight == "low" && sOn("video")))
+    val videoOK: Boolean get() = !audioOnly && role == "watch" && (sight == "full" || (sight == "low" && sOn("video")))
 
     /** Saves how she sees the screen (or a low-vision setting) on the PC; used at once. */
     private var sightSeq = 0
@@ -317,7 +324,7 @@ object Engine {
     suspend fun loadDevices(announce: Boolean) {
         val phones = mutableListOf<Dev>()
         if (videoOK) phones.add(Dev("__video", "$here - the video"))
-        phones.add(Dev("__local", "$here - just the audio"))
+        phones.add(Dev("__local", if (audioOnly) here else "$here - just the audio"))
         var tvs = listOf<Dev>()
         var other = ""
         try {
@@ -433,7 +440,7 @@ object Engine {
 
     fun openList(kind: String, parent: String = "", title: String? = null, q: String = "", quiet: Boolean = false) {
         stack.clear()
-        stack.add(View(kind, parent, title ?: TITLES[kind] ?: "", q, nav = !quiet))
+        stack.add(View(kind, parent, title ?: (if (audioOnly && kind == "shows") "Shows" else if (audioOnly && kind == "movies") "Movies" else TITLES[kind]) ?: "", q, nav = !quiet))
         load(!quiet)
     }
 
@@ -785,7 +792,7 @@ object Engine {
         if (rc != null) rcClose(quiet = true)
         if (together) { phoneForTogether(); tgStartVideo(it, resume); return }
         if (tg != null) tgLeave(true)
-        when (dev) {
+        when (if (dev == "__video" && it.audioOnly) "__local" else dev) {
             "__video" -> videoStart(it.id, it.label, resume, hint = it.resumeTicks / 1e7)
             "__local" -> listenStart(it.id, it.label, resume, hint = it.resumeTicks / 1e7, any = it.hasAd == false)
             "" -> say("Choose where to play it first.")
@@ -3328,7 +3335,7 @@ object Engine {
     private val actsVideo = listOf("about", "together", "over", "watched", "download", "fav", "ask_ad")
     fun listActs(kind: String): List<String> {
         val a = me?.optJSONObject("list_prefs")?.optJSONArray(kind) ?: return if (kind == "books") actsBooks else actsVideo
-        return (0 until a.length()).map { a.optString(it) }
+        return (0 until a.length()).map { a.optString(it) }.filter { !(audioOnly && it == "ask_ad") }
     }
     fun opensAbout(kind: String) = me?.optJSONObject("list_prefs")?.optString(kind + "_open") == "about"
     fun setListPrefs(form: Map<String, String>, said: String) = launchSafe {
@@ -3827,6 +3834,7 @@ object Engine {
         if (ready && t.kind != "book") text += " " + when {
             t.role == "video" -> "You have the video."
             loc?.hasAd == false -> "You hear the soundtrack."
+            audioOnly -> ""
             else -> "You hear the audio description."
         }
         val chs = bk?.chapters?.size ?: 0
@@ -3957,7 +3965,7 @@ object Engine {
         val w = (if (r.s("kind") == "book") "listen to " else "watch ") + r.s("title")
         val others = r.optJSONArray("names").strs().filter { it != r.s("by") }
         // a play together partner playing it: theirs to join
-        if (r.b("partner")) return "${r.s("by")} is ${if (r.s("kind") == "book" || r.s("mode") == "audio") "listening to" else "watching"} ${r.s("title")}" +
+        if (r.b("partner")) return "${r.s("by")} is ${if (r.s("kind") == "book" || r.s("mode") == "audio" || audioOnly) "listening to" else "watching"} ${r.s("title")}" +
             (if (r.s("dev").isNotEmpty()) " on their ${r.s("dev")}" else "") + " - you're play together partners. Join to ${if (r.s("kind") == "book") "listen" else "watch"} with them, in step."
         if (r.b("tv")) return "Your ${r.s("dev").ifEmpty { "TV" }} is playing ${r.s("title")}. Join to carry on here, in step with it."
         if (r.b("self")) return "Take ${r.s("title")} with you: Join plays it here, in step with the TV."

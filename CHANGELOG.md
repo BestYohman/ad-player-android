@@ -2,6 +2,10 @@
 
 Each version below is a release on GitHub (Releases, "v1.8.0" and so on). The newest is also "AD Player (latest)".
 
+## 1.69.0 - 2026-12-26
+- With a server that has no videos, only sound to listen to (AD Player Server 0.5.2): the lists and buttons about videos, subtitles and what has no audio description are gone - Shows without audio description, Requests, With AD, Video quality, Skip openings. It says finished and Continue listening instead of watched and watching.
+- A title that is only sound plays as sound, whatever Play on is set to on this phone.
+
 ## 1.68.0 - 2026-12-25
 - Admin, Add my own AD: send a described file you have for a movie or a TV episode - a sound file, a zip, or a whole described video. You check what it's for, then it is added like any other AD. Also on a movie's and a season's page in Admin, Library. Needs the PC at 2.98.0.
 

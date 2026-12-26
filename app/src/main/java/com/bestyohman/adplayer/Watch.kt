@@ -265,7 +265,7 @@ object W {
         played[it.id] = on
         Engine.launchSafe {
             val d = Api.post("/api/play/played", mapOf("item" to it.id, "on" to if (on) "1" else "0"))
-            if (d.err().isNotEmpty()) { played.remove(it.id); Engine.say(d.err()) } else { Engine.say(d.s("message")); refresh++ }
+            if (d.err().isNotEmpty()) { played.remove(it.id); Engine.say(d.err()) } else { Engine.say(words(d.s("message"), it)); refresh++ }
         }
     }
 }
@@ -732,7 +732,7 @@ private fun MiniPlayer() {
             if (st.hasNext && !st.book) MiniBtn(Ic.Next, "Next episode") { Engine.cmd("next") }
             else if (st.book && st.hasNext) MiniBtn(Ic.Next, "Next chapter") { Engine.cmd("next") }
             val tid = trkItem()
-            if (tid.isNotEmpty()) MiniBtn(Ic.Subtitles, "Audio and subtitles") { W.trk = tid }
+            if (tid.isNotEmpty() && !Engine.audioOnly) MiniBtn(Ic.Subtitles, "Audio and subtitles") { W.trk = tid }
         }
         if (len > 0) Box(Modifier.fillMaxWidth().height(if (Look.low) 5.dp else 3.dp).background(if (Look.low) ESub.copy(alpha = 0.35f) else Color(0x40FFFFFF))) {
             Box(Modifier.fillMaxHeight().fillMaxWidth((pos / len).toFloat().coerceIn(0f, 1f)).background(EGreen))
@@ -846,8 +846,8 @@ private fun Drawer(close: () -> Unit) {
             if (home == null) entry("Audiobooks", Ic.Book) { W.openTab("books", Page("books")) }        // not loaded yet
             entry("Favorites", Ic.HeartFull) { W.openTab("home", Page("favorites")) }
             entry("Downloads", Ic.Download) { W.openTab("downloads") }
-            entry("Without audio description", Ic.Ear) { W.openTab("lib", Page("list", "noad", "Without audio description")) }
-            entry("Requests for audio description", Ic.Ear) { W.openTab("lib", Page("list", "requests", "Requests for audio description")) }
+            if (!Engine.audioOnly) entry("Without audio description", Ic.Ear) { W.openTab("lib", Page("list", "noad", "Without audio description")) }
+            if (!Engine.audioOnly) entry("Requests for audio description", Ic.Ear) { W.openTab("lib", Page("list", "requests", "Requests for audio description")) }
             entry("Settings", Ic.Settings) { W.go(Page("settings")) }
             entry("Sign out", Ic.Logout) { Engine.signOut() }
         }
@@ -885,7 +885,7 @@ fun Poster(item: Item?, src: String, w: Int, modifier: Modifier, fallback: Strin
                 played -> Badge(Modifier.align(Alignment.BottomEnd)) { Icon(Ic.Check, null, tint = EInk, modifier = Modifier.size(16.dp)) }
                 item.unplayed > 0 -> Badge(Modifier.align(Alignment.TopEnd)) { Text("${item.unplayed}", color = EInk, fontSize = 13.sp, fontWeight = FontWeight.Bold) }
             }
-            if (item.hasAd == true && item.type != "Book") AdMark(Modifier.align(Alignment.TopStart).padding(8.dp))
+            if (item.hasAd == true && !item.audioOnly && item.type != "Book") AdMark(Modifier.align(Alignment.TopStart).padding(8.dp))
             if (item.pct in 1..99 && !played) Box(Modifier.align(Alignment.BottomStart).fillMaxWidth().height(4.dp).background(Color(0x66000000))) {
                 Box(Modifier.fillMaxHeight().fillMaxWidth(item.pct / 100f).background(EGreen))
             }
@@ -1131,7 +1131,7 @@ private val HOME_ROWS = listOf(
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun WebHome(p: Page) {
-    val rows = HOME_ROWS.map { r ->
+    val rows = HOME_ROWS.filter { !(Engine.audioOnly && it.kind == "recent") }.map { r ->
         val path = if (Engine.offline) null else if (r.kind.startsWith("books_")) "/api/play/books/list?kind=${r.kind}" else "/api/play/list?kind=${r.kind}${r.query}"
         r to rememberData(path)
     }
@@ -1245,7 +1245,7 @@ private fun HeroSlide(it: Item, k: String) {
             .border(Look.line, ELine, RoundedCornerShape(24.dp))) {
             if (art.isNotEmpty() && Look.posters) AsyncImage(picUrl(art, 1280), null, Img.loader, Modifier.fillMaxWidth().aspectRatio(16f / 9f), contentScale = ContentScale.Crop)
             Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Text((if (k == "continue") "Continue watching" else if (k == "recent") "New with audio description" else "With audio description").uppercase(),
+                Text((if (k == "continue") words("Continue watching") else if (Engine.audioOnly) (if (it.type == "Movie") "New movie" else "New show") else if (k == "recent") "New with audio description" else "With audio description").uppercase(),
                     color = EFg, fontSize = 13.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = 1.sp)
                 Text(title, color = EFg, fontSize = 24.sp, fontWeight = FontWeight.Bold, lineHeight = 30.sp, modifier = Modifier.semantics { heading() })
                 val bits = (if (ne) listOf(it.newEps()) else if (ep) listOf(it.epTitle(), it.rt.ifEmpty { it.length }) else listOf(if (series) it.years else it.year, it.rt.ifEmpty { it.length }, it.rating))
@@ -1268,7 +1268,7 @@ private fun HeroSlide(it: Item, k: String) {
         Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0f to Color(0x1A0B0D11), 0.58f to Color(0xB80B0D11), 1f to EBg)))
         Column(Modifier.align(Alignment.BottomStart).padding(start = 16.dp, end = 16.dp, bottom = 40.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Text(
-                (if (k == "continue") "Continue watching" else if (k == "recent") "New with audio description" else "With audio description").uppercase(),
+                (if (k == "continue") words("Continue watching") else if (Engine.audioOnly) (if (it.type == "Movie") "New movie" else "New show") else if (k == "recent") "New with audio description" else "With audio description").uppercase(),
                 color = EGreen, fontSize = 13.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = 1.6.sp
             )
             Text(title, color = EFg, fontSize = 34.sp, fontWeight = FontWeight.ExtraBold, lineHeight = 36.sp, maxLines = 2,
@@ -1277,7 +1277,7 @@ private fun HeroSlide(it: Item, k: String) {
                 val bits = (if (ne) listOf(it.newEps()) else if (ep) listOf(it.epTitle(), it.rt.ifEmpty { it.length }) else listOf(if (series) it.years else it.year, it.rt.ifEmpty { it.length }, it.rating))
                     .filter { b -> b.isNotEmpty() }
                 Text(bits.joinToString("  ·  "), color = Color(0xFFD6DBE3), fontSize = 15.sp)
-                if (it.hasAd != false) Text("AD", color = Color(0xFFD6DBE3), fontSize = 11.sp, fontWeight = FontWeight.Black,
+                if (it.hasAd != false && !it.audioOnly) Text("AD", color = Color(0xFFD6DBE3), fontSize = 11.sp, fontWeight = FontWeight.Black,
                     modifier = Modifier.border(1.5.dp, Color(0xFFD6DBE3), RoundedCornerShape(6.dp)).padding(horizontal = 6.dp, vertical = 1.dp)
                         .semantics { contentDescription = "Audio description" })
                 if (it.resume.isNotEmpty()) Text("Resumes at ${it.resume}", color = Color(0xFFD6DBE3), fontSize = 15.sp)
@@ -1359,7 +1359,7 @@ private fun HomePage(p: Page, favorites: Boolean, openDrawer: () -> Unit) {
                     }
                 }
             }
-            posterRow("Continue Watching", home.itemList("resume"), 300.dp, wide = true)
+            posterRow(if (Engine.audioOnly) "Continue Listening" else "Continue Watching", home.itemList("resume"), 300.dp, wide = true)
             posterRow("Next Up", home.itemList("next_up"), 300.dp, wide = true)
             val bl = books?.itemList() ?: emptyList()
             posterRow("Continue Listening", bl, 170.dp, square = true, onMore = { W.openTab("books", Page("books")) })
@@ -1671,7 +1671,7 @@ private fun DetailPage(p: Page, openDrawer: () -> Unit) {
                             if (info.type == "Series") j.i("season_count").let { n -> if (n > 0) "$n season" + (if (n == 1) "" else "s") else "" } else info.length,
                             info.rating, if (info.score.isNotEmpty()) "★ ${info.score}" else "").filter { it.isNotEmpty() }.joinToString(" · ")
                         if (meta.isNotEmpty()) Text(meta, color = EFg, fontSize = 15.sp)
-                        if (info.resume.isNotEmpty()) Text((if (info.pct > 0) "${info.pct}% watched · " else "") + "Resumes at ${info.resume}", color = EFg, fontSize = 15.sp)
+                        if (info.resume.isNotEmpty()) Text((if (info.pct > 0) words("${info.pct}% watched · ", info) else "") + "Resumes at ${info.resume}", color = EFg, fontSize = 15.sp)
                     }
                 }
             } else item {
@@ -1728,7 +1728,7 @@ private fun DetailPage(p: Page, openDrawer: () -> Unit) {
                                 if (info.type == "Series") j.i("season_count").let { n -> if (n > 0) "$n season" + (if (n == 1) "" else "s") else "" } else info.length,
                                 info.rating, if (info.score.isNotEmpty()) "★ ${info.score}" else "").filter { it.isNotEmpty() }.joinToString(" · ")
                             if (meta.isNotEmpty()) Text(meta, color = ESub, fontSize = 15.sp, lineHeight = 20.sp, style = onPicText, modifier = Modifier.padding(top = 4.dp))
-                            if (info.resume.isNotEmpty()) Text((if (info.pct > 0) "${info.pct}% watched · " else "") + "Resumes at ${info.resume}",
+                            if (info.resume.isNotEmpty()) Text((if (info.pct > 0) words("${info.pct}% watched · ", info) else "") + "Resumes at ${info.resume}",
                                 color = ESub, fontSize = 15.sp, lineHeight = 20.sp, style = onPicText)
                         }
                     }
@@ -1773,8 +1773,8 @@ private fun DetailPage(p: Page, openDrawer: () -> Unit) {
                         }
                     }
                     val pl = W.isPlayed(info)
-                    val mark = if (pl) "Mark as not watched" else "Mark as watched"
-                    ActBtn(if (pl) Ic.SeenFull else Ic.Seen, "Watched", mark, bm, on = pl, long = mark) { W.markPlayed(info, !pl) }
+                    val mark = words(if (pl) "Mark as not watched" else "Mark as watched", info)
+                    ActBtn(if (pl) Ic.SeenFull else Ic.Seen, words("Watched", info), mark, bm, on = pl, long = mark) { W.markPlayed(info, !pl) }
                     // play together partners: the show's (an episode's is its show's) or the film's
                     when {
                         info.type == "Series" -> PartnerButton("series", info.id, info.name, bm)
@@ -1897,7 +1897,7 @@ private fun EpRow(it: Item) {
                 .width(150.dp).aspectRatio(16f / 9f), it.name)
             Column(Modifier.weight(1f).growBeside(g).padding(start = 12.dp, end = if (g != null) 40.dp else 0.dp)) {
                 Text(it.epTitle(), color = EFg, fontSize = 16.sp, fontWeight = FontWeight.Bold, lineHeight = 20.sp)
-                val m = listOf(it.length.ifEmpty { it.rt }, if (it.resume.isNotEmpty()) "resumes at ${it.resume}" else if (W.isPlayed(it)) "watched" else "",
+                val m = listOf(it.length.ifEmpty { it.rt }, if (it.resume.isNotEmpty()) "resumes at ${it.resume}" else if (W.isPlayed(it)) words("watched", it) else "",
                     if (it.hasAd == false) "without description" else "").filter { x -> x.isNotEmpty() }.joinToString(" · ")
                 if (m.isNotEmpty()) Text(m, color = ESub, fontSize = 14.sp, modifier = Modifier.padding(top = 2.dp))
                 if (it.overview.isNotEmpty()) Text(it.overview, color = ESub, fontSize = 14.sp, lineHeight = 19.sp, maxLines = 3,
@@ -2440,9 +2440,9 @@ private fun SettingsPage(p: Page, openDrawer: () -> Unit) {
                 "playback" -> {
                     if (Engine.isTv) item { row("Sound delay (playing together)", Engine.tvDelayLabel() + " - for a surround system that's heard late") { tvdOpen = true } }
                     else item { row("Headphone delay (playing together)", Engine.delays.firstOrNull { it.first == Engine.headphoneDelay }?.second ?: Engine.headphoneDelay) { dOpen = true } }
-                    item { row("Video quality", Engine.qualityLabel()) { qOpen = true } }
+                    if (!Engine.audioOnly) item { row("Video quality", Engine.qualityLabel()) { qOpen = true } }
                     item { row("Audio quality away from home", Engine.audioQualityLabel() + " - books and audio description; at home always the original") { aqOpen = true } }
-                    item { switchRow("Skip openings by themselves", "A show's opening theme is skipped without pressing Skip intro (shows whose openings Emby has found). Not while playing together: there, Skip intro skips it for everyone.", "intro_auto", "", "1") }
+                    if (!Engine.audioOnly) item { switchRow("Skip openings by themselves", "A show's opening theme is skipped without pressing Skip intro (shows whose openings Emby has found). Not while playing together: there, Skip intro skips it for everyone.", "intro_auto", "", "1") }
                     item { row("Who can control playing together", if (Engine.tgAllowList.isEmpty()) "Only you, when you start it" else "You, and always: " + Engine.tgAllowList.joinToString(", ")) { tgaOpen = true } }
                 }
                 "downloads" -> {
@@ -2481,7 +2481,7 @@ private fun SettingsPage(p: Page, openDrawer: () -> Unit) {
                     item { card(if (Engine.isTv) "Screen and size" else "How you see the screen", sightName(Engine.sight) + (if (Look.low) " · " + Engine.sOpt("size").replaceFirstChar { it.uppercase() } + " text · " +
                         (SCREENS.firstOrNull { it.first == Engine.sOpt("screen") }?.second ?: "Dark") else "") +
                         (if (Engine.isTv) " · ${(TvSize.opts.firstOrNull { it.first == TvSize.v }?.second ?: "Medium")} on this TV" else ""), Ic.Eye) { W.go(Page("settings", "sight")) } }
-                    item { card("Playback", "Video quality ${Engine.qualityLabel()}", Ic.Play) { W.go(Page("settings", "playback")) } }
+                    item { card("Playback", if (Engine.audioOnly) "Audio quality away from home, playing together" else "Video quality ${Engine.qualityLabel()}", Ic.Play) { W.go(Page("settings", "playback")) } }
                     if (!Engine.isTv) item { card("Play on", dev, Ic.Cast) { castOpen = true } }
                     if (Engine.isTv) item { PlayFromPhoneCard() }
                     if (Engine.devHelp.isNotEmpty()) item { Text(Engine.devHelp, color = ESub, fontSize = 13.sp, modifier = Modifier.padding(horizontal = 24.dp, vertical = 2.dp)) }
@@ -2489,7 +2489,7 @@ private fun SettingsPage(p: Page, openDrawer: () -> Unit) {
                     item { card("Favorites", "Shows and movies you marked", Ic.HeartFull) { W.go(Page("favorites")) } }
                     item { card("History", "What you played, day by day", Ic.Restart) { W.go(Page("history")) } }
                     item { card("Stats", "Your week, month or year: books, films and TV", Ic.Chart) { W.go(Page("stats")) } }
-                    item { card("Audio description", (if (Engine.startAd()) "Start with audio description" else "Start with the usual sound track") +
+                    if (!Engine.audioOnly) item { card("Audio description", (if (Engine.startAd()) "Start with audio description" else "Start with the usual sound track") +
                         (if (Engine.soundLang().isNotEmpty()) ", in " + Engine.soundLangLabel() else "") + " · requests", Ic.Ear) { W.go(Page("settings", "ad")) } }
                     // whoever runs the server: its own settings page, inside the app
                     if (ServerSettings.allowed) item { card("Server settings", "AD files, the queue, people and the server's settings", Ic.Settings) { ServerSettings.open = true } }

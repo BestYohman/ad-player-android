@@ -435,7 +435,7 @@ private fun WhereSection() {
         }
         if (Engine.dev == "__video") QualityButton()
         if (Engine.isPhone) AudioQualityButton()
-        if (Engine.isPhone) IntroSwitch()
+        if (Engine.isPhone && !Engine.audioOnly) IntroSwitch()
         if (Engine.tg != null) DelayButton()
     }
 }
@@ -459,7 +459,8 @@ private fun FindSection() {
         if (!books) SearchFilters(showType = false)
         val btns = if (books) listOf(
             "Continue listening" to "books_continue", "All books" to "books_all", "Series" to "books_series", "Authors" to "books_authors"
-        ) else listOf(
+        ) else if (Engine.audioOnly) listOf("Continue listening" to "continue_$w", (if (w == "movies") "All movies" else "All shows") to w, "Favorites" to "favorites_$w")
+        else listOf(
             "Continue watching" to "continue_$w", (if (w == "movies") "All movies" else "All shows") to w,
             "Favorites" to "favorites_$w", (if (w == "movies") "Movies without audio description" else "Shows without audio description") to "noad_$w",
             "Requests for audio description" to "requests"
@@ -513,7 +514,7 @@ private fun AccountSection() {
             OutlinedButton(onClick = { Engine.push(Engine.View("history", title = "History")) }) { Text("History - what you played, day by day") }
             OutlinedButton(onClick = { Engine.push(Engine.View("stats", title = "Stats")) }) { Text("Stats - a week, a month or a year") }
             OutlinedButton(onClick = { Engine.push(Engine.View("lists_prefs", title = "Titles in lists")) }) { Text("Titles in lists") }
-            OutlinedButton(onClick = { Engine.push(Engine.View("sound_prefs", title = "Sound")) }) { Text("Sound") }
+            if (!Engine.audioOnly) OutlinedButton(onClick = { Engine.push(Engine.View("sound_prefs", title = "Sound")) }) { Text("Sound") }
             var tga by remember { mutableStateOf(false) }
             OutlinedButton(onClick = { tga = true }) { Text("Who can control playing together") }
             if (tga) TgAllowDialog { tga = false }
@@ -804,8 +805,8 @@ private fun AboutView(item: Item) {
                 x.s("genres")
             ).filter { it.isNotEmpty() }
             if (meta.isNotEmpty()) lines.add(meta.joinToString(". ") + ".")
-            lines.add(if (item.hasAd == false) "No audio description." else "With audio description.")
-            if (item.played) lines.add("Watched.") else if (item.resume.isNotEmpty()) lines.add("Resumes at ${item.resume}.")
+            if (!item.audioOnly) lines.add(if (item.hasAd == false) "No audio description." else "With audio description.")
+            if (item.played) lines.add(words("Watched.", item)) else if (item.resume.isNotEmpty()) lines.add("Resumes at ${item.resume}.")
             x.s("tagline").takeIf { it.isNotEmpty() }?.let { lines.add(it) }
             x.s("overview").ifEmpty { item.overview }.takeIf { it.isNotEmpty() }?.let { lines.add(it) }
             val people = x.optJSONArray("people")
@@ -832,7 +833,7 @@ private fun AboutView(item: Item) {
                 bs.add((if (item.resume.isNotEmpty()) "Resume from ${item.resume}" else "Play") to { Engine.start(item, item.resume.isNotEmpty()) })
                 bs.add("Play together" to { Engine.start(item, item.resume.isNotEmpty(), together = true) })
                 if (item.resume.isNotEmpty()) bs.add("Start over" to { Engine.start(item, false) })
-                bs.add((if (pl) "Mark as not watched" else "Mark as watched") to { W.markPlayed(item, !pl) })
+                bs.add(words(if (pl) "Mark as not watched" else "Mark as watched", item) to { W.markPlayed(item, !pl) })
                 bs.add(dlLabel(item) to { dlDo(item) { dlAsk = true } })
             }
             if (item.type == "Series") bs.add("Seasons" to { Engine.push(Engine.View("seasons", item.id, "${item.label} seasons")) })
@@ -967,8 +968,8 @@ private fun ListsPrefs() {
         listOf(
             Triple("books", "Books", listOf("about" to "About it", "together" to "Play together", "over" to "Start over", "chapters" to "Chapters",
                 "bookmarks" to "Bookmarks", "download" to "Download", "finished" to "Mark as finished", "delete" to "Delete (for those allowed to)")),
-            Triple("video", "Shows and movies", listOf("about" to "About it", "together" to "Play together", "over" to "Start over", "watched" to "Mark as watched",
-                "download" to "Download", "fav" to "Favorite", "ask_ad" to "Ask for audio description", "delete" to "Delete (for those allowed to)"))
+            Triple("video", "Shows and movies", listOf("about" to "About it", "together" to "Play together", "over" to "Start over", "watched" to words("Mark as watched"),
+                "download" to "Download", "fav" to "Favorite", "ask_ad" to "Ask for audio description", "delete" to "Delete (for those allowed to)").filter { !(Engine.audioOnly && it.first == "ask_ad") })
         ).forEach { (k, name, all) ->
             Heading("$name: on each title in a list")
             val on = Engine.listActs(k)
@@ -1274,7 +1275,7 @@ private fun EpisodeRow(item: Item) {
                 Text(t, fontWeight = FontWeight.SemiBold, style = MaterialTheme.typography.bodyMedium)
                 val m = mutableListOf<String>()
                 if (item.length.isNotEmpty()) m.add(item.length)
-                if (item.resume.isNotEmpty()) m.add("resumes at ${item.resume}") else if (item.played) m.add("watched")
+                if (item.resume.isNotEmpty()) m.add("resumes at ${item.resume}") else if (item.played) m.add(words("watched", item))
                 if (item.hasAd == false) m.add("no audio description")
                 Text(m.joinToString(" · "), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 if (item.overview.isNotEmpty()) Text(
@@ -1383,8 +1384,8 @@ private fun WatchButton(item: Item, season: Boolean = false) {
     val pl = W.isPlayed(item)
     OutlinedButton(
         onClick = { W.markPlayed(item, !pl) },
-        modifier = Modifier.semantics { contentDescription = "Mark ${item.label}" + (if (season) ", every episode," else "") + (if (pl) " as not watched" else " as watched") }
-    ) { Text(if (pl) "Mark as not watched" else "Mark as watched") }
+        modifier = Modifier.semantics { contentDescription = "Mark ${item.label}" + (if (season) ", every episode," else "") + words(if (pl) " as not watched" else " as watched", item) }
+    ) { Text(words(if (pl) "Mark as not watched" else "Mark as watched", item)) }
 }
 
 /** The plain list - for people who only listen, for audiobooks and for requests. As on the iPhone, each row is one
@@ -1473,12 +1474,12 @@ private fun SimpleRow(item: Item, v: Engine.View) {
                 val pl = W.isPlayed(item)
                 val ch = Engine.listActs("video").mapNotNull<String, Pair<String, () -> Unit>> { a ->
                     when (a) {
-                        "watched" -> (if (pl) "Mark as not watched, every episode" else "Mark as watched, every episode") to { W.markPlayed(item, !pl) }
+                        "watched" -> words(if (pl) "Mark as not watched, every episode" else "Mark as watched, every episode", item) to { W.markPlayed(item, !pl) }
                         "delete" -> if (Engine.canDelete(item)) "Delete…" to { Engine.deleteStart(item) } else null
                         else -> null
                     }
                 }
-                RowButton(item.label + (if (item.count > 0) ", ${item.count} episode" + (if (item.count == 1) "" else "s") else "") + item.adPart() + (if (pl) ", watched" else ""),
+                RowButton(item.label + (if (item.count > 0) ", ${item.count} episode" + (if (item.count == 1) "" else "s") else "") + item.adPart() + (if (pl) words(", watched", item) else ""),
                     acts(*ch.map { act(it.first, it.second) }.toTypedArray())) {
                     Engine.push(Engine.View("episodes", item.id, v.title.removeSuffix(" seasons") + ", " + item.label))
                 }
@@ -1490,7 +1491,7 @@ private fun SimpleRow(item: Item, v: Engine.View) {
                 val pl = W.isPlayed(item)
                 val p = mutableListOf(item.label)
                 if (item.length.isNotEmpty()) p.add(item.length)
-                if (item.resume.isNotEmpty() && !pl) p.add("resumes at ${item.resume}") else if (pl) p.add("watched")
+                if (item.resume.isNotEmpty() && !pl) p.add("resumes at ${item.resume}") else if (pl) p.add(words("watched", item))
                 if (item.hasAd == false) p.add("no audio description")
                 val fr = remember { androidx.compose.ui.focus.FocusRequester() }
                 val want = Engine.focusId == item.id
@@ -1501,7 +1502,7 @@ private fun SimpleRow(item: Item, v: Engine.View) {
                         "about" -> if (vid) "About it" to { Engine.openAbout(item) } else null
                         "together" -> "Play together" to { Engine.start(item, item.resume.isNotEmpty(), together = true) }
                         "over" -> if (item.resume.isNotEmpty()) "Start over" to { Engine.start(item, false) } else null
-                        "watched" -> if (vid) (if (pl) "Mark as not watched" else "Mark as watched") to { W.markPlayed(item, !pl) } else null
+                        "watched" -> if (vid) words(if (pl) "Mark as not watched" else "Mark as watched", item) to { W.markPlayed(item, !pl) } else null
                         "download" -> if (vid) dlLabel(item) to { dlDo(item) { dlAsk = true } } else null
                         "fav" -> if (item.type == "Movie") (if (item.favorite) "Remove from favorites" else "Add to favorites") to { Engine.toggleFavorite(item) } else null
                         "ask_ad" -> if (item.hasAd == false) (if (item.requested) "Asked for audio description" else "Ask for audio description") to { Engine.askForAd(item) } else null
