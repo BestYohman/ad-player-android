@@ -1685,12 +1685,60 @@ object Engine {
             }
             else -> return
         }
-        var f = form + ("at" to (System.currentTimeMillis() / 1000.0).toString())
+        // (paused, and still where it was then: the place is from when it stopped there, not from now - another device may
+        // have gone on since)
+        val still = stillFor()
+        var f = form + ("at" to (System.currentTimeMillis() / 1000.0 - still).toString())
+        if (still > 0 && !finished) f = f + ("ago" to still.toString())
         if (Api.asPass.isNotEmpty()) f = f + ("as_pass" to Api.asPass)      // (sent from a phone: the place is that person's)
         form["item"]?.let { Offline.notePos(it, form["pos"]?.toDoubleOrNull() ?: 0.0) }
         // a book: how long was listened since the last save (kept, for Audiobookshelf's stats, if the PC can't be reached)
         val chunk = if (path == "/api/play/books/save") bookChunk(form["item"] ?: "", form["pos"]?.toDoubleOrNull() ?: 0.0) else null
         scope.launch { sendPlace(path, f, chunk) }
+    }
+
+    // ---------------------------------------------------------------- left paused, and gone on with on another device
+    private var stillOf: Any? = null; private var stillSince = 0L       // what stands still here (paused), and since when
+
+    private fun onHere(): Any? = when (mode) {
+        Mode.AUDIO -> loc?.takeIf { it.ready && mediaReady }
+        Mode.VIDEO -> vd?.takeIf { mediaReady }
+        Mode.BOOK -> bk?.takeIf { it.ready && mediaReady }
+        else -> null
+    }
+    private fun posHere(): Double = when (mode) { Mode.BOOK -> bookPos(); Mode.AUDIO -> audioPos(); else -> exo.currentPosition / 1000.0 }
+
+    /** Paused here, or moved while paused. */
+    private fun standsStill() { val x = onHere(); if (x != null && !exo.playWhenReady) { stillOf = x; stillSince = SystemClock.elapsedRealtime() } }
+
+    /** For how long (seconds) it has stood still where it is - when that's more than a minute, else 0. */
+    private fun stillFor(): Double {
+        val x = onHere() ?: return 0.0
+        if (stillOf !== x || exo.playWhenReady) return 0.0
+        return ((SystemClock.elapsedRealtime() - stillSince) / 1000.0).let { if (it > 60) it else 0.0 }
+    }
+
+    /** Played again after a while: a newer place from another device (the TV, last night) is carried on from. */
+    private fun comeBack() {
+        val was = stillOf; stillOf = null
+        val me = onHere() ?: return
+        if (was !== me || tg != null || rcOn) return
+        val gone = (SystemClock.elapsedRealtime() - stillSince) / 1000.0
+        if (gone < 60) return
+        val book = mode == Mode.BOOK
+        val id = if (book) bk?.id else loc?.item ?: vd?.item
+        if (id.isNullOrEmpty()) return
+        val from = posHere()
+        scope.launch {
+            val d = try { Api.get("/api/play/place?kind=${if (book) "book" else "video"}&id=${enc(id)}") } catch (e: Exception) { return@launch }
+            if (d.err().isNotEmpty() || !d.has("ago") || onHere() !== me || tg != null || stillOf != null) return@launch
+            val pos = d.d("pos")
+            if (d.b("finished") || pos <= 30 || d.d("ago") > gone - 5 || abs(pos - from) < 30 || abs(posHere() - from) > 20) return@launch
+            val to = max(0.0, pos - 2)
+            carLog("player: ${fmtTime(to)} is newer (another device) than ${fmtTime(from)} here - going on from there")
+            if (mode == Mode.AUDIO) exo.seekTo((max(0.0, to - (loc?.off ?: 0.0)) * 1000).toLong()) else seekTo(to)
+            say("Carrying on from ${fmtTime(to)}, where it was left on another device.")
+        }
     }
 
     // ---------------------------------------------------------------- listening while the PC can't be reached (books)
@@ -1901,6 +1949,7 @@ object Engine {
                 Player.PLAY_WHEN_READY_CHANGE_REASON_END_OF_MEDIA_ITEM -> "end of it"
                 else -> "reason $reason"
             } + ")")
+            if (playWhenReady) comeBack() else standsStill()
             if (!playWhenReady && tg != null && (reason == Player.PLAY_WHEN_READY_CHANGE_REASON_AUDIO_BECOMING_NOISY ||
                     reason == Player.PLAY_WHEN_READY_CHANGE_REASON_AUDIO_FOCUS_LOSS)) tgPauseHere()
         }
@@ -1916,6 +1965,7 @@ object Engine {
                 (if (mediaItem?.localConfiguration?.uri?.scheme == "file") ", from the phone" else if (mediaItem != null) ", from the PC" else "") + ", reason $reason)")
         }
         override fun onPositionDiscontinuity(oldPosition: Player.PositionInfo, newPosition: Player.PositionInfo, reason: Int) {
+            if (reason == Player.DISCONTINUITY_REASON_SEEK) standsStill()
             if (reason == Player.DISCONTINUITY_REASON_SEEK) lastSeekAt = System.currentTimeMillis()
         }
     }
