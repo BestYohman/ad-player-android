@@ -435,7 +435,7 @@ private fun WhereSection() {
         }
         if (Engine.dev == "__video") QualityButton()
         if (Engine.isPhone) AudioQualityButton()
-        if (Engine.isPhone && !Engine.audioOnly) IntroSwitch()
+        if (Engine.isPhone) IntroSwitch()
         if (Engine.tg != null) DelayButton()
     }
 }

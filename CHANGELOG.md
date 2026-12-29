@@ -2,6 +2,9 @@
 
 Each version below is a release on GitHub (Releases, "v1.8.0" and so on). The newest is also "AD Player (latest)".
 
+## 1.71.0 - 2026-12-29
+- Skip openings by themselves is in Settings, Playback, with a server that is only for listening too. AD Player Server 0.9.0 finds the openings of TV shows itself.
+
 ## 1.70.0 - 2026-12-27
 - Fixed: a phone or TV left paused could take a book, movie or episode back to its old place after you had gone on with it on another device.
 - Play, after it has been paused for a while, looks for a newer place first and carries on from there - in the car too. Needs the PC at 2.98.3.

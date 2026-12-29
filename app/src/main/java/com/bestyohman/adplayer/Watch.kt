@@ -2442,7 +2442,7 @@ private fun SettingsPage(p: Page, openDrawer: () -> Unit) {
                     else item { row("Headphone delay (playing together)", Engine.delays.firstOrNull { it.first == Engine.headphoneDelay }?.second ?: Engine.headphoneDelay) { dOpen = true } }
                     if (!Engine.audioOnly) item { row("Video quality", Engine.qualityLabel()) { qOpen = true } }
                     item { row("Audio quality away from home", Engine.audioQualityLabel() + " - books and audio description; at home always the original") { aqOpen = true } }
-                    if (!Engine.audioOnly) item { switchRow("Skip openings by themselves", "A show's opening theme is skipped without pressing Skip intro (shows whose openings Emby has found). Not while playing together: there, Skip intro skips it for everyone.", "intro_auto", "", "1") }
+                    item { switchRow("Skip openings by themselves", "A show's opening theme is skipped without pressing Skip intro (for shows whose openings are known). Not while playing together: there, Skip intro skips it for everyone.", "intro_auto", "", "1") }
                     item { row("Who can control playing together", if (Engine.tgAllowList.isEmpty()) "Only you, when you start it" else "You, and always: " + Engine.tgAllowList.joinToString(", ")) { tgaOpen = true } }
                 }
                 "downloads" -> {

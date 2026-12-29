@@ -5,7 +5,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 
-/** Skip intro: where a show's opening theme is comes from the PC (Emby finds it), for what plays on this device, alone
+/** Skip intro: where a show's opening theme is comes from the PC, for what plays on this device, alone
  *  or together. Together it skips for everyone, so only someone who controls it gets the button. */
 object Intro {
     private var id = ""
