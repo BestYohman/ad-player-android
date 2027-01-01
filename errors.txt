@@ -1,0 +1,3 @@
+e: file://app/src/main/java/com/bestyohman/adplayer/Engine.kt:422:17 Unresolved reference 'mutableIntStateOf'.
+e: file://app/src/main/java/com/bestyohman/adplayer/Ui.kt:325:19 'operator' modifier is required on 'FirNamedFunctionSymbol kotlin/compareTo' in 'compareTo'.
+e: file://app/src/main/java/com/bestyohman/adplayer/Ui.kt:325:41 'operator' modifier is required on 'FirNamedFunctionSymbol kotlin/compareTo' in 'compareTo'.
