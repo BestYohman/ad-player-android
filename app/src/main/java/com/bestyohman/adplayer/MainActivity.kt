@@ -183,6 +183,7 @@ class MainActivity : ComponentActivity() {
     /** Going home (or to another app) while a video plays: into the small window (before Android 12, by hand). */
     override fun onUserLeaveHint() {
         super.onUserLeaveHint()
+        leaving = true
         if (Build.VERSION.SDK_INT in 26..30 && Pip.wanted && PlayerHolder.exo.playWhenReady)
             try { enterPictureInPictureMode(pipParams()) } catch (e: Exception) { }
     }
@@ -207,6 +208,7 @@ class MainActivity : ComponentActivity() {
     override fun onStart() {
         super.onStart()
         Engine.foreground = true
+        leaving = false
         Cast.init(applicationContext); Cast.discover(true)
         Dlna.init(applicationContext)
         if (Engine.screen == "main") Engine.recheckAddress()
@@ -214,8 +216,23 @@ class MainActivity : ComponentActivity() {
         controller = MediaController.Builder(this, SessionToken(this, ComponentName(this, PlaybackService::class.java))).buildAsync()
     }
 
+    /** Home was pressed (not the TV's screen saver, or the TV turned off). */
+    private var leaving = false
+    /** A TV: the video was stopped as the app left the screen - back on its page, the remote needs a place to be. */
+    private var stoppedAway = false
+
+    override fun onResume() {
+        super.onResume()
+        if (!stoppedAway) return
+        stoppedAway = false
+        for (ms in longArrayOf(300, 900)) window.decorView.postDelayed({
+            if (!TvNav.pageHas || ms < 500) runCatching { TvNav.pageFr.requestFocus() }
+        }, ms)
+    }
+
     override fun onStop() {
         Engine.foreground = false
+        if (!isChangingConfigurations && Engine.tvLeft(leaving)) stoppedAway = true
         Cast.discover(false)
         controller?.let { MediaController.releaseFuture(it) }
         controller = null

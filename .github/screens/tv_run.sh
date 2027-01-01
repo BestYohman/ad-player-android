@@ -216,6 +216,15 @@ adb shell input keyevent 4; sleep 3
 keys 19 1; [[ "$(focused)" == @(Home*|Movies*|Shows*) ]] && keys 20 1
 shot tv_08_after 2
 expect "Back stops the video (back on the page)" "$(focused)" "@(Play*|Resume*)"
+# Home stops the video (it played on behind the home screen); the app is back on the title's page
+plays() { adb shell dumpsys media_session | tr -d '\r' | grep -A25 "package=$P" | grep -qE "state=(PlaybackState \{state=)?(PLAYING\(3\)|3)[,} ]" && echo yes || echo no; }
+keys 23 1; sleep 5
+expect "(the video plays)" "$(plays)" "yes"
+adb shell input keyevent 3; sleep 4
+expect "Home stops the video" "$(plays)" "no"
+adb shell am start -W -n $P/.MainActivity >/dev/null; sleep 4
+shot tv_47_after_home 0
+expect "after Home the app is on the title's page, the remote on Play" "$(focused)" "@(Play*|Resume*)"
 # an actor: everything they're in; Back returns to the same actor
 keys 20 12; sleep 1
 ACTOR=$(focused | cut -d'|' -f1)
@@ -312,6 +321,10 @@ expect "the book player starts on Play / Pause" "$(focused)" "@(Pause*|Play*)"
 expect "no volume on a TV" "$(onscreen 'Volume')" "no"
 expect "no Play on in the TV's book player" "$(onscreen 'Play on')" "no"
 expect "Close the player is on the screen" "$(onscreen 'Close the player')" "yes"
+adb shell input keyevent 3; sleep 4
+expect "a book plays on after Home" "$(plays)" "yes"
+adb shell am start -W -n $P/.MainActivity >/dev/null; sleep 4
+[[ "$(focused)" == @(Pause*|Play*) ]] || keys 19 3
 keys 22 1
 expect "right from Play / Pause" "$(focused)" "Forward*"
 keys 20 1

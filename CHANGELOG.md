@@ -2,6 +2,11 @@
 
 Each version below is a release on GitHub (Releases, "v1.8.0" and so on). The newest is also "AD Player (latest)".
 
+## 1.73.0 - 2027-01-01
+- Android TV: pressing Home stops a video, as Back does, and its place is kept. So does changing the input or turning the
+  TV off while it plays. Playing together, only the TV leaves. Audiobooks play on, and a phone can still send something to
+  the TV with the app closed.
+
 ## 1.72.0 - 2027-01-01
 - Letters down the left side of Movies and Shows: press H to go to the ones starting with H (The, A and An are ignored). On a phone you can also slide a finger along them. On a TV, press Left from the first column to get to them. With the no-vision layout there's a Jump to a letter button. They show when the list is sorted by title. Needs the PC at 2.99.0.
 - A movie's or episode's page shows which audio track and subtitles it will play with, and each can be changed there - also while it's playing.

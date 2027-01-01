@@ -3861,6 +3861,18 @@ object Engine {
         cmd("stop"); Api.asPass = ""; after()       // (its place was kept as it stopped)
     }
 
+    /** A TV: the app isn't on the screen any more. Home stops a video (as Back does); so does another input or turning the
+     *  TV off while it plays - only one that was paused is still there after the screen saver. Playing together, this TV
+     *  leaves and the others carry on. What is only listened to (a book) carries on, and a phone can still send something:
+     *  that line is a service of its own. True if it stopped one. */
+    fun tvLeft(home: Boolean): Boolean {
+        if (!isTv || mode != Mode.VIDEO || (!home && !exo.playWhenReady)) return false
+        if (tg != null) tgLeave(true) else stopPhone(true)
+        Api.asPass = ""
+        W.player = false
+        return true
+    }
+
     /** The app was swiped away: playing together and not playing now, it leaves the room - so the others can't
      *  start it again later on a phone with no notification. True if it left. */
     fun leaveIfIdle(playing: Boolean): Boolean {
