@@ -316,8 +316,19 @@ fun MainScreen(act: MainActivity) {
             val l = Engine.items ?: return@LaunchedEffect
             val i = l.indexOfFirst { it.id == Engine.focusId }
             if (Engine.focusId.isEmpty() || i < 0 || (shown && !Engine.browse)) return@LaunchedEffect
-            val before = 1 + (if (showInv) 1 else 0) + (if (shown) 1 else 0) + (if (own) 1 else 3)   // title, invites, mini bar, where, find, the list's heading
+            val before = 1 + (if (showInv) 1 else 0) + (if (shown) 1 else 0) + (if (own) 1 else 3) +   // title, invites, mini bar, where, find, the list's heading
+                (if (!Engine.watchUI && Engine.stack.lastOrNull()?.kind in AZ_KINDS && Az.of(l) != null) 1 else 0)            // (and Jump to a letter)
             runCatching { grid.scrollToItem(before + i) }
+        }
+        // a letter was chosen: to its first title, which takes the focus (so a screen reader goes on from there)
+        LaunchedEffect(Engine.azGo) {
+            val i = Engine.azGo; val l = Engine.items
+            if (i < 0 || l == null || i >= l.size) return@LaunchedEffect
+            val before = 1 + (if (showInv) 1 else 0) + (if (Engine.partnerAsks.isNotEmpty()) 1 else 0) + (if (shown) 1 else 0) + (if (own) 1 else 3) + 1   // (and the button itself)
+            runCatching { grid.scrollToItem(before + i) }
+            Engine.say(Engine.azSaid)
+            Engine.focusId = l[i].id
+            Engine.azGo = -1              // (last: it ends this)
         }
         LazyVerticalGrid(
             columns = GridCells.Fixed(cols),
@@ -456,7 +467,8 @@ private fun FindSection() {
             modifier = Modifier.fillMaxWidth()
         )
         Button(onClick = { Engine.search(q) }, modifier = Modifier.padding(top = 6.dp)) { Text("Search") }
-        if (!books) SearchFilters(showType = false)
+        // (the filters have the poster layouts' light words: on their dark background here too - they were white on light grey)
+        if (!books) Column(Modifier.fillMaxWidth().padding(top = 8.dp).clip(RoundedCornerShape(12.dp)).background(ECard).padding(12.dp)) { SearchFilters(showType = false) }
         val btns = if (books) listOf(
             "Continue listening" to "books_continue", "All books" to "books_all", "Series" to "books_series", "Authors" to "books_authors"
         ) else if (Engine.audioOnly) listOf("Continue listening" to "continue_$w", (if (w == "movies") "All movies" else "All shows") to w, "Favorites" to "favorites_$w")
@@ -746,6 +758,11 @@ fun NowPlaying() {
                 listOf("off" to "Off", "15" to "15 minutes", "30" to "30 minutes", "45" to "45 minutes", "60" to "1 hour", "chapter" to "End of this chapter"),
                 sl, { Engine.setSleep(it) }, { sleepOpen = false })
         }
+        // the sound track and subtitles it plays with, and changing them
+        val tid = if (rc != null) null else Engine.vd?.item ?: Engine.loc?.takeIf { !it.tg && !it.local }?.item
+        var tj by remember(tid) { mutableStateOf<JSONObject?>(null) }
+        LaunchedEffect(tid) { if (tid != null) tj = runCatching { Engine.tracksOf(tid) }.getOrNull() }
+        if (tid != null) TrackLine(tid, tj, plain = true, sound = Engine.vd == null)
         if (st.video && Engine.vd != null) {
             OutlinedButton(onClick = { Engine.fullscreen = true }, modifier = Modifier.fillMaxWidth()) { Text("Full screen") }
             QualityButton()
@@ -846,6 +863,8 @@ private fun AboutView(item: Item) {
         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             bs.forEachIndexed { i, (l, f) -> if (i == 0) Button(onClick = f) { Text(l) } else OutlinedButton(onClick = f) { Text(l) } }
         }
+        // which sound track and subtitles it will play with, and changing them
+        if (vid && !item.audioOnly) TrackLine(item.id, d?.optJSONObject("tracks"), plain = true)
         // the cast: choosing someone lists everything they're in
         val cast = if (book) emptyList() else d?.optJSONArray("people").objs().filter { it.s("id").isNotEmpty() && it.s("name").isNotEmpty() }.take(12)
         if (cast.isNotEmpty()) {
@@ -1052,6 +1071,16 @@ private fun keyed(list: List<Item>): List<Pair<String, Item>> {
     return list.map { val k = "${it.type}:${it.id}"; val n = (seen[k] ?: 0) + 1; seen[k] = n; (if (n == 1) k else "$k#$n") to it }
 }
 
+private val AZ_KINDS = setOf("shows", "movies", "noad_shows", "noad_movies", "favorites_shows", "favorites_movies")
+
+/** "Jump to a letter": a button that opens the letters this list has; choosing one goes to its first title. */
+@Composable
+private fun AzNv(az: Az) {
+    var open by remember { mutableStateOf(false) }
+    OutlinedButton(onClick = { open = true }) { Text("Jump to a letter") }
+    if (open) ChoiceDialog("Jump to a letter", az.letters.map { it to az.said(it) }, "", { c -> Engine.azGo = az.first[c] ?: -1; Engine.azSaid = az.said(c) }, { open = false })
+}
+
 private fun LazyGridScope.listSection(landSpan: Int) {
     val v = Engine.stack.lastOrNull() ?: return
     val list = Engine.items
@@ -1086,6 +1115,8 @@ private fun LazyGridScope.listSection(landSpan: Int) {
     if (list.isEmpty()) { full { Text(noneText(v.kind)) }; return }
     val rich = Engine.watchUI && !v.kind.startsWith("books_") && v.kind != "requests"
     if (!rich) {
+        val az = if (v.kind in AZ_KINDS) Az.of(list) else null
+        if (az != null) full { AzNv(az) }
         items(keyed(list), key = { it.first }, span = { GridItemSpan(maxLineSpan) }) { SimpleRow(it.second, v) }
         return
     }

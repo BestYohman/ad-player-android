@@ -2,6 +2,14 @@
 
 Each version below is a release on GitHub (Releases, "v1.8.0" and so on). The newest is also "AD Player (latest)".
 
+## 1.72.0 - 2027-01-01
+- Letters down the left side of Movies and Shows: press H to go to the ones starting with H (The, A and An are ignored). On a phone you can also slide a finger along them. On a TV, press Left from the first column to get to them. With the no-vision layout there's a Jump to a letter button. They show when the list is sorted by title. Needs the PC at 2.99.0.
+- A movie's or episode's page shows which audio track and subtitles it will play with, and each can be changed there - also while it's playing.
+- Audio and subtitles is there again while playing together, on a phone and on a TV. Each person keeps their own track; the others wait a moment while it changes.
+- Listening to just the sound of a movie or episode: its audio track can be changed too, and the one you chose for a title is used.
+- On a TV, Down from the time bar goes to Play / Pause, so Audio and subtitles is always two presses to the right. Its box opens with the remote on the track that's playing.
+- Fixed: with the no-vision layout, the search filters were white writing on light grey.
+
 ## 1.71.0 - 2026-12-29
 - Skip openings by themselves is in Settings, Playback, with a server that is only for listening too. AD Player Server 0.9.0 finds the openings of TV shows itself.
 

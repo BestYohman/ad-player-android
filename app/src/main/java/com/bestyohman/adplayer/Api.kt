@@ -322,6 +322,8 @@ class Item(val j: JSONObject) {
     val played get() = j.b("played")
     val resume get() = j.s("resume")
     val resumeTicks get() = j.optLong("resume_ticks", 0L)
+    /** The letter it's under in a list by title ("The Matrix": M; a number: #). Empty from an older PC. */
+    val az get() = j.s("az")
     val hasAd get() = j.boolOrNull("has_ad")
     /** Only sound, no video: that is its audio description. */
     val audioOnly get() = j.b("audio_only")

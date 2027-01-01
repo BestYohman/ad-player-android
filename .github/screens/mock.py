@@ -43,6 +43,16 @@ EPS = [
 NINE = it("e_nine", "Episode", "The Venue", label="Precinct 99, season 5 episode 6: The Venue", se=5, ep=6, series_name="Precinct 99",
           series_id="s_nine", thumb=img("e_nine"), pct=30, resume="9 minutes")
 ENC = it("m_enc", "Movie", "Casa Verde", thumb=img("m_enc", "Backdrop"), poster=img("m_enc"), year=2021, pct=60, resume="1 hour")
+# (Movies by title: every letter but a few, for the letters down the left)
+_AZ = ["12 Lanterns", "Amber Road", "Anchor House", "Basin Letters", "Canyon Song", "Cedar Crossing", "Dune Season", "The Ember Light", "Evening Kite", "Falcon Ridge",
+       "Garnet Hill", "Harbor Lights", "A Hazel Morning", "Hollow Country", "Indigo Island", "Juniper", "Kestrel", "Lantern Song", "Marble at Dawn", "The Meadow", "Mosaic",
+       "Nimbus", "Opal Returns", "Pebble Road", "Quarry", "Raven House", "River Letters", "Silver Season", "Sparrow", "Thistle", "Umber", "Velvet Road", "Willow Song", "Yarrow", "Zephyr"]
+AZ_MOVIES = [it(f"az{n}", "Movie", x, label=f"{x} ({1980 + n})", poster=img(["m_magic", "m_west", "m_run", "m_glad"][n % 4]), year=1980 + n,
+                az=(lambda c: c if c.isalpha() else "#")(x.replace("The ", "").replace("A ", "", 1)[0] if x.startswith(("The ", "A ")) else x[0]))
+             for n, x in enumerate(_AZ)]
+TRACKS = {"audio": [{"index": 1, "label": "English - AAC - 5.1 - Default"}, {"index": 2, "label": "Audio description: English - AC3 - 5.1", "ad": True}],
+          "subs": [{"index": 3, "label": "English - SUBRIP", "text": True}, {"index": 4, "label": "English (SDH) - SUBRIP", "text": True}],
+          "ad_index": 2, "main_index": 1, "start_index": 2}
 SEASONS = [it(f"se{n}", "Season", f"Season {n}", poster=img(f"se{n}"), unplayed=u, series_name="The Great Chase", series_id="s_chase")
            for n, u in [(1, 13), (2, 6), (3, 6)]]
 PEOPLE = [{"id": "p1", "name": "Phil Host", "role": "Host", "image": img("p1")}, {"id": "p2", "name": "Rachel Runner", "role": "Rachel", "image": img("p2")},
@@ -57,7 +67,7 @@ def info(i):
                                       next_up=EPS[1], similar=SERIES[1:] + MOVIES[:2], favorite=False, series_id="s_chase")
         return d
     if i == "m_magic":
-        d = dict(MOVIES[0]); d.update(logo="/api/play/img/logo_moonlit/Logo", video_info="1080p H264", audio_info="AAC 5.1 (Default)",
+        d = dict(MOVIES[0]); d.update(tracks=TRACKS, logo="/api/play/img/logo_moonlit/Logo", video_info="1080p H264", audio_info="AAC 5.1 (Default)",
                                        trailer="https://example.com/trailer", tagline="Everything you've wished for.", directors="Susan Director",
                                        people=PEOPLE, similar=MOVIES[1:], chapters=[{"start": 0, "name": "Opening", "image": "/api/play/chapimg/m/0"},
                                        {"start": 600, "name": "The Return", "image": "/api/play/chapimg/m/1"}, {"start": 1800, "name": "The Curse", "image": "/api/play/chapimg/m/2"}])
@@ -65,9 +75,9 @@ def info(i):
     if i == "se1":
         d = dict(SEASONS[0]); d.update(logo="/api/play/img/logo_the/Logo", backdrop=img("s_chase", "Backdrop"), series_name="The Great Chase", overview=LOREM)
         return d
-    for e in EPS + MOVIES + SERIES + [NINE, ENC]:
+    for e in EPS + MOVIES + SERIES + [NINE, ENC] + AZ_MOVIES:
         if e["id"] == i:
-            d = dict(e); d.update(logo="/api/play/img/logo_the/Logo" if e.get("series_id") == "s_chase" else "", chapters=[], people=PEOPLE[:2],
+            d = dict(e); d.update(tracks=TRACKS if e["type"] != "Series" else None, logo="/api/play/img/logo_the/Logo" if e.get("series_id") == "s_chase" else "", chapters=[], people=PEOPLE[:2],
                                   video_info="1080p H264", audio_info="AAC Stereo (Default)", directors="Jean Director")
             if i == "m_west": d["intro"] = {"start": 1.0, "end": 30.0}        # (an opening to skip)
             return d
@@ -141,13 +151,11 @@ def route(path, q):
                            {"id": "v2", "name": "TV shows", "type": "tvshows", "items": SERIES}]}
     if path == "/api/play/info": return info(q.get("id", ""))
     if path == "/api/play/tracks":
-        return {"audio": [{"index": 1, "label": "English - AAC - 5.1 - Default"}, {"index": 2, "label": "Audio description: English - AC3 - 5.1", "ad": True}],
-                "subs": [{"index": 3, "label": "English - SUBRIP", "text": True}, {"index": 4, "label": "English (SDH) - SUBRIP", "text": True}],
-                "ad_index": 2, "main_index": 1}
+        return TRACKS
     if path == "/api/play/list":
         k = q.get("kind", "")
         if k == "episodes": return {"items": EPS}
-        if k == "library": return {"items": MOVIES * 4 if q.get("parent") == "v1" else SERIES * 4}
+        if k == "library": return {"items": AZ_MOVIES if q.get("parent") == "v1" else SERIES * 4}
         if k == "favorites": return {"items": SERIES[:1] + MOVIES[:2]}
         if k == "person": return {"items": MOVIES[:1] + SERIES[:1] + MOVIES[1:3] + [NINE]}
         if k == "search": return {"items": SERIES[:1] + MOVIES[:2] + EPS[:1]}
@@ -155,7 +163,7 @@ def route(path, q):
         if k.startswith("continue_"): return {"items": [NINE, EPS[1]] if k == "continue_shows" else [ENC]}   # the audio-only layout
         if k == "recent": return {"items": [EPS[0], MOVIES[0], EPS[2]]}
         if k == "shows": return {"items": SERIES * 3}
-        if k == "movies": return {"items": MOVIES * 3}
+        if k == "movies": return {"items": AZ_MOVIES}
         return {"items": []}
     if path == "/api/play/books/list":
         k = q.get("kind", "")
@@ -164,7 +172,8 @@ def route(path, q):
         return {"items": BOOKS[:1] if k == "books_continue" else BOOKS}
     if path == "/api/play/video/prepare":
         # (the film's own file, as the PC answers at home: the app picks the sound track in it)
-        return {"url": "/media/test.mp4", "tok": "t", "title": "Moonlit Magic 2 (2026)", "has_next": False, "runtime_ticks": 78000000000, "mbps": 6,
+        a = int(q.get("aidx") or -5)
+        return {"url": "/media/test.mp4", "tok": "t", "aidx": a if a > 0 else 2, "sidx": int(q.get("sidx") or -1), "title": "Moonlit Magic 2 (2026)", "has_next": False, "runtime_ticks": 78000000000, "mbps": 6,
                 "direct": {"url": "/media/test.mp4", "ext": "mp4", "audio_n": 0, "audio_count": 1, "audio_label": "", "audio_lang": "eng"}}
     if path in ("/api/play/save", "/api/play/video/stop", "/api/play/played", "/api/play/favorite"): return {"message": "OK"}
     return None

@@ -419,6 +419,8 @@ object Engine {
     val stack = mutableStateListOf<View>()
     var items by mutableStateOf<List<Item>?>(null)
     var listError by mutableStateOf("")
+    var azGo by mutableStateOf(-1)            // a letter chosen in the no-vision layout: the place of its first title in the list
+    var azSaid = ""
     var browse by mutableStateOf(false)          // looking for something else while something plays
     private var listGen = 0
 
@@ -621,6 +623,8 @@ object Engine {
         var resumeS = 0.0; var runtime = 0.0; var job = ""; var seeking = false; var local = false
         /** Playing together: made on the go from this second of the video (the player's time starts there). */
         var off = 0.0
+        /** The sound track chosen for it (null: by this person's settings). */
+        var aidx: Int? = null
     }
     class Vid(val item: String, var title: String, val tg: Boolean) {
         var tok = ""; var hasNext = false; var runtime = 0.0; var mbps = 0.0
@@ -681,11 +685,32 @@ object Engine {
     // (a title's sound tracks and subtitles, kept a while: fetched when its video starts, so Audio and subtitles opens at once)
     private val trackCache = java.util.concurrent.ConcurrentHashMap<String, Pair<Long, JSONObject>>()
     suspend fun tracksOf(id: String): JSONObject {
-        trackCache[id]?.let { (t, j) -> if (System.currentTimeMillis() - t < 10 * 60_000) return j }
+        trackCache[id]?.let { (t, j) -> if (System.currentTimeMillis() - t < 60_000) return j }
         val j = Api.get("/api/play/tracks?id=${enc(id)}")
         if (j.err().isEmpty()) trackCache[id] = System.currentTimeMillis() to j
         return j
     }
+    /** The sound track it starts with when none was picked for it: by this person's settings, as the PC says. */
+    fun trkStart(j: JSONObject): Int? = listOf("start_index", "ad_index", "main_index").firstNotNullOfOrNull { k -> if (j.has(k) && !j.isNull(k)) j.optInt(k) else null }
+
+    /** What it plays with now, or will: (sound track, subtitles; -1 = none). */
+    fun trkNow(id: String, j: JSONObject): Pair<Int?, Int> {
+        val v = vd?.takeIf { it.item == id && it.tok.isNotEmpty() }
+        val (pa, ps) = if (v != null) v.aidx to v.sidx else trkGet(id)
+        val a = pa?.takeIf { x -> j.optJSONArray("audio").objs().any { it.optInt("index") == x } } ?: trkStart(j)
+        return a to (ps?.takeIf { x -> j.optJSONArray("subs").objs().any { it.optInt("index") == x } } ?: -1)
+    }
+
+    /** A sound track or subtitles picked on a title's page: kept for it, and changed at once when it's playing. */
+    fun trkPick(id: String, a: Int?, s: Int?) {
+        val (oa, os) = trkGet(id)
+        val v = vd?.takeIf { it.item == id }
+        val onTv = mode == Mode.NONE && !isPhone && tvItem() == id
+        if (v != null && mode == Mode.VIDEO) trkUse(id, a ?: v.aidx, s ?: v.sidx)
+        else if (onTv || (mode == Mode.AUDIO && loc?.item == id)) trkUse(id, a ?: oa, s ?: os ?: -1)
+        else trkSet(id, a ?: oa, s ?: os)
+    }
+
     fun prefetchTracks(id: String) = scope.launch { runCatching { tracksOf(id) } }
 
     /** Use the sound track / subtitles picked in the Audio and subtitles box (what plays on this phone starts again
@@ -711,8 +736,16 @@ object Engine {
             videoStart(v.item, v.title, false, at = exo.currentPosition / 1000.0)
             return
         }
+        val l = loc
+        if (mode == Mode.AUDIO && l != null && l.item == id) {
+            // (just the sound: made again with that one, from the same place; a downloaded one has only the one it was made with)
+            if (l.tg || l.local || a == null || a == l.aidx) return
+            say("Changing the sound track…")
+            listenStart(l.item, l.title, false, at = exo.currentPosition / 1000.0)
+            return
+        }
         if (mode == Mode.NONE && !isPhone) launchSafe {
-            if (a != null) { val d = Api.post("/api/play/cmd", mapOf("device" to dev, "cmd" to "audio:$a")); say(d.err().ifEmpty { d.s("message") }) }
+            if (a != null && a != oa) { val d = Api.post("/api/play/cmd", mapOf("device" to dev, "cmd" to "audio:$a")); say(d.err().ifEmpty { d.s("message") }) }
             if (s != os) { val d = Api.post("/api/play/cmd", mapOf("device" to dev, "cmd" to "sub:$s")); say(d.err().ifEmpty { d.s("message") }) }
             delay(1500); refreshTv()
         }
@@ -856,8 +889,10 @@ object Engine {
             flushPlaces()
             // the soundtrack is asked for only when playing together or when she chose one without AD
             val abr = if (me.tg) "" else aqAsk("ad:$id")
+            me.aidx = if (me.tg) null else trkGet(id).first
             val ask = mapOf("item" to id, "fmt" to "hls", "any" to if (me.tg || any) "1" else "0", "can" to ffmpegCodecs()) +
                 (if (abr.isNotEmpty()) mapOf("abr" to abr) else emptyMap()) +
+                (me.aidx?.let { mapOf("aidx" to it.toString()) } ?: emptyMap()) +
                 // playing together: made on the go from where everyone is - not the whole video first
                 (if (me.tg) mapOf("live" to "1", "from" to (tgPos ?: 0.0).toString()) else emptyMap())
             var d = Api.post("/api/play/listen/prepare", ask)

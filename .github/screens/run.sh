@@ -53,6 +53,10 @@ open "kind=item&id=se1&extra=Season&title=Season%201"
 shot 06_season 5
 open "kind=item&id=m_magic&extra=Movie&title=Moonlit%20Magic%202"
 shot 07_movie 5
+tapon "Audio: "
+shot 07b_pick_audio 2
+tapon "English - AAC"
+shot 07c_picked 2
 tapon Play
 sleep 6
 tapon "Got it"
@@ -89,6 +93,14 @@ tapon Shows
 shot 12_shows 6
 tapon You
 shot 12b_you 3
+# the letters down the left
+open "kind=movies"
+shot 12c_movies 5
+tapon "H, 3 titles"
+shot 12d_letter_h 1
+dump; cp shots/ui.xml shots/ui_letters.xml
+adb shell input swipe 45 900 45 1700 900
+shot 12e_letters_slid 1
 open "kind=search"
 sleep 2
 tapon EditText
@@ -163,6 +175,12 @@ shot 41b_together_controls 2
 sleep 25
 adb shell input tap 540 1200
 shot 42_together_playing 2
+tapon "Audio and subtitles"
+shot 42b_together_tracks 3
+adb shell input keyevent 4
+sleep 1
+adb shell input tap 540 1200
+sleep 1
 tapon "Stop for everyone"
 sleep 2
 dump; grep -q 'Stop for everyone' shots/ui.xml && tapon "Stop for everyone"
@@ -223,6 +241,9 @@ open "kind=item&id=s_chase&extra=Series&title=The%20Great%20Chase"
 shot 30_low_series 5
 tapon Movies
 shot 31_low_movies 5
+adb shell input swipe 90 1500 90 900 400; sleep 1
+tapon "H, 3 titles"
+shot 31b_low_letter 2
 open "kind=settings"
 shot 32_low_you 4
 tapon "How you see the screen"
@@ -234,6 +255,23 @@ adb shell input swipe 540 1900 540 300 600
 adb shell input swipe 540 1900 540 300 600
 shot 34_no_vision_end 3
 dump; cp shots/ui.xml shots/ui_no_vision.xml
+# its own lists: Jump to a letter, and the sound track on About
+for i in 1 2 3 4; do adb shell input swipe 540 500 540 2000 300; done
+tapon "Movies"; sleep 3
+adb shell input swipe 540 1700 540 700 500; sleep 1
+adb shell input swipe 540 1700 540 700 500
+shot 37_nv_movies 2
+tapon "All movies"; sleep 5
+shot 37b_nv_list 1
+tapon "Jump to a letter"
+shot 37c_nv_letters 2
+tapon "H, 3 titles"
+shot 37d_nv_at_h 3
+dump; cp shots/ui.xml shots/ui_nv_at_h.xml
+# About it: the sound track it will play with
+tapon "Harbor Lights (1991)"; sleep 2
+shot 37e_nv_pressed 2
+adb shell input keyevent 4; sleep 2
 # control only without sight: the same Now playing
 for i in 1 2 3 4; do adb shell input swipe 540 500 540 2000 300; done
 tapon "Control only"

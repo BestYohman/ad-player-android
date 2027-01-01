@@ -106,6 +106,8 @@ fun AudioScreen(act: MainActivity) {
         l != null -> picUrl("/api/play/img/${l.item}/Primary", 480)
         else -> ""
     }
+    // (a movie or episode listened to, from the PC: its sound track can be changed)
+    val trk = b == null && rc == null && l != null && l.ready && !l.tg && !l.local
     var tint by remember(coverUrl) { mutableStateOf(Color(0xFF3B3B33)) }
     val req = remember(coverUrl, coverFile) { ImageRequest.Builder(ctx).data(coverFile ?: coverUrl).allowHardware(false).build() }
     var sheet by remember { mutableStateOf(false) }
@@ -187,6 +189,7 @@ fun AudioScreen(act: MainActivity) {
                 }
                 Row(Modifier.fillMaxWidth().padding(top = 6.dp), horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally)) {
                     if (chs.isNotEmpty()) TvBtn(Ic.ListIc, "Chapters") { sheet = true }
+                    if (trk) TvBtn(Ic.Subtitles, "Audio track") { W.trk = l!!.item }
                     if (book) TvBtn(Ic.Bookmark, "Bookmarks") { bmSheet = true }
                     if (rc == null || book) TvBtn(Ic.Speed, "Speed") { dialog = "speed" }
                     if (rc != null) TvBtn(Ic.Group, if (book) "Join to listen" else "Join") { Engine.rcJoin() }
@@ -288,7 +291,8 @@ fun AudioScreen(act: MainActivity) {
             // (no volume on the screen - the phone's own volume buttons; one turned down here before is back up)
             LaunchedEffect(Unit) { if (exo.volume < 1f) exo.volume = 1f }
             Row(Modifier.fillMaxWidth().padding(top = 10.dp, bottom = 14.dp), horizontalArrangement = Arrangement.SpaceEvenly) {
-                Small(Ic.ListIc, "Chapters", enabled = chs.isNotEmpty()) { sheet = true }
+                if (trk) Small(Ic.Subtitles, "Audio track") { W.trk = l!!.item }
+                else Small(Ic.ListIc, "Chapters", enabled = chs.isNotEmpty()) { sheet = true }
                 if (book) Small(Ic.Bookmark, "Bookmarks") { bmSheet = true }
                 if (rc == null || book) Small(Ic.Speed, "Speed") { dialog = "speed" }
                 if (rc == null) Small(Ic.Bedtime, "Sleep timer", tint = if (b?.sleep != null && b.sleep != "off") EGreen else EFg, enabled = book) { dialog = "sleep" }
@@ -307,6 +311,7 @@ fun AudioScreen(act: MainActivity) {
             }
         }
     }
+    if (trk && W.trk.isNotEmpty()) TrackSheet(W.trk) { W.trk = "" }
     if (bmSheet && book) BookmarkSheet(bookId, bookTitle) { bmSheet = false }
     if (sheet && book) {
         val st = rememberModalBottomSheetState(skipPartiallyExpanded = false)

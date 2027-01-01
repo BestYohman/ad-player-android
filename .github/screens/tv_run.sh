@@ -171,6 +171,20 @@ keys 22 2
 shot tv_26_movie_along 0
 Y2=$(focused | sed -E 's/.*\|\[[0-9]+,([0-9]+)\].*/\1/')
 expect "moving along the buttons doesn't move the page" "$Y2" "$Y1"
+# which sound track and subtitles it will play with: under the buttons, each can be changed
+keys 21 6
+F=""; for _ in 1 2 3; do keys 20 1; F=$(focused); [[ "$F" == Audio:* ]] && break; done
+expect "under the buttons: the sound track it will play with" "$F" "Audio: Audio description*Change*"
+shot tv_42_tracks_page 0
+keys 23 1; sleep 1
+shot tv_43_tracks_pick 0
+expect "its choices open on the one it has" "$(focused)" "Audio description*"
+keys 19 1; keys 23 1; sleep 1
+expect "another one is taken" "$(onscreen 'Audio: English - AAC')" "yes"
+expect "and the remote is back on it" "$(focused)" "Audio: English*"
+keys 22 1
+expect "the subtitles are beside it" "$(focused)" "Subtitles: Off*"
+keys 19 2; keys 20 1
 # the player: it starts on the time bar; Back stops it
 keys 21 6
 expect "left along the buttons reaches Play" "$(focused)" "@(Play *|Resume*)"
@@ -186,6 +200,20 @@ expect "Play / Pause is in the row at the bottom" "$(seen 'Pause')" "yes"
 expect "no skip buttons on a TV" "$(seen 'Forward 30 seconds')" "no"
 expect "no Play on in the player on a TV" "$(seen 'Play on')" "no"
 adb shell input keyevent 4; sleep 3      # Back stops the video (buttons showing or not)
+# the sound track and subtitles while it plays (pressed without looking in between: the test film is short)
+keys 23 1; sleep 7
+quick() { for k in "$@"; do adb shell input keyevent "$k"; sleep 0.35; done; }
+quick 19 20 22 22 23; sleep 2
+shot tv_44_tracks_playing 0
+expect "Audio and subtitles opens from the row, on the track that plays" "$(focused)" "English - AAC*"
+quick 20 23 20 20 20 20; sleep 1
+shot tv_45_tracks_done 0
+expect "down reaches Done" "$(focused)" "Done*"
+keys 23 1; sleep 3
+shot tv_46_tracks_changed 0
+adb shell input keyevent 4; sleep 3
+[[ "$(focused)" == @(Play*|Resume*|Audio*) ]] || { adb shell input keyevent 4; sleep 2; open "kind=item&id=m_magic&extra=Movie&title=Moonlit%20Magic%202"; sleep 4; }
+keys 19 1; [[ "$(focused)" == @(Home*|Movies*|Shows*) ]] && keys 20 1
 shot tv_08_after 2
 expect "Back stops the video (back on the page)" "$(focused)" "@(Play*|Resume*)"
 # an actor: everything they're in; Back returns to the same actor
@@ -238,6 +266,26 @@ F=""; for _ in 1 2 3 4 5; do keys 22 1; F=$(focused); [[ "$F" == Sort* ]] && bre
 expect "Sort and filter can be reached along the chips" "$F" "Sort and filter*"
 keys 20 2; sleep 1
 shot tv_34_grid 0
+# the letters: Left from the first column, down to H, OK - the first title under H gets the remote
+keys 21 8
+expect "left from the first column reaches the letters" "$(focused)" "@(#|[A-Z]|Numbers), +([0-9]) title*"
+shot tv_40_letters 0
+F=""; for _ in $(seq 1 12); do F=$(focused); [[ "$F" == H,* ]] && break; keys 20 1; done
+expect "down goes along the letters" "$F" "H, 3 titles*"
+keys 23 1; sleep 3
+shot tv_41_letter_h 0
+expect "pressing H goes to the first title under H" "$(focused)" "Harbor Lights*"
+expect "and it is on the screen" "$(onscreen 'Harbor Lights')" "yes"
+keys 21 8
+expect "left again: the letters, at H" "$(focused)" "@(G|H), *"
+keys 22 1
+expect "right goes back to the titles" "$(focused)" "@(*19[0-9][0-9]*|*20[0-9][0-9]*)"
+keys 23 1; sleep 3; keys 4 1; sleep 2
+expect "Back from a title returns to it, not to the letters" "$(focused)" "@(*19[0-9][0-9]*|*20[0-9][0-9]*)"
+keys 19 25
+expect "up from there reaches the menu" "$(focused)" "@(Movies*|Home*|Shows*|Books*)"
+keys 20 1
+expect "down from the menu: not onto the letters" "$(focused)" "@(With AD*|Sort*|All*|Not watched*|Favorites*|In progress*)"
 keys 19 3
 expect "up from the chips reaches the menu" "$(focused)" "@(Movies*|Home*|Shows*|Books*)"
 shot tv_25_movies_menu 2

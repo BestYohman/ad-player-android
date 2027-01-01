@@ -340,7 +340,7 @@ private fun Controls(v: Engine.Vid, info: Item?, act: MainActivity, touch: () ->
             Row(Modifier.fillMaxWidth().padding(top = if (land) 2.dp else 10.dp), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
                 if (v.hasNext || ep) Btn(Ic.Next, "Next episode") { Engine.cmd("next"); touch() }
                 // (sideways had no way to the sound track and subtitles - only upright did)
-                if (Engine.tg == null) Btn(Ic.Subtitles, "Audio and subtitles") { W.trk = v.item }
+                Btn(Ic.Subtitles, "Audio and subtitles") { W.trk = v.item }
                 if (!Engine.isTv) Btn(Ic.Lock, "Lock the controls") { lock() }      // (a remote has no way to unlock)
                 Btn(Ic.Speed, "Speed") { if (Engine.tg != null) Engine.say("The speed stays the same while playing together.") else openDialog("speed") }
                 Btn(Ic.Settings, "Settings") { openDialog("settings") }
@@ -404,7 +404,7 @@ private fun WebControls(v: Engine.Vid, info: Item?, act: MainActivity, touch: ()
             // a TV: the time bar is where the remote starts - Left and Right skip, OK plays or pauses
             var barOn by remember { mutableStateOf(false) }
             Row(verticalAlignment = Alignment.CenterVertically, modifier = if (!Engine.isTv) Modifier else Modifier
-                .focusRequester(barFocus).onFocusChanged { barOn = it.isFocused }
+                .focusRequester(barFocus).then(if (Engine.isTv) Modifier.focusProperties { down = ppFocus } else Modifier).onFocusChanged { barOn = it.isFocused }
                 .onKeyEvent { e ->
                     if (e.type != androidx.compose.ui.input.key.KeyEventType.KeyDown) return@onKeyEvent false
                     when (e.nativeKeyEvent.keyCode) {
@@ -447,7 +447,7 @@ private fun WebControls(v: Engine.Vid, info: Item?, act: MainActivity, touch: ()
                 }
                 NamedBtn(Ic.Stop, Engine.stopLabel) { Engine.stopPressed { W.player = false } }
                 if (v.hasNext || ep) NamedBtn(Ic.Next, "Next episode") { Engine.cmd("next"); touch() }
-                if (Engine.tg == null) NamedBtn(Ic.Subtitles, "Audio and subtitles") { W.trk = v.item }
+                NamedBtn(Ic.Subtitles, "Audio and subtitles") { W.trk = v.item }
                 if (!Engine.isTv) NamedBtn(Ic.Rotate, "Full screen") { act.toggleLandscape(); touch() }
                 if (!Engine.isTv) NamedBtn(Ic.Lock, "Lock the screen") { lock() }
                 NamedBtn(Ic.Speed, "Speed") { if (Engine.tg != null) Engine.say("The speed stays the same while playing together.") else openDialog("speed") }

@@ -2,6 +2,7 @@ package com.bestyohman.adplayer
 
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.layout.layout
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.zIndex
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.draw.clipToBounds
@@ -23,6 +24,12 @@ import androidx.compose.foundation.focusable
 import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.foundation.gestures.detectVerticalDragGestures
+import androidx.compose.foundation.lazy.grid.itemsIndexed
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.type
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
@@ -205,6 +212,7 @@ object W {
     var toast by mutableStateOf("")
     var trk by mutableStateOf("")                      // the Audio and subtitles box is open for this video
     var toastSeq by mutableIntStateOf(0)
+    var barH by mutableIntStateOf(0)                   // how high the small player and the menu at the bottom are (px)
 
     fun go(p: Page) { stack.add(p) }
     fun back(): Boolean {
@@ -446,7 +454,7 @@ fun WatchApp(act: MainActivity) {
                         }
                         Column(Modifier.align(Alignment.BottomCenter).fillMaxWidth().widthIn(max = 900.dp)) {
                             if (W.toast.isNotEmpty()) Toast(W.toast)
-                            MiniPlayer()
+                            Box(Modifier.onSizeChanged { W.barH = it.height }) { MiniPlayer() }
                         }
                     }
                     // the menu, over the top of the page (drawn after it, so it's on top)
@@ -463,8 +471,10 @@ fun WatchApp(act: MainActivity) {
                 key(page) { PageContent(page) {} }
                 Column(Modifier.align(Alignment.BottomCenter).fillMaxWidth().background(if (Look.low) EBg else Color.Transparent).navigationBarsPadding()) {
                     if (W.toast.isNotEmpty()) Toast(W.toast)
-                    MiniPlayer()
-                    BottomNav()
+                    Column(Modifier.onSizeChanged { W.barH = it.height }) {
+                        MiniPlayer()
+                        BottomNav()
+                    }
                 }
             }
         }
@@ -760,16 +770,17 @@ fun TrackSheet(id: String, close: () -> Unit) {
         try {
             val j = Engine.tracksOf(id)
             if (j.err().isNotEmpty()) { err = j.err(); return@LaunchedEffect }
-            val v = Engine.vd
-            val (ca, cs) = if (v != null && v.item == id) v.aidx to v.sidx else Engine.trkGet(id)
-            val dflt = if (j.has("ad_index") && !j.isNull("ad_index")) j.optInt("ad_index") else j.optInt("main_index")
-            val audio = j.optJSONArray("audio").objs(); val subs = j.optJSONArray("subs").objs()
-            a = if (ca != null && audio.any { it.optInt("index") == ca }) ca else dflt
-            sv = if (cs != null && subs.any { it.optInt("index") == cs }) cs else -1
+            val (ca, cs) = Engine.trkNow(id, j)
+            a = ca; sv = cs
             t = j
         } catch (e: Exception) { err = e.message ?: "Couldn't reach the PC." }
     }
-    val done = { if (t != null) Engine.trkUse(id, a, sv); close() }
+    val done = { if (t != null) { if (Engine.loc?.item == id) Engine.trkPick(id, a, null) else Engine.trkUse(id, a, sv) }; close() }
+    // a TV: the remote starts on the sound track it plays with
+    val curFr = remember { androidx.compose.ui.focus.FocusRequester() }
+    if (Engine.isTv) LaunchedEffect(t == null) { if (t != null) for (k in 0 until 8) { delay(120); if (runCatching { curFr.requestFocus() }.isSuccess) break } }
+    val first = remember(t) { a }
+    val sound = Engine.loc?.item == id                       // (just the sound: no subtitles)
     val st = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     ModalBottomSheet(onDismissRequest = done, sheetState = st, containerColor = ECard) {
         LazyColumn(Modifier.fillMaxWidth(), contentPadding = PaddingValues(start = 20.dp, end = 20.dp, bottom = 32.dp)) {
@@ -779,10 +790,11 @@ fun TrackSheet(id: String, close: () -> Unit) {
             item { Text("Audio", color = ESub, fontSize = 15.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 16.dp, bottom = 4.dp).semantics { heading() }) }
             val audio = j.optJSONArray("audio").objs()
             if (audio.isEmpty()) item { Text("No sound tracks found", color = ESub) }
-            items(audio) { x -> TrkRadio(x.s("label"), a == x.optInt("index")) { a = x.optInt("index") } }
-            item { Text("Subtitles", color = ESub, fontSize = 15.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 16.dp, bottom = 4.dp).semantics { heading() }) }
+            items(audio) { x -> TrkRadio(x.s("label"), a == x.optInt("index"), if (x.optInt("index") == first) Modifier.focusRequester(curFr) else Modifier) { a = x.optInt("index") } }
+            if (!sound) item { Text("Subtitles", color = ESub, fontSize = 15.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 16.dp, bottom = 4.dp).semantics { heading() }) }
             val subs = j.optJSONArray("subs").objs()
-            if (subs.isEmpty()) item { Text("None in this file", color = ESub) }
+            if (sound) Unit
+            else if (subs.isEmpty()) item { Text("None in this file", color = ESub) }
             else {
                 item { TrkRadio("Off", sv < 0) { sv = -1 } }
                 items(subs) { x -> TrkRadio(x.s("label"), sv == x.optInt("index")) { sv = x.optInt("index") } }
@@ -792,10 +804,59 @@ fun TrackSheet(id: String, close: () -> Unit) {
     }
 }
 
+/** On a title's page, right under its buttons: the sound track and the subtitles it will play with, each a button to
+ *  change it. (While it plays, it's changed there at once.) [plain]: the no-vision layout's own buttons. */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun TrkRadio(label: String, on: Boolean, onPick: () -> Unit) {
+fun TrackLine(id: String, t: JSONObject?, modifier: Modifier = Modifier, plain: Boolean = false, sound: Boolean = false) {
+    val audio = t?.optJSONArray("audio").objs(); val subs = if (sound) emptyList() else t?.optJSONArray("subs").objs()
+    if (t == null || audio.isEmpty() && subs.isEmpty()) return
+    var seq by remember { mutableIntStateOf(0) }
+    var open by remember(id) { mutableStateOf("") }
+    val playing = Engine.vd?.takeIf { it.item == id }
+    val (a, s) = remember(id, t, seq, playing, playing?.aidx, playing?.sidx, Engine.mediaReady) { Engine.trkNow(id, t) }
+    val an = audio.firstOrNull { it.optInt("index") == a }?.s("label") ?: audio.firstOrNull()?.s("label") ?: "None found"
+    val sn = if (subs.isEmpty()) "None in this file" else subs.firstOrNull { it.optInt("index") == s }?.s("label") ?: "Off"
+    if (plain) {
+        // (only one: said, nothing to press)
+        if (audio.size > 1) OutlinedButton(onClick = { open = "a" }, modifier = modifier.fillMaxWidth()) { Text("Audio: $an. Change", Modifier.fillMaxWidth()) } else Text("Audio: $an.")
+        if (sound) Unit
+        else if (subs.isNotEmpty()) OutlinedButton(onClick = { open = "s" }, modifier = modifier.fillMaxWidth()) { Text("Subtitles: $sn. Change", Modifier.fillMaxWidth()) } else Text("Subtitles: none in this file.")
+    } else FlowRow(modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(10.dp),
+        maxItemsInEachRow = if (Look.low) 1 else Int.MAX_VALUE) {
+        TrackBtn(Ic.VolumeOn, "Audio", an, audio.size > 1) { open = "a" }
+        TrackBtn(Ic.Subtitles, "Subtitles", sn, subs.isNotEmpty()) { open = "s" }
+    }
+    if (open == "a") ChoiceDialog("Audio", audio.map { it.optInt("index").toString() to it.s("label") }, a.toString(), { Engine.trkPick(id, it.toInt(), null); seq++ }, { open = "" })
+    if (open == "s") ChoiceDialog("Subtitles", listOf("-1" to "Off") + subs.map { it.optInt("index").toString() to it.s("label") }, s.toString(), { Engine.trkPick(id, null, it.toInt()); seq++ }, { open = "" })
+}
+
+@Composable
+private fun TrackBtn(icon: ImageVector, what: String, now: String, many: Boolean, onClick: () -> Unit) {
+    val tv = tvPill()
+    val shape = if (tv != null) TvPillShape else RoundedCornerShape(if (Look.low) 14.dp else 12.dp)
+    val ink = tv?.ink ?: EFg
+    val look = if (Look.low) Modifier.fillMaxWidth() else Modifier
     Row(
-        Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(if (on) (if (Look.low) EBtn2 else Color(0x242DD4BF)) else Color.Transparent)
+        look.heightIn(min = if (Look.low) 64.dp else 52.dp).then(if (many) Modifier.focusRing(shape) else Modifier).clip(shape)
+            .then(if (many) Modifier.background(tv?.bg ?: EBtn2).border(Look.line, tv?.line ?: ELine, shape).pillClick(tv, onClick) else Modifier)
+            .semantics(mergeDescendants = true) { contentDescription = "$what: $now" + if (many) ". Change" else ""; if (many) role = Role.Button }
+            .padding(horizontal = if (!many) 4.dp else if (tv != null) 22.dp else 16.dp, vertical = 6.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Icon(icon, null, tint = ink, modifier = Modifier.size(24.dp))
+        Column(Modifier.weight(1f, fill = false).padding(start = 12.dp)) {
+            Text(what, color = if (tv?.focused == true) ink else ESub, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.clearAndSetSemantics { })
+            Text(now, color = ink, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, maxLines = if (Look.low) 4 else 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.clearAndSetSemantics { })
+        }
+        if (many) Icon(Ic.Chevron, null, tint = ink, modifier = Modifier.padding(start = 8.dp).size(20.dp))
+    }
+}
+
+@Composable
+private fun TrkRadio(label: String, on: Boolean, mod: Modifier = Modifier, onPick: () -> Unit) {
+    Row(
+        mod.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(if (on) (if (Look.low) EBtn2 else Color(0x242DD4BF)) else Color.Transparent)
             .then(if (on && Look.low) Modifier.border(Look.line, EGreen, RoundedCornerShape(12.dp)) else Modifier)
             .clickable(onClick = onPick).semantics(mergeDescendants = true) { role = Role.RadioButton; selected = on }
             .padding(horizontal = if (Engine.isTv) 18.dp else 12.dp, vertical = 12.dp),
@@ -904,7 +965,7 @@ private fun Badge(modifier: Modifier, content: @Composable () -> Unit) {
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun PosterCard(item: Item, width: Dp, wide: Boolean = false, square: Boolean = false, sub: String? = null,
-               onLong: (() -> Unit)? = null, fkey: String = item.id, onTap: () -> Unit = { W.open(item) }) {
+               onLong: (() -> Unit)? = null, fkey: String = item.id, outer: Modifier = Modifier, onTap: () -> Unit = { W.open(item) }) {
     val ep = item.type == "Episode"
     val title = if (ep) item.seriesName.ifEmpty { item.name } else item.name.ifEmpty { item.label }
     val subtitle = sub ?: when {
@@ -916,7 +977,7 @@ fun PosterCard(item: Item, width: Dp, wide: Boolean = false, square: Boolean = f
     }
     val g = rememberTvGrow()
     Column(
-        (if (g != null) Modifier.growCard(g) else Modifier.tvGrow()).width(width).tvFocusKey(fkey)
+        (if (g != null) Modifier.growCard(g) else Modifier.tvGrow()).width(width).then(outer).tvFocusKey(fkey)
             .combinedClickable(interactionSource = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }, indication = growInd(g), onClick = onTap, onLongClick = onLong)
             .clearAndSetSemantics { contentDescription = item.spoken(); role = Role.Button; onClick { onTap(); true } },
         horizontalAlignment = Alignment.Start
@@ -1420,16 +1481,148 @@ private fun GridPage(p: Page, openDrawer: () -> Unit) {
             }
             else -> {
                 val wide = list.all { it.type == "Episode" || it.type == "Video" && it.poster.isEmpty() }
-                LazyVerticalGrid(
-                    GridCells.Adaptive(if (wide) 170.dp else 108.dp), state = W.grid(p),
-                    contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 190.dp),
-                    horizontalArrangement = Arrangement.spacedBy(12.dp), verticalArrangement = Arrangement.spacedBy(18.dp)
-                ) {
-                    if (tv) item(span = { androidx.compose.foundation.lazy.grid.GridItemSpan(maxLineSpan) }) { head() }
-                    items(list) { PosterCard(it, Dp.Unspecified, wide) }
+                val az = remember(d, view.sort) { if (p.kind == "library" && view.sort == "title") Az.of(list) else null }
+                val gs = W.grid(p)
+                val off = if (tv) 1 else 0                        // (a TV: the heading is the grid's first thing)
+                val sc = rememberCoroutineScope()
+                val up = with(androidx.compose.ui.platform.LocalDensity.current) { 26.dp.roundToPx() }
+                val am = androidx.compose.ui.platform.LocalContext.current.getSystemService(android.content.Context.ACCESSIBILITY_SERVICE) as? android.view.accessibility.AccessibilityManager
+                // where a letter was pressed for: its first title gets the remote, or the screen reader
+                var to by remember(d) { mutableIntStateOf(-1) }
+                var got by remember(d) { mutableIntStateOf(-1) }
+                val toFr = remember { androidx.compose.ui.focus.FocusRequester() }
+                // a TV: Left from the first column goes to the letters (only then can the remote stop on them)
+                var at by remember(d) { mutableIntStateOf(-1) }
+                var wasAt by remember(d) { mutableIntStateOf(-1) }              // (the last title it was on: its letter is the one the letters open on)
+                var onRail by remember { mutableStateOf(false) }
+                val railFr = remember { androidx.compose.ui.focus.FocusRequester() }
+                fun jump(c: String, go: Boolean) = sc.launch {
+                    val i = az?.first?.get(c) ?: return@launch
+                    gs.scrollToItem(i + off, if (tv) -up else 0)
+                    if (!go) return@launch
+                    if (!tv) Engine.say(az.said(c))
+                    if (!tv && am?.isTouchExplorationEnabled != true) return@launch
+                    to = i; got = -1
+                    repeat(20) { if (got != i) { delay(60); runCatching { toFr.requestFocus() } } }
+                }
+                val railKey = if (!tv || az == null) Modifier else Modifier.onPreviewKeyEvent { e ->
+                    if (e.type != androidx.compose.ui.input.key.KeyEventType.KeyDown || e.key != androidx.compose.ui.input.key.Key.DirectionLeft || at < 0 ||
+                        gs.layoutInfo.visibleItemsInfo.firstOrNull { it.index == at + off }?.column != 0) false
+                    else {
+                        onRail = true
+                        sc.launch { for (k in 0 until 10) { delay(30); if (runCatching { railFr.requestFocus() }.isSuccess && at < 0) break } }
+                        true
+                    }
+                }
+                Box(Modifier.fillMaxSize()) {
+                    LazyVerticalGrid(
+                        GridCells.Adaptive(if (wide) 170.dp else 108.dp), state = gs,
+                        modifier = Modifier.padding(start = if (az != null) Az.wide else 0.dp).then(railKey),
+                        contentPadding = PaddingValues(start = if (az != null) 8.dp else 16.dp, end = 16.dp, top = 4.dp, bottom = 190.dp),
+                        horizontalArrangement = Arrangement.spacedBy(12.dp), verticalArrangement = Arrangement.spacedBy(18.dp)
+                    ) {
+                        if (tv) item(span = { androidx.compose.foundation.lazy.grid.GridItemSpan(maxLineSpan) }) { Box(Modifier.onFocusChanged { if (it.hasFocus) at = -1 }) { head() } }
+                        itemsIndexed(list) { i, it ->
+                            PosterCard(it, Dp.Unspecified, wide, outer = if (az == null) Modifier else
+                                Modifier.then(if (i == to) Modifier.focusRequester(toFr) else Modifier)
+                                    .onFocusChanged { f -> if (f.hasFocus) { at = i; wasAt = i; if (i == to) got = i } else if (at == i) at = -1 }
+                                    .then(if (i == to && !tv) Modifier.focusable() else Modifier))
+                        }
+                    }
+                    if (az != null) {
+                        val cur by remember(az) { derivedStateOf {
+                            if (tv && wasAt >= 0) return@derivedStateOf az.at(wasAt)
+                            val vis = gs.layoutInfo.visibleItemsInfo.filter { it.index >= off }
+                            val row = vis.firstOrNull { it.offset.y + it.size.height > it.size.height / 2 }?.row
+                            vis.lastOrNull { it.row == row }?.let { az.at(it.index - off) } ?: az.letters.first()
+                        } }
+                        AzRail(az, cur, Modifier.align(Alignment.TopStart).fillMaxHeight().width(Az.wide), onRail, railFr, { onRail = false }) { c, go -> jump(c, go) }
+                    }
                 }
             }
         } }
+    }
+}
+
+/** The letters of a list by title: which there are, where each starts, how many titles it has. */
+class Az(val letters: List<String>, val first: Map<String, Int>, private val n: Map<String, Int>) {
+    fun said(c: String) = (if (c == "#") "Numbers" else c) + ", " + (n[c] ?: 0).let { "$it title" + (if (it == 1) "" else "s") }
+    fun at(i: Int): String = first.entries.lastOrNull { it.value <= i }?.key ?: letters.first()
+
+    companion object {
+        /** how wide their column is */
+        val wide: Dp get() = if (Look.low) 64.dp else if (Engine.isTv) 50.dp else 34.dp
+
+        fun of(list: List<Item>): Az? {
+            if (list.size < 15) return null
+            val first = LinkedHashMap<String, Int>(); val n = HashMap<String, Int>()
+            list.forEachIndexed { i, it -> val c = it.az; if (c.isNotEmpty()) { first.putIfAbsent(c, i); n[c] = (n[c] ?: 0) + 1 } }
+            return if (first.size < 2) null else Az(first.keys.toList(), first, n)
+        }
+    }
+}
+
+/** The letters down the left of Movies and Shows: press one to go to it. A phone: a finger can slide along them; a TV: Left
+ *  from the first column goes to them ([open]: the remote may stop on them). Low vision: big ones, that scroll. */
+@Composable
+private fun AzRail(az: Az, cur: String, modifier: Modifier, open: Boolean, fr: androidx.compose.ui.focus.FocusRequester, left: () -> Unit, go: (String, Boolean) -> Unit) {
+    val tv = Engine.isTv
+    val dn = androidx.compose.ui.platform.LocalDensity.current
+    val curNow by androidx.compose.runtime.rememberUpdatedState(cur)
+    var had by remember { mutableStateOf(false) }
+    androidx.compose.foundation.layout.BoxWithConstraints(
+        modifier.then(if (tv) Modifier else Modifier.navigationBarsPadding()).padding(top = 4.dp, bottom = with(dn) { W.barH.toDp() } + 6.dp)
+            .onFocusChanged { if (it.hasFocus) had = true else if (had) { had = false; left() } }.focusGroup()
+    ) {
+        // all of them in view when there's the room (a phone), else a list that scrolls
+        val one = maxHeight / az.letters.size
+        val fit = !tv && !Look.low && one >= 15.dp
+        val h = if (fit) minOf(one, 30.dp) else if (Look.low) 56.dp else if (tv) 40.dp else 32.dp
+        val ss = androidx.compose.foundation.rememberScrollState()
+        if (!fit) LaunchedEffect(cur) {
+            val y = with(dn) { h.toPx() } * az.letters.indexOf(cur).coerceAtLeast(0)
+            if (!had && (y < ss.value || y + with(dn) { h.toPx() } > ss.value + ss.viewportSize)) ss.animateScrollTo((y - ss.viewportSize / 2).toInt().coerceAtLeast(0))
+        }
+        var slide by remember { mutableStateOf("") }
+        // (small letters close together: each one's place for a finger and for a screen reader is its own, not widened over
+        // the ones beside it - a touch on H said G)
+        val vc = androidx.compose.ui.platform.LocalViewConfiguration.current
+        val own = remember(vc) { object : androidx.compose.ui.platform.ViewConfiguration by vc { override val minimumTouchTargetSize get() = androidx.compose.ui.unit.DpSize.Zero } }
+        androidx.compose.runtime.CompositionLocalProvider(androidx.compose.ui.platform.LocalViewConfiguration provides own) {
+        Column(
+            (if (fit) Modifier.pointerInput(az) {
+                detectVerticalDragGestures(
+                    onDragEnd = { if (slide.isNotEmpty()) Engine.say(az.said(slide)); slide = "" }, onDragCancel = { slide = "" }
+                ) { ch, _ ->
+                    val c = az.letters[(ch.position.y / size.height * az.letters.size).toInt().coerceIn(0, az.letters.size - 1)]
+                    ch.consume()
+                    if (c != slide) { slide = c; go(c, false) }
+                }
+            } else Modifier.verticalScroll(ss)).fillMaxWidth(),
+            horizontalAlignment = Alignment.CenterHorizontally
+        ) {
+            az.letters.forEach { c ->
+                val on = c == curNow
+                val t = tvPill(on)
+                val shape = RoundedCornerShape(if (Look.low) 12.dp else 9.dp)
+                Box(
+                    Modifier.height(h).fillMaxWidth().padding(horizontal = if (fit) 3.dp else 4.dp, vertical = if (fit) 0.dp else 2.dp)
+                        .then(if (tv) Modifier.focusProperties { canFocus = open } else Modifier).then(if (on) Modifier.focusRequester(fr) else Modifier)
+                        .focusRing(shape).clip(shape)
+                        .background(if (t != null) (if (t.focused || on) t.bg else Color.Transparent) else if (on) (if (Look.low) EMain else Color(0x332DD4BF)) else Color.Transparent)
+                        .then(if (Look.low) Modifier.border(Look.line, if (on) EMain else ELine, shape) else Modifier)
+                        .pillClick(t) { go(c, true) }
+                        .clearAndSetSemantics { contentDescription = az.said(c); role = Role.Button; selected = on; onClick { go(c, true); true } },
+                    contentAlignment = Alignment.Center
+                ) {
+                    // (sized by its place, not by the phone's text size: every letter has to fit)
+                    val fs = with(dn) { (if (fit) minOf(h * 0.62f, 14.dp) else if (Look.low) 26.dp else if (tv) 19.dp else 16.dp).toSp() }
+                    Text(c, color = if (t != null && (t.focused || on)) t.ink else if (on) (if (Look.low) EInk else EGreen) else if (Look.low) EFg else ESub,
+                        fontSize = fs, lineHeight = fs, fontWeight = FontWeight.Bold, maxLines = 1)
+                }
+            }
+        }
+        }
     }
 }
 
@@ -1783,6 +1976,8 @@ private fun DetailPage(p: Page, openDrawer: () -> Unit) {
                     }
                     if (Engine.canDelete(info)) ActBtn(Ic.Trash, "Delete", "Delete ${info.label}…", bm, long = "Delete…") { Engine.deleteStart(info) }
                   })
+                  // which sound track and subtitles it will play with
+                  if (playable && !info.audioOnly) TrackLine(info.id, j.optJSONObject("tracks"), Modifier.padding(horizontal = 16.dp))
                 }
             }
             // (a TV: the tagline and what it's about are one stop for the remote, so it can scroll down to them)
